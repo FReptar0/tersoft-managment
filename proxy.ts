@@ -3,18 +3,23 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { rateLimiter } from "@/lib/rate-limit"
 
-// Rate limiter for auth endpoints: 5 attempts per minute
-const authRateLimiter = rateLimiter(5, 60000)
+// Rate limiter for login attempts only: 10 attempts per minute
+const loginRateLimiter = rateLimiter(10, 60000)
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  // Apply rate limiting to auth API endpoints
-  if (pathname.startsWith("/api/auth")) {
-    const rateLimitResponse = await authRateLimiter(request)
+  // Only apply rate limiting to login POST requests, not to session checks
+  if (pathname === "/api/auth/callback/credentials" || pathname === "/api/auth/signin") {
+    const rateLimitResponse = await loginRateLimiter(request)
     if (rateLimitResponse) {
       return rateLimitResponse
     }
+  }
+
+  // Don't intercept NextAuth API routes - let them handle themselves
+  if (pathname.startsWith("/api/auth")) {
+    return NextResponse.next()
   }
 
   const session = await auth()
