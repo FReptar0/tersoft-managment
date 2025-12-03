@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import bcrypt from "bcryptjs"
 import { sendWelcomeEmail, generateTemporaryPassword } from "@/lib/email-service"
+import { UserRole } from "@prisma/client"
 
 export async function GET() {
   try {
@@ -21,7 +22,7 @@ export async function GET() {
     // Filter out soft-deleted users
     const whereClause = session.user.role === "ADMIN"
       ? { deletedAt: null } // Admins see all non-deleted users
-      : { role: { not: "ADMIN" }, deletedAt: null } // Supervisors don't see admins or deleted users
+      : { role: { not: UserRole.ADMIN }, deletedAt: null } // Supervisors don't see admins or deleted users
 
     const users = await prisma.user.findMany({
       where: whereClause,

@@ -6,7 +6,7 @@ import { rateLimiter } from "@/lib/rate-limit"
 // Rate limiter for auth endpoints: 5 attempts per minute
 const authRateLimiter = rateLimiter(5, 60000)
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
   // Apply rate limiting to auth API endpoints

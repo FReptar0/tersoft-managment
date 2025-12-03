@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import bcrypt from "bcryptjs"
+import { UserRole } from "@prisma/client"
 
 /**
  * PATCH /api/users/[id]
@@ -105,13 +106,13 @@ export async function PATCH(
     const updateData: {
       name?: string
       email?: string
-      role?: string
+      role?: UserRole
       password?: string
     } = {}
 
     if (name) updateData.name = name
     if (email) updateData.email = email
-    if (role && session.user.role === "ADMIN") updateData.role = role
+    if (role && session.user.role === "ADMIN") updateData.role = role as UserRole
     if (password) {
       if (password.length < 6) {
         return NextResponse.json(
