@@ -24,13 +24,18 @@ export async function DELETE(
 
     const monthlyReportId = activity.monthlyReportId
 
-    await prisma.activity.delete({
+    // Soft delete - set deletedAt timestamp
+    await prisma.activity.update({
       where: { id },
+      data: { deletedAt: new Date() },
     })
 
-    // Recalculate total hours for the report
+    // Recalculate total hours for the report (exclude deleted activities)
     const totalHours = await prisma.activity.aggregate({
-      where: { monthlyReportId },
+      where: {
+        monthlyReportId,
+        deletedAt: null,
+      },
       _sum: {
         hours: true,
       },
@@ -80,9 +85,12 @@ export async function PUT(
       },
     })
 
-    // Recalculate total hours for the report
+    // Recalculate total hours for the report (exclude deleted activities)
     const totalHours = await prisma.activity.aggregate({
-      where: { monthlyReportId: activity.monthlyReportId },
+      where: {
+        monthlyReportId: activity.monthlyReportId,
+        deletedAt: null,
+      },
       _sum: {
         hours: true,
       },

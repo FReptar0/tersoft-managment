@@ -32,9 +32,12 @@ export async function POST(request: NextRequest) {
       },
     })
 
-    // Recalculate total hours for the report
+    // Recalculate total hours for the report (exclude deleted activities)
     const totalHours = await prisma.activity.aggregate({
-      where: { monthlyReportId },
+      where: {
+        monthlyReportId,
+        deletedAt: null,
+      },
       _sum: {
         hours: true,
       },

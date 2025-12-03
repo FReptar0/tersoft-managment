@@ -72,14 +72,15 @@ model Client {
 }
 
 model ClientContact {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   clientId  String
   name      String
   email     String?
   phone     String?
-  isPrimary Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  isPrimary Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
   client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
 
@@ -147,6 +148,7 @@ model Activity {
   status          ActivityStatus @default(EN_PROCESO)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
+  deletedAt       DateTime?
 
   monthlyReport MonthlyReport @relation(fields: [monthlyReportId], references: [id], onDelete: Cascade)
 

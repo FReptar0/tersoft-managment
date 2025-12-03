@@ -87,8 +87,10 @@ export async function DELETE(
 
     const { id } = await params
 
-    await prisma.project.delete({
+    // Soft delete - set deletedAt timestamp
+    await prisma.project.update({
       where: { id },
+      data: { deletedAt: new Date() },
     })
 
     return NextResponse.json({ message: "Project deleted successfully" })

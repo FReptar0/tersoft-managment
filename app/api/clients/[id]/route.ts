@@ -104,8 +104,10 @@ export async function DELETE(
 
     const { id } = await params
 
-    await prisma.client.delete({
+    // Soft delete - set deletedAt timestamp
+    await prisma.client.update({
       where: { id },
+      data: { deletedAt: new Date() },
     })
 
     return NextResponse.json({ message: "Client deleted successfully" })
