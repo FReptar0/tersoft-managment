@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator"
 import { toast } from "sonner"
 import { useSession } from "next-auth/react"
 import { User, Mail, Key, Eye, EyeOff } from "lucide-react"
+import { LoadingSpinner } from "@/components/loading-spinner"
 
 type UserProfile = {
   id: string
@@ -154,11 +155,7 @@ export default function ProfilePage() {
   }
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div>Cargando perfil...</div>
-      </div>
-    )
+    return <LoadingSpinner message="Cargando perfil..." />
   }
 
   const roleNames = {

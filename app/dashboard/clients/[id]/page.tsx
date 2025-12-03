@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog"
 import { Plus, Trash2, ArrowLeft, Mail, Phone } from "lucide-react"
 import Link from "next/link"
+import { FormError } from "@/components/form-error"
 
 type Contact = {
   id: string
@@ -48,6 +49,8 @@ export default function ClientDetailPage() {
   const [client, setClient] = useState<Client | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [isDeleteContactDialogOpen, setIsDeleteContactDialogOpen] = useState(false)
+  const [contactToDelete, setContactToDelete] = useState<string | null>(null)
   const [contactForm, setContactForm] = useState({
     name: "",
     email: "",
@@ -140,16 +143,23 @@ export default function ClientDetailPage() {
     }
   }
 
-  const handleDeleteContact = async (contactId: string) => {
-    if (!confirm("¿Estás seguro de que deseas eliminar este contacto?")) return
+  const openDeleteContactDialog = (contactId: string) => {
+    setContactToDelete(contactId)
+    setIsDeleteContactDialogOpen(true)
+  }
+
+  const handleDeleteContact = async () => {
+    if (!contactToDelete) return
 
     try {
-      const response = await fetch(`/api/contacts/${contactId}`, {
+      const response = await fetch(`/api/contacts/${contactToDelete}`, {
         method: "DELETE",
       })
 
       if (response.ok) {
         toast.success("Contacto eliminado exitosamente")
+        setIsDeleteContactDialogOpen(false)
+        setContactToDelete(null)
         fetchClient()
       } else {
         const error = await response.json()
@@ -369,9 +379,9 @@ export default function ClientDetailPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => handleDeleteContact(contact.id)}
+                      onClick={() => openDeleteContactDialog(contact.id)}
                     >
-                      <Trash2 className="h-4 w-4 text-red-600" />
+                      <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
                     </Button>
                   </div>
                 ))
@@ -381,6 +391,26 @@ export default function ClientDetailPage() {
         </Card>
         )}
       </div>
+
+      {/* Delete Contact Confirmation Dialog */}
+      <Dialog open={isDeleteContactDialogOpen} onOpenChange={setIsDeleteContactDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar Contacto</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que deseas eliminar este contacto?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDeleteContactDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={handleDeleteContact}>
+              Eliminar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

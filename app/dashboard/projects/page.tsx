@@ -32,6 +32,8 @@ import {
 } from "@/components/ui/select"
 import { Plus, Trash2, Building2, Download } from "lucide-react"
 import { useSession } from "next-auth/react"
+import { LoadingSpinner } from "@/components/loading-spinner"
+import { FormError } from "@/components/form-error"
 
 type Project = {
   id: string
@@ -59,6 +61,7 @@ export default function ProjectsPage() {
   const [projects, setProjects] = useState<Project[]>([])
   const [clients, setClients] = useState<Client[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDownloadDialogOpen, setIsDownloadDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
@@ -68,20 +71,25 @@ export default function ProjectsPage() {
     name: "",
     description: "",
   })
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
   const [downloadForm, setDownloadForm] = useState({
     month: new Date().getMonth() + 1,
     year: new Date().getFullYear(),
   })
 
   const fetchProjects = async () => {
+    setIsLoading(true)
+    setError(null)
     try {
       const response = await fetch("/api/projects")
-      if (response.ok) {
-        const data = await response.json()
-        setProjects(data)
+      if (!response.ok) {
+        throw new Error("Failed to load projects")
       }
+      const data = await response.json()
+      setProjects(data)
     } catch (error) {
       console.error("Error fetching projects:", error)
+      setError("Error al cargar los proyectos. Por favor, intenta de nuevo.")
     } finally {
       setIsLoading(false)
     }
@@ -118,10 +126,23 @@ export default function ProjectsPage() {
       if (response.ok) {
         setIsDialogOpen(false)
         setFormData({ clientId: "", name: "", description: "" })
+        setValidationErrors({})
         toast.success("¡Proyecto creado exitosamente!")
         fetchProjects()
       } else {
         const error = await response.json()
+
+        // Check if it's a validation error
+        if (error.details) {
+          const errors: Record<string, string> = {}
+          error.details.forEach((detail: any) => {
+            errors[detail.path.join(".")] = detail.message
+          })
+          setValidationErrors(errors)
+          toast.error("Por favor, corrige los errores en el formulario")
+          return
+        }
+
         toast.error(error.error || "Error al crear el proyecto")
       }
     } catch (error) {
@@ -227,12 +248,13 @@ export default function ProjectsPage() {
                   <Label htmlFor="client">Cliente</Label>
                   <Select
                     value={formData.clientId}
-                    onValueChange={(value) =>
+                    onValueChange={(value) => {
                       setFormData({ ...formData, clientId: value })
-                    }
+                      setValidationErrors({ ...validationErrors, clientId: "" })
+                    }}
                     required
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className={validationErrors.clientId ? "border-destructive" : ""}>
                       <SelectValue placeholder="Seleccionar cliente" />
                     </SelectTrigger>
                     <SelectContent>
@@ -251,28 +273,35 @@ export default function ProjectsPage() {
                       })}
                     </SelectContent>
                   </Select>
+                  <FormError message={validationErrors.clientId} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="projectName">Nombre del Proyecto</Label>
                   <Input
                     id="projectName"
                     value={formData.name}
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setFormData({ ...formData, name: e.target.value })
-                    }
+                      setValidationErrors({ ...validationErrors, name: "" })
+                    }}
                     required
+                    className={validationErrors.name ? "border-destructive" : ""}
                   />
+                  <FormError message={validationErrors.name} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="description">Descripción</Label>
                   <Textarea
                     id="description"
                     value={formData.description}
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setFormData({ ...formData, description: e.target.value })
-                    }
+                      setValidationErrors({ ...validationErrors, description: "" })
+                    }}
                     rows={3}
+                    className={validationErrors.description ? "border-destructive" : ""}
                   />
+                  <FormError message={validationErrors.description} />
                 </div>
               </div>
               <DialogFooter>
@@ -283,9 +312,16 @@ export default function ProjectsPage() {
         </Dialog>
       </div>
 
-      {isLoading ? (
-        <div className="text-center py-12">Cargando...</div>
-      ) : (
+      {error && (
+        <div className="text-center py-12">
+          <p className="text-destructive mb-4">{error}</p>
+          <Button onClick={fetchProjects}>Reintentar</Button>
+        </div>
+      )}
+
+      {!error && isLoading && <LoadingSpinner message="Cargando proyectos..." />}
+
+      {!error && !isLoading && (
         <div className="bg-card rounded-lg border">
           <Table>
             <TableHeader>

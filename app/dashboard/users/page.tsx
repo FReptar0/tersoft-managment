@@ -31,6 +31,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Users as UsersIcon, Plus, Pencil, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { useSession } from "next-auth/react"
+import { LoadingSpinner } from "@/components/loading-spinner"
+import { FormError } from "@/components/form-error"
 
 type User = {
   id: string
@@ -64,6 +66,8 @@ export default function UsersPage() {
     role: "",
     password: "",
   })
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
+  const [editValidationErrors, setEditValidationErrors] = useState<Record<string, string>>({})
 
   const fetchUsers = async () => {
     try {
@@ -101,6 +105,7 @@ export default function UsersPage() {
         const data = await response.json()
         setIsDialogOpen(false)
         setFormData({ name: "", email: "", role: "CONSULTANT", mustChangePassword: true })
+        setValidationErrors({})
         if (data.emailSent) {
           toast.success("¡Usuario creado exitosamente! Se ha enviado un correo con las credenciales.")
         } else {
@@ -109,6 +114,18 @@ export default function UsersPage() {
         fetchUsers()
       } else {
         const error = await response.json()
+
+        // Check if it's a validation error
+        if (error.details) {
+          const errors: Record<string, string> = {}
+          error.details.forEach((detail: any) => {
+            errors[detail.path.join(".")] = detail.message
+          })
+          setValidationErrors(errors)
+          toast.error("Por favor, corrige los errores en el formulario")
+          return
+        }
+
         toast.error(error.error || "Error al crear usuario")
       }
     } catch (error) {
@@ -125,6 +142,7 @@ export default function UsersPage() {
       role: user.role,
       password: "",
     })
+    setEditValidationErrors({})
     setIsEditDialogOpen(true)
   }
 
@@ -145,10 +163,23 @@ export default function UsersPage() {
         setIsEditDialogOpen(false)
         setSelectedUser(null)
         setEditFormData({ name: "", email: "", role: "", password: "" })
+        setEditValidationErrors({})
         toast.success("¡Usuario actualizado exitosamente!")
         fetchUsers()
       } else {
         const error = await response.json()
+
+        // Check if it's a validation error
+        if (error.details) {
+          const errors: Record<string, string> = {}
+          error.details.forEach((detail: any) => {
+            errors[detail.path.join(".")] = detail.message
+          })
+          setEditValidationErrors(errors)
+          toast.error("Por favor, corrige los errores en el formulario")
+          return
+        }
+
         toast.error(error.error || "Error al actualizar usuario")
       }
     } catch (error) {
@@ -211,13 +242,14 @@ export default function UsersPage() {
       </div>
 
       {error && (
-        <div className="text-sm text-red-600 bg-red-50 p-4 rounded-md">
-          {error}
+        <div className="text-center py-8">
+          <p className="text-destructive mb-4">{error}</p>
+          <Button onClick={fetchUsers}>Reintentar</Button>
         </div>
       )}
 
       {isLoading ? (
-        <div className="text-center py-12">Cargando...</div>
+        <LoadingSpinner message="Cargando usuarios..." />
       ) : (
         <div className="bg-card rounded-lg border">
           <Table>
@@ -316,10 +348,15 @@ export default function UsersPage() {
                 <Input
                   id="name"
                   value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  onChange={(e) => {
+                    setFormData({ ...formData, name: e.target.value })
+                    setValidationErrors({ ...validationErrors, name: "" })
+                  }}
                   required
                   placeholder="Juan Pérez"
+                  className={validationErrors.name ? "border-destructive" : ""}
                 />
+                <FormError message={validationErrors.name} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="email">Email *</Label>
@@ -327,19 +364,27 @@ export default function UsersPage() {
                   id="email"
                   type="email"
                   value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  onChange={(e) => {
+                    setFormData({ ...formData, email: e.target.value })
+                    setValidationErrors({ ...validationErrors, email: "" })
+                  }}
                   required
                   placeholder="juan@example.com"
+                  className={validationErrors.email ? "border-destructive" : ""}
                 />
+                <FormError message={validationErrors.email} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="role">Rol *</Label>
                 <Select
                   value={formData.role}
-                  onValueChange={(value) => setFormData({ ...formData, role: value })}
+                  onValueChange={(value) => {
+                    setFormData({ ...formData, role: value })
+                    setValidationErrors({ ...validationErrors, role: "" })
+                  }}
                   required
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className={validationErrors.role ? "border-destructive" : ""}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -350,6 +395,7 @@ export default function UsersPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                <FormError message={validationErrors.role} />
                 {session?.user?.role === "SUPERVISOR" && (
                   <p className="text-xs text-muted-foreground">Como supervisor, solo puedes crear consultores</p>
                 )}
@@ -396,9 +442,14 @@ export default function UsersPage() {
                 <Input
                   id="edit-name"
                   value={editFormData.name}
-                  onChange={(e) => setEditFormData({ ...editFormData, name: e.target.value })}
+                  onChange={(e) => {
+                    setEditFormData({ ...editFormData, name: e.target.value })
+                    setEditValidationErrors({ ...editValidationErrors, name: "" })
+                  }}
                   required
+                  className={editValidationErrors.name ? "border-destructive" : ""}
                 />
+                <FormError message={editValidationErrors.name} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="edit-email">Email *</Label>
@@ -406,18 +457,26 @@ export default function UsersPage() {
                   id="edit-email"
                   type="email"
                   value={editFormData.email}
-                  onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
+                  onChange={(e) => {
+                    setEditFormData({ ...editFormData, email: e.target.value })
+                    setEditValidationErrors({ ...editValidationErrors, email: "" })
+                  }}
                   required
+                  className={editValidationErrors.email ? "border-destructive" : ""}
                 />
+                <FormError message={editValidationErrors.email} />
               </div>
               {session?.user?.role === "ADMIN" && (
                 <div className="space-y-2">
                   <Label htmlFor="edit-role">Rol *</Label>
                   <Select
                     value={editFormData.role}
-                    onValueChange={(value) => setEditFormData({ ...editFormData, role: value })}
+                    onValueChange={(value) => {
+                      setEditFormData({ ...editFormData, role: value })
+                      setEditValidationErrors({ ...editValidationErrors, role: "" })
+                    }}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className={editValidationErrors.role ? "border-destructive" : ""}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -428,6 +487,7 @@ export default function UsersPage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  <FormError message={editValidationErrors.role} />
                 </div>
               )}
               <div className="space-y-2">
@@ -436,11 +496,18 @@ export default function UsersPage() {
                   id="edit-password"
                   type="password"
                   value={editFormData.password}
-                  onChange={(e) => setEditFormData({ ...editFormData, password: e.target.value })}
+                  onChange={(e) => {
+                    setEditFormData({ ...editFormData, password: e.target.value })
+                    setEditValidationErrors({ ...editValidationErrors, password: "" })
+                  }}
                   placeholder="Dejar vacío para mantener la actual"
                   minLength={6}
+                  className={editValidationErrors.password ? "border-destructive" : ""}
                 />
-                <p className="text-xs text-muted-foreground">Mínimo 6 caracteres si se cambia</p>
+                <FormError message={editValidationErrors.password} />
+                {!editValidationErrors.password && (
+                  <p className="text-xs text-muted-foreground">Mínimo 6 caracteres si se cambia</p>
+                )}
               </div>
             </div>
             <DialogFooter>

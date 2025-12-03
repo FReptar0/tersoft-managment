@@ -32,6 +32,8 @@ import {
 } from "@/components/ui/select"
 import { Plus, Pencil, Trash2, Building2, User } from "lucide-react"
 import Link from "next/link"
+import { LoadingSpinner } from "@/components/loading-spinner"
+import { FormError } from "@/components/form-error"
 
 type Client = {
   id: string
@@ -49,6 +51,7 @@ export default function ClientsPage() {
   const router = useRouter()
   const [clients, setClients] = useState<Client[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
@@ -58,16 +61,21 @@ export default function ClientsPage() {
     email: "",
     phone: "",
   })
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
 
   const fetchClients = async () => {
+    setIsLoading(true)
+    setError(null)
     try {
       const response = await fetch("/api/clients")
-      if (response.ok) {
-        const data = await response.json()
-        setClients(data)
+      if (!response.ok) {
+        throw new Error("Failed to load clients")
       }
+      const data = await response.json()
+      setClients(data)
     } catch (error) {
       console.error("Error fetching clients:", error)
+      setError("Error al cargar los clientes. Por favor, intenta de nuevo.")
     } finally {
       setIsLoading(false)
     }
@@ -92,6 +100,7 @@ export default function ClientsPage() {
         const client = await response.json()
         setIsDialogOpen(false)
         setFormData({ name: "", type: "INDIVIDUAL", email: "", phone: "" })
+        setValidationErrors({})
 
         toast.success("¡Cliente creado exitosamente!")
 
@@ -104,6 +113,18 @@ export default function ClientsPage() {
         }
       } else {
         const error = await response.json()
+
+        // Check if it's a validation error
+        if (error.details) {
+          const errors: Record<string, string> = {}
+          error.details.forEach((detail: any) => {
+            errors[detail.path.join(".")] = detail.message
+          })
+          setValidationErrors(errors)
+          toast.error("Por favor, corrige los errores en el formulario")
+          return
+        }
+
         toast.error(error.error || "Error al crear el cliente")
       }
     } catch (error) {
@@ -167,11 +188,12 @@ export default function ClientsPage() {
                   <Label htmlFor="type">Tipo</Label>
                   <Select
                     value={formData.type}
-                    onValueChange={(value) =>
+                    onValueChange={(value) => {
                       setFormData({ ...formData, type: value })
-                    }
+                      setValidationErrors({ ...validationErrors, type: "" })
+                    }}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger className={validationErrors.type ? "border-destructive" : ""}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -179,6 +201,7 @@ export default function ClientsPage() {
                       <SelectItem value="COMPANY">Empresa</SelectItem>
                     </SelectContent>
                   </Select>
+                  <FormError message={validationErrors.type} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="name">
@@ -187,11 +210,14 @@ export default function ClientsPage() {
                   <Input
                     id="name"
                     value={formData.name}
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setFormData({ ...formData, name: e.target.value })
-                    }
+                      setValidationErrors({ ...validationErrors, name: "" })
+                    }}
                     required
+                    className={validationErrors.name ? "border-destructive" : ""}
                   />
+                  <FormError message={validationErrors.name} />
                 </div>
                 {formData.type === "INDIVIDUAL" && (
                   <>
@@ -201,20 +227,26 @@ export default function ClientsPage() {
                         id="email"
                         type="email"
                         value={formData.email}
-                        onChange={(e) =>
+                        onChange={(e) => {
                           setFormData({ ...formData, email: e.target.value })
-                        }
+                          setValidationErrors({ ...validationErrors, email: "" })
+                        }}
+                        className={validationErrors.email ? "border-destructive" : ""}
                       />
+                      <FormError message={validationErrors.email} />
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="phone">Teléfono</Label>
                       <Input
                         id="phone"
                         value={formData.phone}
-                        onChange={(e) =>
+                        onChange={(e) => {
                           setFormData({ ...formData, phone: e.target.value })
-                        }
+                          setValidationErrors({ ...validationErrors, phone: "" })
+                        }}
+                        className={validationErrors.phone ? "border-destructive" : ""}
                       />
+                      <FormError message={validationErrors.phone} />
                     </div>
                   </>
                 )}
@@ -227,9 +259,16 @@ export default function ClientsPage() {
         </Dialog>
       </div>
 
-      {isLoading ? (
-        <div className="text-center py-12">Cargando...</div>
-      ) : (
+      {error && (
+        <div className="text-center py-12">
+          <p className="text-destructive mb-4">{error}</p>
+          <Button onClick={fetchClients}>Reintentar</Button>
+        </div>
+      )}
+
+      {!error && isLoading && <LoadingSpinner message="Cargando clientes..." />}
+
+      {!error && !isLoading && (
         <div className="bg-card rounded-lg border">
           <Table>
             <TableHeader>

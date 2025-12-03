@@ -15,6 +15,7 @@ import { toast } from "sonner"
 import Link from "next/link"
 import { calculateHoursBetween, minutesToDecimal } from "@/lib/time-utils"
 import { useSession } from "next-auth/react"
+import { LoadingSpinner } from "@/components/loading-spinner"
 
 type Activity = {
   id: string
@@ -62,6 +63,8 @@ export default function ReportDetailPage() {
   const [isUnpublishDialogOpen, setIsUnpublishDialogOpen] = useState(false)
   const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false)
   const [isAddContactDialogOpen, setIsAddContactDialogOpen] = useState(false)
+  const [isDeleteActivityDialogOpen, setIsDeleteActivityDialogOpen] = useState(false)
+  const [activityToDelete, setActivityToDelete] = useState<string | null>(null)
   const [showQuickConverter, setShowQuickConverter] = useState(false)
   const [quickHours, setQuickHours] = useState("")
   const [quickMinutes, setQuickMinutes] = useState("0")
@@ -173,16 +176,23 @@ export default function ReportDetailPage() {
     }
   }
 
-  const handleDeleteActivity = async (activityId: string) => {
-    if (!confirm("¿Estás seguro de que deseas eliminar esta actividad?")) return
+  const openDeleteActivityDialog = (activityId: string) => {
+    setActivityToDelete(activityId)
+    setIsDeleteActivityDialogOpen(true)
+  }
+
+  const handleDeleteActivity = async () => {
+    if (!activityToDelete) return
 
     try {
-      const response = await fetch(`/api/activities/${activityId}`, {
+      const response = await fetch(`/api/activities/${activityToDelete}`, {
         method: "DELETE",
       })
 
       if (response.ok) {
         toast.success("Actividad eliminada exitosamente")
+        setIsDeleteActivityDialogOpen(false)
+        setActivityToDelete(null)
         fetchReport()
       } else {
         const error = await response.json()
@@ -419,7 +429,7 @@ export default function ReportDetailPage() {
   }, [activityForm.hoursInput, activityForm.minutesInput])
 
   if (isLoading) {
-    return <div className="text-center py-12">Cargando...</div>
+    return <LoadingSpinner message="Cargando reporte..." />
   }
 
   if (!report) {
@@ -921,6 +931,26 @@ export default function ReportDetailPage() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Activity Confirmation Dialog */}
+      <Dialog open={isDeleteActivityDialogOpen} onOpenChange={setIsDeleteActivityDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar Actividad</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que deseas eliminar esta actividad?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDeleteActivityDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={handleDeleteActivity}>
+              Eliminar
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

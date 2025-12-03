@@ -38,22 +38,27 @@ type Report = {
 export default function ReportsPage() {
   const [reports, setReports] = useState<Report[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const fetchReports = async () => {
+    setIsLoading(true)
+    setError(null)
+    try {
+      const response = await fetch("/api/reports")
+      if (!response.ok) {
+        throw new Error("Failed to load reports")
+      }
+      const data = await response.json()
+      setReports(data)
+    } catch (error) {
+      console.error("Error fetching reports:", error)
+      setError("Error al cargar los reportes. Por favor, intenta de nuevo.")
+    } finally {
+      setIsLoading(false)
+    }
+  }
 
   useEffect(() => {
-    const fetchReports = async () => {
-      try {
-        const response = await fetch("/api/reports")
-        if (response.ok) {
-          const data = await response.json()
-          setReports(data)
-        }
-      } catch (error) {
-        console.error("Error fetching reports:", error)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
     fetchReports()
   }, [])
 
@@ -72,9 +77,16 @@ export default function ReportsPage() {
         </Link>
       </div>
 
-      {isLoading ? (
-        <LoadingSpinner message="Cargando reportes..." />
-      ) : (
+      {error && (
+        <div className="text-center py-12">
+          <p className="text-destructive mb-4">{error}</p>
+          <Button onClick={fetchReports}>Reintentar</Button>
+        </div>
+      )}
+
+      {!error && isLoading && <LoadingSpinner message="Cargando reportes..." />}
+
+      {!error && !isLoading && (
         <div className="bg-card rounded-lg border">
           <Table>
             <TableHeader>
