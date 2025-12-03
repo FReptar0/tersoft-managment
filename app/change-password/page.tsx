@@ -71,12 +71,12 @@ export default function ChangePasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
+    <div className="min-h-screen flex items-center justify-center bg-accent px-4">
       <Card className="w-full max-w-md">
         <CardHeader>
           <div className="flex items-center gap-2 mb-2">
-            <div className="p-2 bg-yellow-100 rounded-full">
-              <AlertCircle className="h-6 w-6 text-yellow-600" />
+            <div className="p-2 bg-yellow-100 dark:bg-yellow-900/30 rounded-full">
+              <AlertCircle className="h-6 w-6 text-yellow-600 dark:text-yellow-400" />
             </div>
             <CardTitle className="text-2xl">Cambio de Contraseña Requerido</CardTitle>
           </div>
@@ -101,8 +101,10 @@ export default function ChangePasswordPage() {
                 <button
                   type="button"
                   onClick={() => setShowPasswords({ ...showPasswords, current: !showPasswords.current })}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
+                  aria-label={showPasswords.current ? "Ocultar contraseña temporal" : "Mostrar contraseña temporal"}
+                  aria-hidden="true"
                 >
                   {showPasswords.current ? (
                     <EyeOff className="h-4 w-4" />
@@ -111,7 +113,7 @@ export default function ChangePasswordPage() {
                   )}
                 </button>
               </div>
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-muted-foreground">
                 Esta es la contraseña temporal que recibiste en tu correo electrónico
               </p>
             </div>
@@ -120,7 +122,7 @@ export default function ChangePasswordPage() {
               <Label htmlFor="newPassword">Nueva Contraseña *</Label>
               <div className="relative">
                 <div className="absolute left-3 top-1/2 -translate-y-1/2">
-                  <Key className="h-4 w-4 text-gray-400" />
+                  <Key className="h-4 w-4 text-muted-foreground" />
                 </div>
                 <Input
                   id="newPassword"
@@ -135,8 +137,10 @@ export default function ChangePasswordPage() {
                 <button
                   type="button"
                   onClick={() => setShowPasswords({ ...showPasswords, new: !showPasswords.new })}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
+                  aria-label={showPasswords.new ? "Ocultar nueva contraseña" : "Mostrar nueva contraseña"}
+                  aria-hidden="true"
                 >
                   {showPasswords.new ? (
                     <EyeOff className="h-4 w-4" />
@@ -151,7 +155,7 @@ export default function ChangePasswordPage() {
               <Label htmlFor="confirmPassword">Confirmar Nueva Contraseña *</Label>
               <div className="relative">
                 <div className="absolute left-3 top-1/2 -translate-y-1/2">
-                  <Key className="h-4 w-4 text-gray-400" />
+                  <Key className="h-4 w-4 text-muted-foreground" />
                 </div>
                 <Input
                   id="confirmPassword"
@@ -166,8 +170,10 @@ export default function ChangePasswordPage() {
                 <button
                   type="button"
                   onClick={() => setShowPasswords({ ...showPasswords, confirm: !showPasswords.confirm })}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
+                  aria-label={showPasswords.confirm ? "Ocultar confirmación de contraseña" : "Mostrar confirmación de contraseña"}
+                  aria-hidden="true"
                 >
                   {showPasswords.confirm ? (
                     <EyeOff className="h-4 w-4" />
@@ -179,14 +185,14 @@ export default function ChangePasswordPage() {
             </div>
 
             {formData.newPassword && formData.confirmPassword && formData.newPassword !== formData.confirmPassword && (
-              <div className="flex items-center gap-2 text-sm text-red-600 bg-red-50 p-3 rounded-md">
+              <div className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 p-3 rounded-md">
                 <AlertCircle className="h-4 w-4" />
                 Las contraseñas no coinciden
               </div>
             )}
 
-            <div className="bg-blue-50 border border-blue-200 rounded-md p-3">
-              <p className="text-sm text-blue-800">
+            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-md p-3">
+              <p className="text-sm text-blue-800 dark:text-blue-300">
                 <strong>Consejo de seguridad:</strong> Usa una contraseña fuerte que combine letras mayúsculas,
                 minúsculas, números y símbolos.
               </p>

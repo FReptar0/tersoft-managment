@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/table"
 import { Plus, Eye } from "lucide-react"
 import Link from "next/link"
+import { LoadingSpinner } from "@/components/loading-spinner"
 
 type Report = {
   id: string
@@ -72,7 +73,7 @@ export default function ReportsPage() {
       </div>
 
       {isLoading ? (
-        <div className="text-center py-12">Cargando...</div>
+        <LoadingSpinner message="Cargando reportes..." />
       ) : (
         <div className="bg-card rounded-lg border">
           <Table>
@@ -107,8 +108,8 @@ export default function ReportsPage() {
                     <TableCell>
                       <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
                         report.status === "PUBLISHED"
-                          ? "bg-green-100 text-green-700"
-                          : "bg-yellow-100 text-yellow-700"
+                          ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                          : "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
                       }`}>
                         {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
                       </span>

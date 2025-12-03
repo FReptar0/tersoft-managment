@@ -474,8 +474,8 @@ export default function ReportDetailPage() {
           )}
           <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
             report.status === "PUBLISHED"
-              ? "bg-green-100 text-green-700"
-              : "bg-yellow-100 text-yellow-700"
+              ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+              : "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
           }`}>
             {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
           </span>
@@ -529,8 +529,8 @@ export default function ReportDetailPage() {
                       <TableCell>
                         <span className={`text-xs px-2 py-1 rounded ${
                           activity.status === "COMPLETADO"
-                            ? "bg-green-100 text-green-700"
-                            : "bg-blue-100 text-blue-700"
+                            ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                            : "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
                         }`}>
                           {activity.status === "COMPLETADO" ? "Completado" : "En Progreso"}
                         </span>
@@ -542,7 +542,7 @@ export default function ReportDetailPage() {
                               <Pencil className="h-4 w-4" />
                             </Button>
                             <Button variant="ghost" size="sm" onClick={() => handleDeleteActivity(activity.id)}>
-                              <Trash2 className="h-4 w-4 text-red-600" />
+                              <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
                             </Button>
                           </div>
                         </TableCell>
@@ -562,15 +562,15 @@ export default function ReportDetailPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label className="text-sm text-gray-600">Consultor</Label>
+                <Label className="text-sm text-muted-foreground">Consultor</Label>
                 <p className="font-medium">{report.consultant.name}</p>
               </div>
               <div>
-                <Label className="text-sm text-gray-600">Período</Label>
+                <Label className="text-sm text-muted-foreground">Período</Label>
                 <p className="font-medium">{report.period}</p>
               </div>
               <div>
-                <Label className="text-sm text-gray-600">Total Horas</Label>
+                <Label className="text-sm text-muted-foreground">Total Horas</Label>
                 <p className="text-2xl font-bold">{report.totalHours.toFixed(2)}</p>
               </div>
             </CardContent>
@@ -735,7 +735,7 @@ export default function ReportDetailPage() {
                 </div>
               </div>
               {activityForm.hours && (
-                <p className="text-xs text-gray-600 bg-blue-50 p-2 rounded">
+                <p className="text-xs text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/20 p-2 rounded">
                   Total: <span className="font-semibold">{parseFloat(activityForm.hours).toFixed(2)} horas decimales</span>
                 </p>
               )}
@@ -780,7 +780,7 @@ export default function ReportDetailPage() {
                 <li>• Las observaciones están completas (si aplica)</li>
               </ul>
             </div>
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-muted-foreground">
               Esta acción no se puede deshacer. El reporte será bloqueado y estará listo para generación de PDF.
             </p>
           </div>
@@ -804,16 +804,16 @@ export default function ReportDetailPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="py-4 space-y-4">
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-              <h4 className="font-semibold text-blue-900 mb-2">Qué sucede al despublicar:</h4>
-              <ul className="space-y-1 text-sm text-blue-800">
+            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+              <h4 className="font-semibold text-blue-900 dark:text-blue-300 mb-2">Qué sucede al despublicar:</h4>
+              <ul className="space-y-1 text-sm text-blue-800 dark:text-blue-300">
                 <li>• El reporte regresa a estado BORRADOR</li>
                 <li>• Puedes editar actividades y detalles de nuevo</li>
                 <li>• El PDF permanecerá disponible hasta que se republique</li>
                 <li>• Necesitarás publicar de nuevo cuando esté listo</li>
               </ul>
             </div>
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-muted-foreground">
               Esto te permite hacer correcciones o actualizaciones al reporte.
             </p>
           </div>

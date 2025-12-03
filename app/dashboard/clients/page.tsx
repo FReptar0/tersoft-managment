@@ -255,9 +255,9 @@ export default function ClientsPage() {
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
                         {client.type === "COMPANY" ? (
-                          <Building2 className="h-4 w-4 text-blue-600" />
+                          <Building2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                         ) : (
-                          <User className="h-4 w-4 text-green-600" />
+                          <User className="h-4 w-4 text-green-600 dark:text-green-400" />
                         )}
                         {client.name}
                       </div>
@@ -265,8 +265,8 @@ export default function ClientsPage() {
                     <TableCell>
                       <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
                         client.type === "COMPANY"
-                          ? "bg-blue-100 text-blue-700"
-                          : "bg-green-100 text-green-700"
+                          ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+                          : "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
                       }`}>
                         {client.type === "COMPANY" ? "Empresa" : "Persona Física"}
                       </span>
@@ -287,7 +287,7 @@ export default function ClientsPage() {
                           onClick={() => openDeleteDialog(client)}
                           title="Eliminar cliente"
                         >
-                          <Trash2 className="h-4 w-4 text-red-600" />
+                          <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
                         </Button>
                       </div>
                     </TableCell>
@@ -309,8 +309,8 @@ export default function ClientsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            <div className="bg-yellow-50 border border-yellow-200 rounded-md p-4 mb-4">
-              <p className="text-sm text-yellow-800">
+            <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-md p-4 mb-4">
+              <p className="text-sm text-yellow-800 dark:text-yellow-300">
                 <strong>Advertencia:</strong> Esta acción eliminará el cliente y todos sus proyectos y reportes asociados.
               </p>
             </div>

@@ -310,7 +310,7 @@ export default function ProjectsPage() {
                     <TableCell className="font-medium">{project.name}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <Building2 className="h-4 w-4 text-blue-600" />
+                        <Building2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                         {project.client.name}
                       </div>
                     </TableCell>
@@ -327,7 +327,7 @@ export default function ProjectsPage() {
                             onClick={() => openDownloadDialog(project)}
                             title="Descargar todos los reportes de un período"
                           >
-                            <Download className="h-4 w-4 text-blue-600" />
+                            <Download className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                           </Button>
                         )}
                         <Button
@@ -336,7 +336,7 @@ export default function ProjectsPage() {
                           onClick={() => openDeleteDialog(project)}
                           title="Eliminar proyecto"
                         >
-                          <Trash2 className="h-4 w-4 text-red-600" />
+                          <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
                         </Button>
                       </div>
                     </TableCell>
@@ -385,7 +385,7 @@ export default function ProjectsPage() {
                   />
                 </div>
               </div>
-              <p className="text-sm text-gray-600">
+              <p className="text-sm text-muted-foreground">
                 Esto descargará todos los reportes publicados de todos los consultores para este proyecto y período como un archivo ZIP.
               </p>
             </div>
@@ -412,8 +412,8 @@ export default function ProjectsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            <div className="bg-yellow-50 border border-yellow-200 rounded-md p-4 mb-4">
-              <p className="text-sm text-yellow-800">
+            <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-md p-4 mb-4">
+              <p className="text-sm text-yellow-800 dark:text-yellow-300">
                 <strong>Advertencia:</strong> Esta acción eliminará el proyecto y todos sus reportes asociados.
               </p>
             </div>

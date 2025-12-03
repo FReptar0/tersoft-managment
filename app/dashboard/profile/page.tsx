@@ -281,6 +281,8 @@ export default function ProfilePage() {
                   onClick={() => setShowPasswords({ ...showPasswords, current: !showPasswords.current })}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
+                  aria-label={showPasswords.current ? "Ocultar contraseña actual" : "Mostrar contraseña actual"}
+                  aria-hidden="true"
                 >
                   {showPasswords.current ? (
                     <EyeOff className="h-4 w-4" />
@@ -308,6 +310,8 @@ export default function ProfilePage() {
                   onClick={() => setShowPasswords({ ...showPasswords, new: !showPasswords.new })}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
+                  aria-label={showPasswords.new ? "Ocultar nueva contraseña" : "Mostrar nueva contraseña"}
+                  aria-hidden="true"
                 >
                   {showPasswords.new ? (
                     <EyeOff className="h-4 w-4" />
@@ -336,6 +340,8 @@ export default function ProfilePage() {
                   onClick={() => setShowPasswords({ ...showPasswords, confirm: !showPasswords.confirm })}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
+                  aria-label={showPasswords.confirm ? "Ocultar confirmación de contraseña" : "Mostrar confirmación de contraseña"}
+                  aria-hidden="true"
                 >
                   {showPasswords.confirm ? (
                     <EyeOff className="h-4 w-4" />
