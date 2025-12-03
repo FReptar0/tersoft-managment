@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { createActivitySchema } from "@/lib/validations"
 
 export async function POST(request: NextRequest) {
   try {
@@ -10,14 +11,17 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { monthlyReportId, day, description, contactName, startTime, endTime, hours, status } = body
 
-    if (!monthlyReportId || !description || !contactName || hours === undefined) {
+    // Validate input with Zod
+    const validation = createActivitySchema.safeParse(body)
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "Report ID, description, contact name, and hours are required" },
+        { error: "Validation failed", details: validation.error.errors },
         { status: 400 }
       )
     }
+
+    const { monthlyReportId, day, description, contactName, startTime, endTime, hours, status } = validation.data
 
     // Verify report ownership - consultants can only add activities to their own reports
     const report = await prisma.monthlyReport.findUnique({
@@ -41,13 +45,13 @@ export async function POST(request: NextRequest) {
     const activity = await prisma.activity.create({
       data: {
         monthlyReportId,
-        day: day || null,
+        day: day ?? null,
         description,
         contactName,
-        startTime: startTime || null,
-        endTime: endTime || null,
-        hours: parseFloat(hours),
-        status: status || "EN_PROCESO",
+        startTime: startTime ?? null,
+        endTime: endTime ?? null,
+        hours,
+        status: status ?? "EN_PROCESO",
       },
     })
 

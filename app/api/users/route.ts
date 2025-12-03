@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth"
 import bcrypt from "bcryptjs"
 import { sendWelcomeEmail, generateTemporaryPassword } from "@/lib/email-service"
 import { UserRole } from "@prisma/client"
+import { createUserSchema } from "@/lib/validations"
 
 export async function GET() {
   try {
@@ -69,24 +70,18 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { name, email, role, mustChangePassword = true } = body
+    const { mustChangePassword = true } = body
 
-    // Validate required fields
-    if (!name || !email || !role) {
+    // Validate input with Zod
+    const validation = createUserSchema.safeParse(body)
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "Name, email, and role are required" },
+        { error: "Validation failed", details: validation.error.errors },
         { status: 400 }
       )
     }
 
-    // Validate email format
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-    if (!emailRegex.test(email)) {
-      return NextResponse.json(
-        { error: "Invalid email format" },
-        { status: 400 }
-      )
-    }
+    const { name, email, role } = validation.data
 
     // Role-based creation permissions
     // ADMIN can create SUPERVISOR and CONSULTANT

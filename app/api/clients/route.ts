@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { createClientSchema } from "@/lib/validations"
 
 export async function GET() {
   try {
@@ -50,14 +51,17 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { name, type, email, phone } = body
 
-    if (!name || !type) {
+    // Validate input with Zod
+    const validation = createClientSchema.safeParse(body)
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "Name and type are required" },
+        { error: "Validation failed", details: validation.error.errors },
         { status: 400 }
       )
     }
+
+    const { name, type, email, phone } = validation.data
 
     // Create client and contact in a transaction
     const client = await prisma.client.create({

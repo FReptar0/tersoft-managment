@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
+import { createReportSchema } from "@/lib/validations"
 
 export async function GET() {
   try {
@@ -70,14 +71,17 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { clientId, projectId, month, year, supportTypes } = body
 
-    if (!clientId || !projectId || !month || !year) {
+    // Validate input with Zod
+    const validation = createReportSchema.safeParse(body)
+    if (!validation.success) {
       return NextResponse.json(
-        { error: "Client, project, month, and year are required" },
+        { error: "Validation failed", details: validation.error.errors },
         { status: 400 }
       )
     }
+
+    const { clientId, projectId, month, year, supportTypes } = validation.data
 
     // Validate that company clients have at least one contact
     const client = await prisma.client.findUnique({
