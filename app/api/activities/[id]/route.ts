@@ -14,12 +14,24 @@ export async function DELETE(
 
     const { id } = await params
 
+    // Fetch activity with report to verify ownership
     const activity = await prisma.activity.findUnique({
       where: { id },
+      include: {
+        monthlyReport: true,
+      },
     })
 
-    if (!activity) {
+    if (!activity || activity.deletedAt) {
       return NextResponse.json({ error: "Activity not found" }, { status: 404 })
+    }
+
+    // Verify ownership - consultants can only delete activities in their own reports
+    if (session.user.role === "CONSULTANT" && activity.monthlyReport.consultantId !== session.user.id) {
+      return NextResponse.json(
+        { error: "You don't have permission to delete this activity" },
+        { status: 403 }
+      )
     }
 
     const monthlyReportId = activity.monthlyReportId
@@ -71,6 +83,26 @@ export async function PUT(
     const { id } = await params
     const body = await request.json()
     const { day, description, contactName, startTime, endTime, hours, status } = body
+
+    // Fetch activity to verify ownership
+    const existingActivity = await prisma.activity.findUnique({
+      where: { id },
+      include: {
+        monthlyReport: true,
+      },
+    })
+
+    if (!existingActivity || existingActivity.deletedAt) {
+      return NextResponse.json({ error: "Activity not found" }, { status: 404 })
+    }
+
+    // Verify ownership - consultants can only update activities in their own reports
+    if (session.user.role === "CONSULTANT" && existingActivity.monthlyReport.consultantId !== session.user.id) {
+      return NextResponse.json(
+        { error: "You don't have permission to update this activity" },
+        { status: 403 }
+      )
+    }
 
     const activity = await prisma.activity.update({
       where: { id },

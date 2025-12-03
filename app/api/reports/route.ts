@@ -12,6 +12,10 @@ export async function GET() {
     const reports = await prisma.monthlyReport.findMany({
       where: {
         deletedAt: null,
+        // Filter based on role - consultants can only see their own reports
+        ...(session.user.role === "CONSULTANT" && {
+          consultantId: session.user.id,
+        }),
       },
       include: {
         client: true,
@@ -24,13 +28,20 @@ export async function GET() {
           },
         },
         activities: {
+          where: {
+            deletedAt: null,
+          },
           orderBy: {
             day: "asc",
           },
         },
         _count: {
           select: {
-            activities: true,
+            activities: {
+              where: {
+                deletedAt: null,
+              },
+            },
           },
         },
       },

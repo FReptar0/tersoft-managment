@@ -19,6 +19,25 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Verify report ownership - consultants can only add activities to their own reports
+    const report = await prisma.monthlyReport.findUnique({
+      where: { id: monthlyReportId, deletedAt: null },
+    })
+
+    if (!report) {
+      return NextResponse.json(
+        { error: "Report not found" },
+        { status: 404 }
+      )
+    }
+
+    if (session.user.role === "CONSULTANT" && report.consultantId !== session.user.id) {
+      return NextResponse.json(
+        { error: "You don't have permission to add activities to this report" },
+        { status: 403 }
+      )
+    }
+
     const activity = await prisma.activity.create({
       data: {
         monthlyReportId,

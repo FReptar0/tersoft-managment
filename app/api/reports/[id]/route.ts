@@ -31,6 +31,9 @@ export async function GET(
           },
         },
         activities: {
+          where: {
+            deletedAt: null,
+          },
           orderBy: {
             day: "asc",
           },
@@ -40,6 +43,14 @@ export async function GET(
 
     if (!report) {
       return NextResponse.json({ error: "Report not found" }, { status: 404 })
+    }
+
+    // Verify ownership - consultants can only view their own reports
+    if (session.user.role === "CONSULTANT" && report.consultantId !== session.user.id) {
+      return NextResponse.json(
+        { error: "You don't have permission to view this report" },
+        { status: 403 }
+      )
     }
 
     return NextResponse.json(report)
@@ -66,6 +77,23 @@ export async function PUT(
     const body = await request.json()
     const { supportTypes, observations } = body
 
+    // Fetch report to verify ownership
+    const existingReport = await prisma.monthlyReport.findUnique({
+      where: { id, deletedAt: null },
+    })
+
+    if (!existingReport) {
+      return NextResponse.json({ error: "Report not found" }, { status: 404 })
+    }
+
+    // Verify ownership - consultants can only update their own reports
+    if (session.user.role === "CONSULTANT" && existingReport.consultantId !== session.user.id) {
+      return NextResponse.json(
+        { error: "You don't have permission to update this report" },
+        { status: 403 }
+      )
+    }
+
     const report = await prisma.monthlyReport.update({
       where: { id },
       data: {
@@ -75,7 +103,11 @@ export async function PUT(
       include: {
         client: true,
         project: true,
-        activities: true,
+        activities: {
+          where: {
+            deletedAt: null,
+          },
+        },
       },
     })
 
@@ -101,13 +133,21 @@ export async function DELETE(
 
     const { id } = await params
 
-    // Only allow deleting draft reports
+    // Fetch report to verify ownership and status
     const report = await prisma.monthlyReport.findUnique({
       where: { id, deletedAt: null },
     })
 
     if (!report) {
       return NextResponse.json({ error: "Report not found" }, { status: 404 })
+    }
+
+    // Verify ownership - consultants can only delete their own reports
+    if (session.user.role === "CONSULTANT" && report.consultantId !== session.user.id) {
+      return NextResponse.json(
+        { error: "You don't have permission to delete this report" },
+        { status: 403 }
+      )
     }
 
     if (report.status === "PUBLISHED") {

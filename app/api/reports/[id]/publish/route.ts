@@ -14,11 +14,15 @@ export async function POST(
 
     const { id: reportId } = await params
 
-    // Fetch the report with activities
+    // Fetch the report with activities (exclude deleted activities)
     const report = await prisma.monthlyReport.findUnique({
       where: { id: reportId, deletedAt: null },
       include: {
-        activities: true,
+        activities: {
+          where: {
+            deletedAt: null,
+          },
+        },
       },
     })
 
@@ -26,6 +30,14 @@ export async function POST(
       return NextResponse.json(
         { error: "Report not found" },
         { status: 404 }
+      )
+    }
+
+    // Verify ownership - consultants can only publish their own reports
+    if (session.user.role === "CONSULTANT" && report.consultantId !== session.user.id) {
+      return NextResponse.json(
+        { error: "You don't have permission to publish this report" },
+        { status: 403 }
       )
     }
 
@@ -71,6 +83,9 @@ export async function POST(
           },
         },
         activities: {
+          where: {
+            deletedAt: null,
+          },
           orderBy: {
             day: "asc",
           },
