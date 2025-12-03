@@ -103,11 +103,13 @@ export default function LoginPage() {
               {isLoading ? "Iniciando sesión..." : "Iniciar Sesión"}
             </Button>
           </form>
-          <div className="mt-4 text-xs text-gray-500 text-center">
-            <p>Credenciales de prueba:</p>
-            <p>Admin: admin@tersoft.mx / admin123</p>
-            <p>Consultor: fernando@tersoft.mx / consultant123</p>
-          </div>
+          {process.env.NODE_ENV === "development" && (
+            <div className="mt-4 text-xs text-gray-500 text-center">
+              <p>Credenciales de prueba:</p>
+              <p>Admin: admin@tersoft.mx / admin123</p>
+              <p>Consultor: fernando@tersoft.mx / consultant123</p>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
