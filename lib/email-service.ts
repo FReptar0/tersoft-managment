@@ -67,7 +67,7 @@ export async function sendWelcomeEmail({
               </div>
 
               <p style="margin-top: 30px;">
-                <a href="${process.env.NEXTAUTH_URL || "http://localhost:3000"}/login"
+                <a href="${process.env.AUTH_URL || process.env.NEXTAUTH_URL || "http://localhost:3000"}/login"
                    style="background-color: #428BCA; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; display: inline-block; font-weight: bold;">
                   Iniciar Sesión
                 </a>

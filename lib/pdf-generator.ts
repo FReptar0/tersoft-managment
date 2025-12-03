@@ -68,7 +68,7 @@ export async function generateReportPDF(report: ReportData): Promise<GeneratedPD
 
   // Try to add logo from public folder
   try {
-    const logoUrl = `${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/logo.png`
+    const logoUrl = `${process.env.AUTH_URL || process.env.NEXTAUTH_URL || 'http://localhost:3000'}/logo.png`
     const response = await fetch(logoUrl)
     if (response.ok) {
       const arrayBuffer = await response.arrayBuffer()
