@@ -4,7 +4,10 @@ const rateLimit = new Map<string, { count: number; resetAt: number }>()
 
 export function rateLimiter(maxRequests: number, windowMs: number) {
   return async (req: NextRequest) => {
-    const ip = req.ip || req.headers.get("x-forwarded-for") || "unknown"
+    // Prefer X-Forwarded-For (take first IP if multiple), then X-Real-IP, fallback to 'unknown'
+    const xff = req.headers.get("x-forwarded-for")
+    const realIp = req.headers.get("x-real-ip")
+    const ip = (xff ? xff.split(",")[0].trim() : realIp) || "unknown"
     const now = Date.now()
 
     const record = rateLimit.get(ip)
