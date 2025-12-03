@@ -53,7 +53,7 @@ export function DashboardNav() {
       <div className="p-4 border-t">
         <Button
           variant="ghost"
-          className="w-full justify-start text-gray-700"
+          className="w-full justify-start text-gray-700 hover:cursor-pointer"
           onClick={() => signOut({ callbackUrl: "/login" })}
         >
           <LogOut className="mr-3 h-5 w-5" />
