@@ -10,7 +10,7 @@ export default function DashboardLayout({
       <aside className="w-64">
         <DashboardNav />
       </aside>
-      <main className="flex-1 overflow-y-auto bg-white">
+      <main className="flex-1 overflow-y-auto bg-background">
         <div className="container mx-auto p-6">
           {children}
         </div>

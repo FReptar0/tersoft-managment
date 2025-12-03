@@ -37,7 +37,9 @@ type Report = {
   supportTypes: string[]
   observations: string | null
   client: {
+    id: string
     name: string
+    type: string
     contacts: Array<{ name: string }>
   }
   project: {
@@ -59,6 +61,7 @@ export default function ReportDetailPage() {
   const [isPublishDialogOpen, setIsPublishDialogOpen] = useState(false)
   const [isUnpublishDialogOpen, setIsUnpublishDialogOpen] = useState(false)
   const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false)
+  const [isAddContactDialogOpen, setIsAddContactDialogOpen] = useState(false)
   const [showQuickConverter, setShowQuickConverter] = useState(false)
   const [quickHours, setQuickHours] = useState("")
   const [quickMinutes, setQuickMinutes] = useState("0")
@@ -71,6 +74,12 @@ export default function ReportDetailPage() {
     minutesInput: "0",
     hours: "",
     status: "EN_PROCESO",
+  })
+  const [newContactForm, setNewContactForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    isPrimary: false,
   })
 
   const fetchReport = async () => {
@@ -357,6 +366,49 @@ export default function ReportDetailPage() {
     toast.success(`${timeStr} = ${decimalHours} horas`)
   }
 
+  const handleAddContact = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!report) return
+
+    try {
+      const response = await fetch("/api/contacts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId: report.client.id,
+          name: newContactForm.name,
+          email: newContactForm.email || null,
+          phone: newContactForm.phone || null,
+          isPrimary: newContactForm.isPrimary,
+        }),
+      })
+
+      if (response.ok) {
+        const newContact = await response.json()
+        setIsAddContactDialogOpen(false)
+        setNewContactForm({ name: "", email: "", phone: "", isPrimary: false })
+        toast.success("Contacto agregado exitosamente")
+
+        // Refresh report to get updated contacts
+        await fetchReport()
+
+        // Auto-select the new contact
+        setActivityForm({ ...activityForm, contactName: newContact.name })
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al agregar el contacto")
+      }
+    } catch (error) {
+      console.error("Error adding contact:", error)
+      toast.error("Ocurrió un error al agregar el contacto")
+    }
+  }
+
+  const openAddContactDialog = () => {
+    setNewContactForm({ name: "", email: "", phone: "", isPrimary: false })
+    setIsAddContactDialogOpen(true)
+  }
+
   // Auto-calculate decimal hours when hours or minutes change
   useEffect(() => {
     const hours = parseInt(activityForm.hoursInput) || 0
@@ -390,7 +442,7 @@ export default function ReportDetailPage() {
           </Link>
           <div>
             <h1 className="text-3xl font-bold">{report.period}</h1>
-            <p className="text-gray-600 mt-1">
+            <p className="text-muted-foreground mt-1">
               {report.client.name} - {report.project.name}
             </p>
           </div>
@@ -463,7 +515,7 @@ export default function ReportDetailPage() {
               <TableBody>
                 {report.activities.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={isDraft ? 6 : 5} className="text-center py-8 text-gray-500">
+                    <TableCell colSpan={isDraft ? 6 : 5} className="text-center py-8 text-muted-foreground">
                       No hay actividades aún. Agrega tu primera actividad para comenzar.
                     </TableCell>
                   </TableRow>
@@ -538,8 +590,8 @@ export default function ReportDetailPage() {
                     disabled={!isDraft}
                     className={`px-3 py-1 rounded-full text-sm ${
                       report.supportTypes.includes(type)
-                        ? "bg-blue-600 text-white"
-                        : "bg-gray-200 text-gray-700"
+                        ? "bg-blue-600 text-white dark:bg-blue-500"
+                        : "bg-accent text-foreground border"
                     } ${isDraft ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}
                   >
                     {type.replace("_", " ")}
@@ -599,23 +651,39 @@ export default function ReportDetailPage() {
                   />
                 </div>
                 <div className="col-span-3">
-                  <Label>Nombre del Contacto *</Label>
-                  <Select
-                    value={activityForm.contactName}
-                    onValueChange={(value) => setActivityForm({ ...activityForm, contactName: value })}
-                    required
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Seleccionar contacto" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {report.client.contacts.map((contact, idx) => (
-                        <SelectItem key={idx} value={contact.name}>
-                          {contact.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <div className="flex items-end gap-2">
+                    <div className="flex-1">
+                      <Label>Nombre del Contacto *</Label>
+                      <Select
+                        value={activityForm.contactName}
+                        onValueChange={(value) => setActivityForm({ ...activityForm, contactName: value })}
+                        required
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Seleccionar contacto" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {report.client.contacts.map((contact, idx) => (
+                            <SelectItem key={idx} value={contact.name}>
+                              {contact.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {report.client.type === "COMPANY" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={openAddContactDialog}
+                        className="whitespace-nowrap"
+                      >
+                        <Plus className="h-4 w-4 mr-1" />
+                        Nuevo
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
               <div>
@@ -776,7 +844,7 @@ export default function ReportDetailPage() {
                 title="PDF Preview"
               />
             ) : (
-              <div className="flex items-center justify-center h-full text-gray-500">
+              <div className="flex items-center justify-center h-full text-muted-foreground">
                 PDF no disponible. Por favor publica el reporte primero.
               </div>
             )}
@@ -790,6 +858,69 @@ export default function ReportDetailPage() {
               Descargar PDF
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isAddContactDialogOpen} onOpenChange={setIsAddContactDialogOpen}>
+        <DialogContent>
+          <form onSubmit={handleAddContact}>
+            <DialogHeader>
+              <DialogTitle>Agregar Nuevo Contacto</DialogTitle>
+              <DialogDescription>
+                Agregar un nuevo contacto para {report?.client.name}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+              <div>
+                <Label>Nombre del Contacto *</Label>
+                <Input
+                  value={newContactForm.name}
+                  onChange={(e) => setNewContactForm({ ...newContactForm, name: e.target.value })}
+                  placeholder="Ej: Juan Pérez"
+                  required
+                />
+              </div>
+              <div>
+                <Label>Email</Label>
+                <Input
+                  type="email"
+                  value={newContactForm.email}
+                  onChange={(e) => setNewContactForm({ ...newContactForm, email: e.target.value })}
+                  placeholder="juan.perez@empresa.com"
+                />
+              </div>
+              <div>
+                <Label>Teléfono</Label>
+                <Input
+                  type="tel"
+                  value={newContactForm.phone}
+                  onChange={(e) => setNewContactForm({ ...newContactForm, phone: e.target.value })}
+                  placeholder="+52 1234567890"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="isPrimary"
+                  checked={newContactForm.isPrimary}
+                  onChange={(e) => setNewContactForm({ ...newContactForm, isPrimary: e.target.checked })}
+                  className="rounded border-gray-300"
+                />
+                <Label htmlFor="isPrimary" className="cursor-pointer">
+                  Marcar como contacto principal
+                </Label>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsAddContactDialogOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit">
+                <Plus className="h-4 w-4 mr-2" />
+                Agregar Contacto
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

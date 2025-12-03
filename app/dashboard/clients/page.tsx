@@ -145,7 +145,7 @@ export default function ClientsPage() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold">Clientes</h1>
-          <p className="text-gray-600 mt-2">Administra tus clientes y contactos</p>
+          <p className="text-muted-foreground mt-2">Administra tus clientes y contactos</p>
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
@@ -230,7 +230,7 @@ export default function ClientsPage() {
       {isLoading ? (
         <div className="text-center py-12">Cargando...</div>
       ) : (
-        <div className="bg-white rounded-lg border">
+        <div className="bg-card rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow>
@@ -245,7 +245,7 @@ export default function ClientsPage() {
             <TableBody>
               {clients.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-gray-500">
+                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                     No se encontraron clientes. Crea tu primer cliente para comenzar.
                   </TableCell>
                 </TableRow>

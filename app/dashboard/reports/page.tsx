@@ -61,7 +61,7 @@ export default function ReportsPage() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold">Reportes Mensuales</h1>
-          <p className="text-gray-600 mt-2">Crear y administrar reportes de actividades</p>
+          <p className="text-muted-foreground mt-2">Crear y administrar reportes de actividades</p>
         </div>
         <Link href="/dashboard/reports/new">
           <Button>
@@ -74,7 +74,7 @@ export default function ReportsPage() {
       {isLoading ? (
         <div className="text-center py-12">Cargando...</div>
       ) : (
-        <div className="bg-white rounded-lg border">
+        <div className="bg-card rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow>
@@ -91,7 +91,7 @@ export default function ReportsPage() {
             <TableBody>
               {reports.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-8 text-gray-500">
+                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
                     No se encontraron reportes. Crea tu primer reporte para comenzar.
                   </TableCell>
                 </TableRow>
