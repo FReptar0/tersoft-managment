@@ -1,0 +1,155 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  SUPERVISOR
+  CONSULTANT
+}
+
+enum ClientType {
+  INDIVIDUAL
+  COMPANY
+}
+
+enum SupportType {
+  EN_SITIO
+  EN_TERP
+  REMOTO
+  TEL_EMAIL
+}
+
+enum ActivityStatus {
+  COMPLETADO
+  EN_PROCESO
+}
+
+enum ReportStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  name               String
+  email              String
+  password           String
+  role               UserRole  @default(CONSULTANT)
+  mustChangePassword Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  deletedAt          DateTime?
+
+  monthlyReports MonthlyReport[]
+
+  @@index([email])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+model Client {
+  id        String     @id @default(cuid())
+  name      String
+  type      ClientType
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  deletedAt DateTime?
+
+  contacts       ClientContact[]
+  projects       Project[]
+  monthlyReports MonthlyReport[]
+
+  @@map("clients")
+}
+
+model ClientContact {
+  id        String   @id @default(cuid())
+  clientId  String
+  name      String
+  email     String?
+  phone     String?
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@map("client_contacts")
+}
+
+model Project {
+  id          String    @id @default(cuid())
+  clientId    String
+  name        String
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  client         Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  monthlyReports MonthlyReport[]
+
+  @@map("projects")
+}
+
+model MonthlyReport {
+  id                  String         @id @default(cuid())
+  clientId            String
+  projectId           String
+  consultantId        String
+  month               Int
+  year                Int
+  period              String
+  status              ReportStatus   @default(DRAFT)
+  supportTypes        SupportType[]
+  totalHours          Float          @default(0)
+  observations        String?
+  clientAuthorization String?
+  pdfPath             String?
+  autoCreated         Boolean        @default(false)
+  createdAt           DateTime       @default(now())
+  publishedAt         DateTime?
+  updatedAt           DateTime       @updatedAt
+  deletedAt           DateTime?
+
+  client     Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  consultant User       @relation(fields: [consultantId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@index([clientId])
+  @@index([projectId])
+  @@index([consultantId])
+  @@index([year, month])
+  @@index([deletedAt])
+  @@map("monthly_reports")
+}
+
+model Activity {
+  id              String         @id @default(cuid())
+  monthlyReportId String
+  day             Int?
+  description     String
+  contactName     String
+  startTime       String?
+  endTime         String?
+  hours           Float
+  status          ActivityStatus @default(EN_PROCESO)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  monthlyReport MonthlyReport @relation(fields: [monthlyReportId], references: [id], onDelete: Cascade)
+
+  @@index([monthlyReportId])
+  @@map("activities")
+}

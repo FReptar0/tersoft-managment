@@ -1,0 +1,119 @@
+import { NextRequest, NextResponse } from "next/server"
+import { prisma } from "@/lib/prisma"
+import { auth } from "@/lib/auth"
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await auth()
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    const { id } = await params
+
+    const client = await prisma.client.findUnique({
+      where: { id },
+      include: {
+        contacts: true,
+        projects: true,
+      },
+    })
+
+    if (!client) {
+      return NextResponse.json({ error: "Client not found" }, { status: 404 })
+    }
+
+    return NextResponse.json(client)
+  } catch (error) {
+    console.error("Error fetching client:", error)
+    return NextResponse.json(
+      { error: "Failed to fetch client" },
+      { status: 500 }
+    )
+  }
+}
+
+export async function PUT(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await auth()
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    const { id } = await params
+    const body = await request.json()
+    const { name, type, email, phone } = body
+
+    // Update client
+    const client = await prisma.client.update({
+      where: { id },
+      data: {
+        name,
+        type,
+      },
+      include: {
+        contacts: true,
+      },
+    })
+
+    // For INDIVIDUAL clients, update their primary contact
+    if (type === "INDIVIDUAL" && client.contacts.length > 0) {
+      await prisma.clientContact.update({
+        where: { id: client.contacts[0].id },
+        data: {
+          name,
+          email: email || null,
+          phone: phone || null,
+        },
+      })
+    }
+
+    // Fetch updated client with contacts
+    const updatedClient = await prisma.client.findUnique({
+      where: { id },
+      include: {
+        contacts: true,
+      },
+    })
+
+    return NextResponse.json(updatedClient)
+  } catch (error) {
+    console.error("Error updating client:", error)
+    return NextResponse.json(
+      { error: "Failed to update client" },
+      { status: 500 }
+    )
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const session = await auth()
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    const { id } = await params
+
+    await prisma.client.delete({
+      where: { id },
+    })
+
+    return NextResponse.json({ message: "Client deleted successfully" })
+  } catch (error) {
+    console.error("Error deleting client:", error)
+    return NextResponse.json(
+      { error: "Failed to delete client" },
+      { status: 500 }
+    )
+  }
+}

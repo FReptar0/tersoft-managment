@@ -1,0 +1,339 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
+import { Button } from "@/components/ui/button"
+import { toast } from "sonner"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Plus, Pencil, Trash2, Building2, User } from "lucide-react"
+import Link from "next/link"
+
+type Client = {
+  id: string
+  name: string
+  type: string
+  contacts: any[]
+  projects: any[]
+  _count: {
+    projects: number
+    monthlyReports: number
+  }
+}
+
+export default function ClientsPage() {
+  const router = useRouter()
+  const [clients, setClients] = useState<Client[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [selectedClient, setSelectedClient] = useState<Client | null>(null)
+  const [formData, setFormData] = useState({
+    name: "",
+    type: "INDIVIDUAL",
+    email: "",
+    phone: "",
+  })
+
+  const fetchClients = async () => {
+    try {
+      const response = await fetch("/api/clients")
+      if (response.ok) {
+        const data = await response.json()
+        setClients(data)
+      }
+    } catch (error) {
+      console.error("Error fetching clients:", error)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchClients()
+  }, [])
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    try {
+      const response = await fetch("/api/clients", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(formData),
+      })
+
+      if (response.ok) {
+        const client = await response.json()
+        setIsDialogOpen(false)
+        setFormData({ name: "", type: "INDIVIDUAL", email: "", phone: "" })
+
+        toast.success("¡Cliente creado exitosamente!")
+
+        // If company, redirect to detail page to add contacts
+        if (client.type === "COMPANY") {
+          toast.info("Por favor agrega al menos un contacto para esta empresa")
+          router.push(`/dashboard/clients/${client.id}`)
+        } else {
+          fetchClients()
+        }
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al crear el cliente")
+      }
+    } catch (error) {
+      console.error("Error creating client:", error)
+      toast.error("Ocurrió un error al crear el cliente")
+    }
+  }
+
+  const openDeleteDialog = (client: Client) => {
+    setSelectedClient(client)
+    setIsDeleteDialogOpen(true)
+  }
+
+  const handleDelete = async () => {
+    if (!selectedClient) return
+
+    try {
+      const response = await fetch(`/api/clients/${selectedClient.id}`, {
+        method: "DELETE",
+      })
+
+      if (response.ok) {
+        setIsDeleteDialogOpen(false)
+        setSelectedClient(null)
+        toast.success("Cliente eliminado exitosamente")
+        fetchClients()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al eliminar el cliente")
+      }
+    } catch (error) {
+      console.error("Error deleting client:", error)
+      toast.error("Ocurrió un error al eliminar el cliente")
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold">Clientes</h1>
+          <p className="text-gray-600 mt-2">Administra tus clientes y contactos</p>
+        </div>
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogTrigger asChild>
+            <Button>
+              <Plus className="mr-2 h-4 w-4" />
+              Agregar Cliente
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <form onSubmit={handleSubmit}>
+              <DialogHeader>
+                <DialogTitle>Crear Nuevo Cliente</DialogTitle>
+                <DialogDescription>
+                  Agrega un nuevo cliente a tu base de datos
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <Label htmlFor="type">Tipo</Label>
+                  <Select
+                    value={formData.type}
+                    onValueChange={(value) =>
+                      setFormData({ ...formData, type: value })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="INDIVIDUAL">Persona Física</SelectItem>
+                      <SelectItem value="COMPANY">Empresa</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="name">
+                    {formData.type === "INDIVIDUAL" ? "Nombre Completo" : "Nombre de la Empresa"}
+                  </Label>
+                  <Input
+                    id="name"
+                    value={formData.name}
+                    onChange={(e) =>
+                      setFormData({ ...formData, name: e.target.value })
+                    }
+                    required
+                  />
+                </div>
+                {formData.type === "INDIVIDUAL" && (
+                  <>
+                    <div className="space-y-2">
+                      <Label htmlFor="email">Correo Electrónico</Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        value={formData.email}
+                        onChange={(e) =>
+                          setFormData({ ...formData, email: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="phone">Teléfono</Label>
+                      <Input
+                        id="phone"
+                        value={formData.phone}
+                        onChange={(e) =>
+                          setFormData({ ...formData, phone: e.target.value })
+                        }
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+              <DialogFooter>
+                <Button type="submit">Crear Cliente</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {isLoading ? (
+        <div className="text-center py-12">Cargando...</div>
+      ) : (
+        <div className="bg-white rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Nombre</TableHead>
+                <TableHead>Tipo</TableHead>
+                <TableHead>Contactos</TableHead>
+                <TableHead>Proyectos</TableHead>
+                <TableHead>Reportes</TableHead>
+                <TableHead className="text-right">Acciones</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {clients.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center py-8 text-gray-500">
+                    No se encontraron clientes. Crea tu primer cliente para comenzar.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                clients.map((client) => (
+                  <TableRow key={client.id}>
+                    <TableCell className="font-medium">
+                      <div className="flex items-center gap-2">
+                        {client.type === "COMPANY" ? (
+                          <Building2 className="h-4 w-4 text-blue-600" />
+                        ) : (
+                          <User className="h-4 w-4 text-green-600" />
+                        )}
+                        {client.name}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                        client.type === "COMPANY"
+                          ? "bg-blue-100 text-blue-700"
+                          : "bg-green-100 text-green-700"
+                      }`}>
+                        {client.type === "COMPANY" ? "Empresa" : "Persona Física"}
+                      </span>
+                    </TableCell>
+                    <TableCell>{client.contacts.length}</TableCell>
+                    <TableCell>{client._count.projects}</TableCell>
+                    <TableCell>{client._count.monthlyReports}</TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <Link href={`/dashboard/clients/${client.id}`}>
+                          <Button variant="ghost" size="sm">
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        </Link>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openDeleteDialog(client)}
+                          title="Eliminar cliente"
+                        >
+                          <Trash2 className="h-4 w-4 text-red-600" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar Cliente</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que deseas eliminar este cliente?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <div className="bg-yellow-50 border border-yellow-200 rounded-md p-4 mb-4">
+              <p className="text-sm text-yellow-800">
+                <strong>Advertencia:</strong> Esta acción eliminará el cliente y todos sus proyectos y reportes asociados.
+              </p>
+            </div>
+            {selectedClient && (
+              <div className="space-y-2">
+                <p className="text-sm"><strong>Cliente:</strong> {selectedClient.name}</p>
+                <p className="text-sm"><strong>Tipo:</strong> {selectedClient.type === "COMPANY" ? "Empresa" : "Persona Física"}</p>
+                <p className="text-sm"><strong>Contactos:</strong> {selectedClient.contacts.length}</p>
+                <p className="text-sm"><strong>Proyectos:</strong> {selectedClient._count.projects}</p>
+                <p className="text-sm"><strong>Reportes:</strong> {selectedClient._count.monthlyReports}</p>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="button" variant="destructive" onClick={handleDelete}>
+              Eliminar Cliente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

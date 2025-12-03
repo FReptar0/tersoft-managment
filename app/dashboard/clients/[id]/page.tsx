@@ -1,0 +1,386 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { useParams, useRouter } from "next/navigation"
+import { Button } from "@/components/ui/button"
+import { toast } from "sonner"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { Plus, Trash2, ArrowLeft, Mail, Phone } from "lucide-react"
+import Link from "next/link"
+
+type Contact = {
+  id: string
+  name: string
+  email?: string | null
+  phone?: string | null
+  isPrimary: boolean
+}
+
+type Client = {
+  id: string
+  name: string
+  type: string
+  contacts: Contact[]
+  projects: any[]
+}
+
+export default function ClientDetailPage() {
+  const params = useParams()
+  const router = useRouter()
+  const [client, setClient] = useState<Client | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [contactForm, setContactForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    isPrimary: false,
+  })
+
+  const fetchClient = async () => {
+    try {
+      const response = await fetch(`/api/clients/${params.id}`)
+      if (response.ok) {
+        const data = await response.json()
+        setClient(data)
+      }
+    } catch (error) {
+      console.error("Error fetching client:", error)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchClient()
+  }, [params.id])
+
+  const handleUpdateClient = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!client) return
+
+    try {
+      // For INDIVIDUAL clients, also update their contact
+      const updateData: any = {
+        name: client.name,
+        type: client.type,
+      }
+
+      // If individual, include contact data
+      if (client.type === "INDIVIDUAL" && client.contacts.length > 0) {
+        updateData.email = client.contacts[0].email
+        updateData.phone = client.contacts[0].phone
+      }
+
+      const response = await fetch(`/api/clients/${params.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(updateData),
+      })
+
+      if (response.ok) {
+        toast.success("Cliente actualizado exitosamente")
+        fetchClient()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al actualizar el cliente")
+      }
+    } catch (error) {
+      console.error("Error updating client:", error)
+      toast.error("Ocurrió un error al actualizar el cliente")
+    }
+  }
+
+  const handleAddContact = async (e: React.FormEvent) => {
+    e.preventDefault()
+    try {
+      const response = await fetch("/api/contacts", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          ...contactForm,
+          clientId: params.id,
+        }),
+      })
+
+      if (response.ok) {
+        setIsDialogOpen(false)
+        setContactForm({ name: "", email: "", phone: "", isPrimary: false })
+        toast.success("Contacto agregado exitosamente")
+        fetchClient()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al agregar el contacto")
+      }
+    } catch (error) {
+      console.error("Error adding contact:", error)
+      toast.error("Ocurrió un error al agregar el contacto")
+    }
+  }
+
+  const handleDeleteContact = async (contactId: string) => {
+    if (!confirm("¿Estás seguro de que deseas eliminar este contacto?")) return
+
+    try {
+      const response = await fetch(`/api/contacts/${contactId}`, {
+        method: "DELETE",
+      })
+
+      if (response.ok) {
+        toast.success("Contacto eliminado exitosamente")
+        fetchClient()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al eliminar el contacto")
+      }
+    } catch (error) {
+      console.error("Error deleting contact:", error)
+      toast.error("Ocurrió un error al eliminar el contacto")
+    }
+  }
+
+  if (isLoading) {
+    return <div className="text-center py-12">Cargando...</div>
+  }
+
+  if (!client) {
+    return <div className="text-center py-12">Cliente no encontrado</div>
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-4">
+        <Link href="/dashboard/clients">
+          <Button variant="ghost" size="sm">
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Volver
+          </Button>
+        </Link>
+        <div>
+          <h1 className="text-3xl font-bold">{client.name}</h1>
+          <p className="text-gray-600 mt-2">
+            {client.type === "COMPANY" ? "Empresa" : "Individual"}
+          </p>
+        </div>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Información del Cliente</CardTitle>
+            <CardDescription>Actualizar datos del cliente</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleUpdateClient} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="type">Tipo</Label>
+                <Select
+                  value={client.type}
+                  onValueChange={(value) => setClient({ ...client, type: value })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="INDIVIDUAL">Individual</SelectItem>
+                    <SelectItem value="COMPANY">Empresa</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="name">
+                  {client.type === "INDIVIDUAL" ? "Nombre Completo" : "Nombre de la Empresa"}
+                </Label>
+                <Input
+                  id="name"
+                  value={client.name}
+                  onChange={(e) => setClient({ ...client, name: e.target.value })}
+                  required
+                />
+              </div>
+              {client.type === "INDIVIDUAL" && client.contacts.length > 0 && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="email">Email</Label>
+                    <Input
+                      id="email"
+                      type="email"
+                      value={client.contacts[0].email || ""}
+                      onChange={(e) => {
+                        const updatedContacts = [...client.contacts]
+                        updatedContacts[0] = { ...updatedContacts[0], email: e.target.value }
+                        setClient({ ...client, contacts: updatedContacts })
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="phone">Phone</Label>
+                    <Input
+                      id="phone"
+                      value={client.contacts[0].phone || ""}
+                      onChange={(e) => {
+                        const updatedContacts = [...client.contacts]
+                        updatedContacts[0] = { ...updatedContacts[0], phone: e.target.value }
+                        setClient({ ...client, contacts: updatedContacts })
+                      }}
+                    />
+                  </div>
+                </>
+              )}
+              <Button type="submit">Actualizar Cliente</Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        {client.type === "COMPANY" && (
+          <Card>
+            <CardHeader>
+              <div className="flex justify-between items-center">
+                <div>
+                  <CardTitle>Contactos</CardTitle>
+                  <CardDescription>Administrar contactos de la empresa</CardDescription>
+                </div>
+              <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button size="sm">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Agregar
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <form onSubmit={handleAddContact}>
+                    <DialogHeader>
+                      <DialogTitle>Agregar Contacto</DialogTitle>
+                      <DialogDescription>
+                        Agregar un nuevo contacto para este cliente
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4 py-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="contactName">Nombre</Label>
+                        <Input
+                          id="contactName"
+                          value={contactForm.name}
+                          onChange={(e) =>
+                            setContactForm({ ...contactForm, name: e.target.value })
+                          }
+                          required
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="email">Correo Electrónico</Label>
+                        <Input
+                          id="email"
+                          type="email"
+                          value={contactForm.email}
+                          onChange={(e) =>
+                            setContactForm({ ...contactForm, email: e.target.value })
+                          }
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="phone">Teléfono</Label>
+                        <Input
+                          id="phone"
+                          value={contactForm.phone}
+                          onChange={(e) =>
+                            setContactForm({ ...contactForm, phone: e.target.value })
+                          }
+                        />
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <input
+                          type="checkbox"
+                          id="isPrimary"
+                          checked={contactForm.isPrimary}
+                          onChange={(e) =>
+                            setContactForm({ ...contactForm, isPrimary: e.target.checked })
+                          }
+                          className="rounded"
+                        />
+                        <Label htmlFor="isPrimary">Contacto Principal</Label>
+                      </div>
+                    </div>
+                    <DialogFooter>
+                      <Button type="submit">Agregar Contacto</Button>
+                    </DialogFooter>
+                  </form>
+                </DialogContent>
+              </Dialog>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {client.type === "COMPANY" && client.contacts.length === 0 && (
+              <div className="text-sm text-amber-600 bg-amber-50 p-3 rounded-md mb-4">
+                Los clientes tipo empresa deben tener al menos un contacto
+              </div>
+            )}
+            <div className="space-y-3">
+              {client.contacts.length === 0 ? (
+                <p className="text-sm text-gray-500">Aún no hay contactos</p>
+              ) : (
+                client.contacts.map((contact) => (
+                  <div
+                    key={contact.id}
+                    className="flex items-start justify-between p-3 border rounded-lg"
+                  >
+                    <div className="space-y-1">
+                      <p className="font-medium">{contact.name}</p>
+                      {contact.email && (
+                        <p className="text-sm text-gray-600 flex items-center gap-2">
+                          <Mail className="h-3 w-3" />
+                          {contact.email}
+                        </p>
+                      )}
+                      {contact.phone && (
+                        <p className="text-sm text-gray-600 flex items-center gap-2">
+                          <Phone className="h-3 w-3" />
+                          {contact.phone}
+                        </p>
+                      )}
+                      {contact.isPrimary && (
+                        <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">
+                          Principal
+                        </span>
+                      )}
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleDeleteContact(contact.id)}
+                    >
+                      <Trash2 className="h-4 w-4 text-red-600" />
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          </CardContent>
+        </Card>
+        )}
+      </div>
+    </div>
+  )
+}

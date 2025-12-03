@@ -1,0 +1,441 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { toast } from "sonner"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Plus, Trash2, Building2, Download } from "lucide-react"
+import { useSession } from "next-auth/react"
+
+type Project = {
+  id: string
+  name: string
+  description?: string | null
+  client: {
+    id: string
+    name: string
+    type: string
+  }
+  _count: {
+    monthlyReports: number
+  }
+}
+
+type Client = {
+  id: string
+  name: string
+  type: string
+  contacts: any[]
+}
+
+export default function ProjectsPage() {
+  const { data: session } = useSession()
+  const [projects, setProjects] = useState<Project[]>([])
+  const [clients, setClients] = useState<Client[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [isDownloadDialogOpen, setIsDownloadDialogOpen] = useState(false)
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [selectedProject, setSelectedProject] = useState<Project | null>(null)
+  const [formData, setFormData] = useState({
+    clientId: "",
+    name: "",
+    description: "",
+  })
+  const [downloadForm, setDownloadForm] = useState({
+    month: new Date().getMonth() + 1,
+    year: new Date().getFullYear(),
+  })
+
+  const fetchProjects = async () => {
+    try {
+      const response = await fetch("/api/projects")
+      if (response.ok) {
+        const data = await response.json()
+        setProjects(data)
+      }
+    } catch (error) {
+      console.error("Error fetching projects:", error)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const fetchClients = async () => {
+    try {
+      const response = await fetch("/api/clients")
+      if (response.ok) {
+        const data = await response.json()
+        setClients(data)
+      }
+    } catch (error) {
+      console.error("Error fetching clients:", error)
+    }
+  }
+
+  useEffect(() => {
+    fetchProjects()
+    fetchClients()
+  }, [])
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    try {
+      const response = await fetch("/api/projects", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(formData),
+      })
+
+      if (response.ok) {
+        setIsDialogOpen(false)
+        setFormData({ clientId: "", name: "", description: "" })
+        toast.success("¡Proyecto creado exitosamente!")
+        fetchProjects()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al crear el proyecto")
+      }
+    } catch (error) {
+      console.error("Error creating project:", error)
+      toast.error("Ocurrió un error al crear el proyecto")
+    }
+  }
+
+  const openDeleteDialog = (project: Project) => {
+    setSelectedProject(project)
+    setIsDeleteDialogOpen(true)
+  }
+
+  const handleDelete = async () => {
+    if (!selectedProject) return
+
+    try {
+      const response = await fetch(`/api/projects/${selectedProject.id}`, {
+        method: "DELETE",
+      })
+
+      if (response.ok) {
+        setIsDeleteDialogOpen(false)
+        setSelectedProject(null)
+        toast.success("Proyecto eliminado exitosamente")
+        fetchProjects()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al eliminar el proyecto")
+      }
+    } catch (error) {
+      console.error("Error deleting project:", error)
+      toast.error("Ocurrió un error al eliminar el proyecto")
+    }
+  }
+
+  const handleDownloadReports = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedProject) return
+
+    try {
+      const response = await fetch(
+        `/api/projects/${selectedProject.id}/download-reports?month=${downloadForm.month}&year=${downloadForm.year}`
+      )
+
+      if (response.ok) {
+        const blob = await response.blob()
+        const url = window.URL.createObjectURL(blob)
+        const a = document.createElement("a")
+        a.href = url
+        a.download = `${selectedProject.client.name}_${selectedProject.name}_${downloadForm.month}-${downloadForm.year}.zip`
+        document.body.appendChild(a)
+        a.click()
+        window.URL.revokeObjectURL(url)
+        document.body.removeChild(a)
+        toast.success("¡Reportes descargados exitosamente!")
+        setIsDownloadDialogOpen(false)
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al descargar los reportes")
+      }
+    } catch (error) {
+      console.error("Error downloading reports:", error)
+      toast.error("Ocurrió un error al descargar los reportes")
+    }
+  }
+
+  const openDownloadDialog = (project: Project) => {
+    setSelectedProject(project)
+    setDownloadForm({
+      month: new Date().getMonth() + 1,
+      year: new Date().getFullYear(),
+    })
+    setIsDownloadDialogOpen(true)
+  }
+
+  const canDownloadBulk = session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
+
+  return (
+    <div className="space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold">Proyectos</h1>
+          <p className="text-gray-600 mt-2">Administrar proyectos de clientes</p>
+        </div>
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogTrigger asChild>
+            <Button>
+              <Plus className="mr-2 h-4 w-4" />
+              Agregar Proyecto
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <form onSubmit={handleSubmit}>
+              <DialogHeader>
+                <DialogTitle>Crear Nuevo Proyecto</DialogTitle>
+                <DialogDescription>
+                  Agregar un nuevo proyecto para un cliente
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <Label htmlFor="client">Cliente</Label>
+                  <Select
+                    value={formData.clientId}
+                    onValueChange={(value) =>
+                      setFormData({ ...formData, clientId: value })
+                    }
+                    required
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Seleccionar cliente" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {clients.map((client) => {
+                        const isCompanyWithoutContacts = client.type === "COMPANY" && client.contacts.length === 0
+                        return (
+                          <SelectItem
+                            key={client.id}
+                            value={client.id}
+                            disabled={isCompanyWithoutContacts}
+                          >
+                            {client.name}
+                            {isCompanyWithoutContacts && " (Sin contactos - agregar contacto primero)"}
+                          </SelectItem>
+                        )
+                      })}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="projectName">Nombre del Proyecto</Label>
+                  <Input
+                    id="projectName"
+                    value={formData.name}
+                    onChange={(e) =>
+                      setFormData({ ...formData, name: e.target.value })
+                    }
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="description">Descripción</Label>
+                  <Textarea
+                    id="description"
+                    value={formData.description}
+                    onChange={(e) =>
+                      setFormData({ ...formData, description: e.target.value })
+                    }
+                    rows={3}
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="submit">Crear Proyecto</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {isLoading ? (
+        <div className="text-center py-12">Cargando...</div>
+      ) : (
+        <div className="bg-white rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Nombre del Proyecto</TableHead>
+                <TableHead>Cliente</TableHead>
+                <TableHead>Descripción</TableHead>
+                <TableHead>Reportes</TableHead>
+                <TableHead className="text-right">Acciones</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {projects.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center py-8 text-gray-500">
+                    No se encontraron proyectos. Crea tu primer proyecto para comenzar.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                projects.map((project) => (
+                  <TableRow key={project.id}>
+                    <TableCell className="font-medium">{project.name}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Building2 className="h-4 w-4 text-blue-600" />
+                        {project.client.name}
+                      </div>
+                    </TableCell>
+                    <TableCell className="max-w-md truncate">
+                      {project.description || "-"}
+                    </TableCell>
+                    <TableCell>{project._count.monthlyReports}</TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-2">
+                        {canDownloadBulk && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openDownloadDialog(project)}
+                            title="Descargar todos los reportes de un período"
+                          >
+                            <Download className="h-4 w-4 text-blue-600" />
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openDeleteDialog(project)}
+                          title="Eliminar proyecto"
+                        >
+                          <Trash2 className="h-4 w-4 text-red-600" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      <Dialog open={isDownloadDialogOpen} onOpenChange={setIsDownloadDialogOpen}>
+        <DialogContent>
+          <form onSubmit={handleDownloadReports}>
+            <DialogHeader>
+              <DialogTitle>Descargar Reportes por Período</DialogTitle>
+              <DialogDescription>
+                Descargar todos los reportes publicados de {selectedProject?.name} para un período específico
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Mes</Label>
+                  <Select
+                    value={downloadForm.month.toString()}
+                    onValueChange={(value) => setDownloadForm({ ...downloadForm, month: parseInt(value) })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"].map((m, i) => (
+                        <SelectItem key={i} value={(i + 1).toString()}>{m}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Año</Label>
+                  <Input
+                    type="number"
+                    value={downloadForm.year}
+                    onChange={(e) => setDownloadForm({ ...downloadForm, year: parseInt(e.target.value) })}
+                    required
+                  />
+                </div>
+              </div>
+              <p className="text-sm text-gray-600">
+                Esto descargará todos los reportes publicados de todos los consultores para este proyecto y período como un archivo ZIP.
+              </p>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsDownloadDialogOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit">
+                <Download className="h-4 w-4 mr-2" />
+                Descargar ZIP
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar Proyecto</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que deseas eliminar este proyecto?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <div className="bg-yellow-50 border border-yellow-200 rounded-md p-4 mb-4">
+              <p className="text-sm text-yellow-800">
+                <strong>Advertencia:</strong> Esta acción eliminará el proyecto y todos sus reportes asociados.
+              </p>
+            </div>
+            {selectedProject && (
+              <div className="space-y-2">
+                <p className="text-sm"><strong>Proyecto:</strong> {selectedProject.name}</p>
+                <p className="text-sm"><strong>Cliente:</strong> {selectedProject.client.name}</p>
+                <p className="text-sm"><strong>Descripción:</strong> {selectedProject.description || "Sin descripción"}</p>
+                <p className="text-sm"><strong>Reportes:</strong> {selectedProject._count.monthlyReports}</p>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="button" variant="destructive" onClick={handleDelete}>
+              Eliminar Proyecto
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

@@ -1,0 +1,797 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { useParams, useRouter } from "next/navigation"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { ArrowLeft, Plus, Trash2, Pencil, FileCheck, Calculator, Download, RotateCcw, Eye } from "lucide-react"
+import { toast } from "sonner"
+import Link from "next/link"
+import { calculateHoursBetween, minutesToDecimal } from "@/lib/time-utils"
+import { useSession } from "next-auth/react"
+
+type Activity = {
+  id: string
+  day: number | null
+  description: string
+  contactName: string
+  startTime: string | null
+  endTime: string | null
+  hours: number
+  status: string
+}
+
+type Report = {
+  id: string
+  period: string
+  month: number
+  year: number
+  status: string
+  totalHours: number
+  supportTypes: string[]
+  observations: string | null
+  client: {
+    name: string
+    contacts: Array<{ name: string }>
+  }
+  project: {
+    name: string
+  }
+  consultant: {
+    name: string
+  }
+  activities: Activity[]
+}
+
+export default function ReportDetailPage() {
+  const params = useParams()
+  const router = useRouter()
+  const { data: session } = useSession()
+  const [report, setReport] = useState<Report | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [isPublishDialogOpen, setIsPublishDialogOpen] = useState(false)
+  const [isUnpublishDialogOpen, setIsUnpublishDialogOpen] = useState(false)
+  const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false)
+  const [showQuickConverter, setShowQuickConverter] = useState(false)
+  const [quickHours, setQuickHours] = useState("")
+  const [quickMinutes, setQuickMinutes] = useState("0")
+  const [editingActivity, setEditingActivity] = useState<Activity | null>(null)
+  const [activityForm, setActivityForm] = useState({
+    day: "",
+    description: "",
+    contactName: "",
+    hoursInput: "",
+    minutesInput: "0",
+    hours: "",
+    status: "EN_PROCESO",
+  })
+
+  const fetchReport = async () => {
+    try {
+      const response = await fetch(`/api/reports/${params.id}`)
+      if (response.ok) {
+        const data = await response.json()
+        setReport(data)
+      } else {
+        toast.error("Error al cargar el reporte")
+      }
+    } catch (error) {
+      console.error("Error fetching report:", error)
+      toast.error("Ocurrió un error al cargar el reporte")
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    fetchReport()
+  }, [params.id])
+
+  const handleAddActivity = async (e: React.FormEvent) => {
+    e.preventDefault()
+    try {
+      const response = await fetch("/api/activities", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          monthlyReportId: params.id,
+          day: activityForm.day ? parseInt(activityForm.day) : null,
+          description: activityForm.description,
+          contactName: activityForm.contactName,
+          hours: parseFloat(activityForm.hours),
+          status: activityForm.status,
+        }),
+      })
+
+      if (response.ok) {
+        setIsDialogOpen(false)
+        setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
+        setShowQuickConverter(false)
+        setQuickHours("")
+        setQuickMinutes("0")
+        toast.success("Actividad agregada exitosamente")
+        fetchReport()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al agregar la actividad")
+      }
+    } catch (error) {
+      console.error("Error adding activity:", error)
+      toast.error("Ocurrió un error al agregar la actividad")
+    }
+  }
+
+  const handleEditActivity = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingActivity) return
+
+    try {
+      const response = await fetch(`/api/activities/${editingActivity.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          day: activityForm.day ? parseInt(activityForm.day) : null,
+          description: activityForm.description,
+          contactName: activityForm.contactName,
+          hours: parseFloat(activityForm.hours),
+          status: activityForm.status,
+        }),
+      })
+
+      if (response.ok) {
+        setIsDialogOpen(false)
+        setEditingActivity(null)
+        setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
+        setShowQuickConverter(false)
+        setQuickHours("")
+        setQuickMinutes("0")
+        toast.success("Actividad actualizada exitosamente")
+        fetchReport()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al actualizar la actividad")
+      }
+    } catch (error) {
+      console.error("Error updating activity:", error)
+      toast.error("Ocurrió un error al actualizar la actividad")
+    }
+  }
+
+  const handleDeleteActivity = async (activityId: string) => {
+    if (!confirm("¿Estás seguro de que deseas eliminar esta actividad?")) return
+
+    try {
+      const response = await fetch(`/api/activities/${activityId}`, {
+        method: "DELETE",
+      })
+
+      if (response.ok) {
+        toast.success("Actividad eliminada exitosamente")
+        fetchReport()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al eliminar la actividad")
+      }
+    } catch (error) {
+      console.error("Error deleting activity:", error)
+      toast.error("Ocurrió un error al eliminar la actividad")
+    }
+  }
+
+  const handleUpdateReport = async () => {
+    if (!report) return
+
+    try {
+      const response = await fetch(`/api/reports/${params.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          supportTypes: report.supportTypes,
+          observations: report.observations,
+        }),
+      })
+
+      if (response.ok) {
+        toast.success("Reporte actualizado exitosamente")
+        fetchReport()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al actualizar el reporte")
+      }
+    } catch (error) {
+      console.error("Error updating report:", error)
+      toast.error("Ocurrió un error al actualizar el reporte")
+    }
+  }
+
+  const handlePublishReport = async () => {
+    if (!report) return
+
+    try {
+      const response = await fetch(`/api/reports/${params.id}/publish`, {
+        method: "POST",
+      })
+
+      if (response.ok) {
+        setIsPublishDialogOpen(false)
+        toast.success("¡Reporte publicado exitosamente! El PDF ha sido generado.")
+        fetchReport()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al publicar el reporte")
+      }
+    } catch (error) {
+      console.error("Error publishing report:", error)
+      toast.error("Ocurrió un error al publicar el reporte")
+    }
+  }
+
+  const handleUnpublishReport = async () => {
+    if (!report) return
+
+    try {
+      const response = await fetch(`/api/reports/${params.id}/unpublish`, {
+        method: "POST",
+      })
+
+      if (response.ok) {
+        setIsUnpublishDialogOpen(false)
+        toast.success("¡Reporte despublicado exitosamente! Ahora puedes editarlo de nuevo.")
+        fetchReport()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al despublicar el reporte")
+      }
+    } catch (error) {
+      console.error("Error unpublishing report:", error)
+      toast.error("Ocurrió un error al despublicar el reporte")
+    }
+  }
+
+  const handleDownloadPDF = async () => {
+    try {
+      const response = await fetch(`/api/reports/${params.id}/download`)
+
+      if (response.ok) {
+        // Get filename from Content-Disposition header or generate default
+        const contentDisposition = response.headers.get("Content-Disposition")
+        let fileName = `${report?.client.name.substring(0, 3).toUpperCase()} ${report?.month} ${report?.year}.pdf`
+        if (contentDisposition) {
+          const match = contentDisposition.match(/filename="(.+)"/)
+          if (match) {
+            fileName = match[1]
+          }
+        }
+
+        const blob = await response.blob()
+        const url = window.URL.createObjectURL(blob)
+        const a = document.createElement("a")
+        a.href = url
+        a.download = fileName
+        document.body.appendChild(a)
+        a.click()
+        window.URL.revokeObjectURL(url)
+        document.body.removeChild(a)
+        toast.success("¡PDF descargado exitosamente!")
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al descargar el PDF")
+      }
+    } catch (error) {
+      console.error("Error downloading PDF:", error)
+      toast.error("Ocurrió un error al descargar el PDF")
+    }
+  }
+
+  const openEditDialog = (activity: Activity) => {
+    setEditingActivity(activity)
+    // Convert decimal hours back to hours and minutes
+    const totalMinutes = Math.round(activity.hours * 60)
+    const hours = Math.floor(totalMinutes / 60)
+    const minutes = totalMinutes % 60
+    setActivityForm({
+      day: activity.day?.toString() || "",
+      description: activity.description,
+      contactName: activity.contactName,
+      hoursInput: hours.toString(),
+      minutesInput: minutes.toString(),
+      hours: activity.hours.toString(),
+      status: activity.status,
+    })
+    setIsDialogOpen(true)
+  }
+
+  const openAddDialog = () => {
+    setEditingActivity(null)
+    setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
+    setShowQuickConverter(false)
+    setQuickHours("")
+    setQuickMinutes("0")
+    setIsDialogOpen(true)
+  }
+
+  const toggleSupportType = (type: string) => {
+    if (!report) return
+    setReport({
+      ...report,
+      supportTypes: report.supportTypes.includes(type)
+        ? report.supportTypes.filter(t => t !== type)
+        : [...report.supportTypes, type]
+    })
+  }
+
+  const convertMinutesToDecimal = (minutes: string) => {
+    const min = parseInt(minutes)
+    if (isNaN(min)) return ""
+    return (min / 60).toFixed(2)
+  }
+
+  const handleQuickConvert = () => {
+    const hours = parseInt(quickHours) || 0
+    const minutes = parseInt(quickMinutes) || 0
+
+    if (hours === 0 && minutes === 0) {
+      toast.error("Por favor ingresa horas o minutos")
+      return
+    }
+
+    const totalMinutes = (hours * 60) + minutes
+    const decimalHours = minutesToDecimal(totalMinutes)
+    setActivityForm({ ...activityForm, hours: decimalHours.toString() })
+    setQuickHours("")
+    setQuickMinutes("0")
+    setShowQuickConverter(false)
+
+    const timeStr = hours > 0 && minutes > 0
+      ? `${hours}h ${minutes}m`
+      : hours > 0
+        ? `${hours}h`
+        : `${minutes}m`
+    toast.success(`${timeStr} = ${decimalHours} horas`)
+  }
+
+  // Auto-calculate decimal hours when hours or minutes change
+  useEffect(() => {
+    const hours = parseInt(activityForm.hoursInput) || 0
+    const minutes = parseInt(activityForm.minutesInput) || 0
+    const totalMinutes = (hours * 60) + minutes
+    const decimalHours = minutesToDecimal(totalMinutes)
+    setActivityForm(prev => ({ ...prev, hours: decimalHours.toString() }))
+  }, [activityForm.hoursInput, activityForm.minutesInput])
+
+  if (isLoading) {
+    return <div className="text-center py-12">Cargando...</div>
+  }
+
+  if (!report) {
+    return <div className="text-center py-12">Reporte no encontrado</div>
+  }
+
+  const isDraft = report.status === "DRAFT"
+  const isPublished = report.status === "PUBLISHED"
+  const canUnpublish = session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Link href="/dashboard/reports">
+            <Button variant="ghost" size="sm">
+              <ArrowLeft className="h-4 w-4 mr-2" />
+              Volver
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-3xl font-bold">{report.period}</h1>
+            <p className="text-gray-600 mt-1">
+              {report.client.name} - {report.project.name}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {isDraft && (
+            <Button onClick={() => setIsPublishDialogOpen(true)} variant="default">
+              <FileCheck className="h-4 w-4 mr-2" />
+              Publicar Reporte
+            </Button>
+          )}
+          {isPublished && (
+            <>
+              <Button onClick={() => setIsPdfPreviewOpen(true)} variant="outline">
+                <Eye className="h-4 w-4 mr-2" />
+                Vista Previa PDF
+              </Button>
+              <Button onClick={handleDownloadPDF} variant="outline">
+                <Download className="h-4 w-4 mr-2" />
+                Descargar PDF
+              </Button>
+              {canUnpublish && (
+                <Button onClick={() => setIsUnpublishDialogOpen(true)} variant="outline">
+                  <RotateCcw className="h-4 w-4 mr-2" />
+                  Despublicar
+                </Button>
+              )}
+            </>
+          )}
+          <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
+            report.status === "PUBLISHED"
+              ? "bg-green-100 text-green-700"
+              : "bg-yellow-100 text-yellow-700"
+          }`}>
+            {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
+          </span>
+        </div>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-3">
+        <Card className="md:col-span-2">
+          <CardHeader>
+            <div className="flex justify-between items-center">
+              <div>
+                <CardTitle>Actividades</CardTitle>
+                <CardDescription>
+                  Total Horas: {report.totalHours.toFixed(2)}
+                </CardDescription>
+              </div>
+              {isDraft && (
+                <Button onClick={openAddDialog} size="sm">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Agregar Actividad
+                </Button>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Día</TableHead>
+                  <TableHead>Descripción</TableHead>
+                  <TableHead>Contacto</TableHead>
+                  <TableHead>Horas</TableHead>
+                  <TableHead>Estado</TableHead>
+                  {isDraft && <TableHead className="text-right">Acciones</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {report.activities.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={isDraft ? 6 : 5} className="text-center py-8 text-gray-500">
+                      No hay actividades aún. Agrega tu primera actividad para comenzar.
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  report.activities.map((activity) => (
+                    <TableRow key={activity.id}>
+                      <TableCell>{activity.day || "-"}</TableCell>
+                      <TableCell className="max-w-md">{activity.description}</TableCell>
+                      <TableCell>{activity.contactName}</TableCell>
+                      <TableCell>{activity.hours.toFixed(2)}</TableCell>
+                      <TableCell>
+                        <span className={`text-xs px-2 py-1 rounded ${
+                          activity.status === "COMPLETADO"
+                            ? "bg-green-100 text-green-700"
+                            : "bg-blue-100 text-blue-700"
+                        }`}>
+                          {activity.status === "COMPLETADO" ? "Completado" : "En Progreso"}
+                        </span>
+                      </TableCell>
+                      {isDraft && (
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-2">
+                            <Button variant="ghost" size="sm" onClick={() => openEditDialog(activity)}>
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => handleDeleteActivity(activity.id)}>
+                              <Trash2 className="h-4 w-4 text-red-600" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Detalles del Reporte</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <Label className="text-sm text-gray-600">Consultor</Label>
+                <p className="font-medium">{report.consultant.name}</p>
+              </div>
+              <div>
+                <Label className="text-sm text-gray-600">Período</Label>
+                <p className="font-medium">{report.period}</p>
+              </div>
+              <div>
+                <Label className="text-sm text-gray-600">Total Horas</Label>
+                <p className="text-2xl font-bold">{report.totalHours.toFixed(2)}</p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Tipos de Soporte</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-2">
+                {["EN_SITIO", "EN_TERP", "REMOTO", "TEL_EMAIL"].map(type => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => isDraft && toggleSupportType(type)}
+                    disabled={!isDraft}
+                    className={`px-3 py-1 rounded-full text-sm ${
+                      report.supportTypes.includes(type)
+                        ? "bg-blue-600 text-white"
+                        : "bg-gray-200 text-gray-700"
+                    } ${isDraft ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}
+                  >
+                    {type.replace("_", " ")}
+                  </button>
+                ))}
+              </div>
+              {isDraft && (
+                <Button onClick={handleUpdateReport} className="w-full mt-4" variant="outline">
+                  Guardar Tipos de Soporte
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Observaciones</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Textarea
+                value={report.observations || ""}
+                onChange={(e) => setReport({ ...report, observations: e.target.value })}
+                placeholder="Agregar observaciones o notas..."
+                rows={4}
+                disabled={!isDraft}
+              />
+              {isDraft && (
+                <Button onClick={handleUpdateReport} className="w-full mt-4" variant="outline">
+                  Guardar Observaciones
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <form onSubmit={editingActivity ? handleEditActivity : handleAddActivity}>
+            <DialogHeader>
+              <DialogTitle>{editingActivity ? "Editar Actividad" : "Agregar Actividad"}</DialogTitle>
+              <DialogDescription>
+                {editingActivity ? "Actualizar los detalles de la actividad" : "Agregar una nueva actividad a este reporte"}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 gap-4">
+                <div className="col-span-1">
+                  <Label>Día</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    max="31"
+                    value={activityForm.day}
+                    onChange={(e) => setActivityForm({ ...activityForm, day: e.target.value })}
+                    placeholder="1-31"
+                  />
+                </div>
+                <div className="col-span-3">
+                  <Label>Nombre del Contacto *</Label>
+                  <Select
+                    value={activityForm.contactName}
+                    onValueChange={(value) => setActivityForm({ ...activityForm, contactName: value })}
+                    required
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Seleccionar contacto" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {report.client.contacts.map((contact, idx) => (
+                        <SelectItem key={idx} value={contact.name}>
+                          {contact.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div>
+                <Label>Descripción *</Label>
+                <Textarea
+                  value={activityForm.description}
+                  onChange={(e) => setActivityForm({ ...activityForm, description: e.target.value })}
+                  required
+                  rows={3}
+                  placeholder="Describe la actividad realizada..."
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Horas *</Label>
+                  <Input
+                    type="number"
+                    value={activityForm.hoursInput}
+                    onChange={(e) => setActivityForm({ ...activityForm, hoursInput: e.target.value })}
+                    placeholder="0"
+                    min="0"
+                    max="23"
+                  />
+                </div>
+                <div>
+                  <Label>Minutos *</Label>
+                  <Select
+                    value={activityForm.minutesInput}
+                    onValueChange={(value) => setActivityForm({ ...activityForm, minutesInput: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">0 min</SelectItem>
+                      <SelectItem value="5">5 min</SelectItem>
+                      <SelectItem value="10">10 min</SelectItem>
+                      <SelectItem value="15">15 min</SelectItem>
+                      <SelectItem value="20">20 min</SelectItem>
+                      <SelectItem value="25">25 min</SelectItem>
+                      <SelectItem value="30">30 min</SelectItem>
+                      <SelectItem value="35">35 min</SelectItem>
+                      <SelectItem value="40">40 min</SelectItem>
+                      <SelectItem value="45">45 min</SelectItem>
+                      <SelectItem value="50">50 min</SelectItem>
+                      <SelectItem value="55">55 min</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              {activityForm.hours && (
+                <p className="text-xs text-gray-600 bg-blue-50 p-2 rounded">
+                  Total: <span className="font-semibold">{parseFloat(activityForm.hours).toFixed(2)} horas decimales</span>
+                </p>
+              )}
+              <div>
+                <Label>Estado</Label>
+                <Select
+                  value={activityForm.status}
+                  onValueChange={(value) => setActivityForm({ ...activityForm, status: value })}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="EN_PROCESO">En Progreso</SelectItem>
+                    <SelectItem value="COMPLETADO">Completado</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="submit">{editingActivity ? "Actualizar Actividad" : "Agregar Actividad"}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isPublishDialogOpen} onOpenChange={setIsPublishDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Publicar Reporte</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que deseas publicar este reporte? Una vez publicado, no se puede editar ni despublicar.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+              <h4 className="font-semibold text-amber-900 mb-2">Antes de publicar, por favor verifica:</h4>
+              <ul className="space-y-1 text-sm text-amber-800">
+                <li>• Todas las actividades han sido agregadas</li>
+                <li>• Los tipos de soporte han sido seleccionados</li>
+                <li>• El total de horas es correcto: <span className="font-bold">{report?.totalHours.toFixed(2)} horas</span></li>
+                <li>• Las observaciones están completas (si aplica)</li>
+              </ul>
+            </div>
+            <p className="text-sm text-gray-600">
+              Esta acción no se puede deshacer. El reporte será bloqueado y estará listo para generación de PDF.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsPublishDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={handlePublishReport} variant="default">
+              Publicar Reporte
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isUnpublishDialogOpen} onOpenChange={setIsUnpublishDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Despublicar Reporte</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que deseas despublicar este reporte?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+              <h4 className="font-semibold text-blue-900 mb-2">Qué sucede al despublicar:</h4>
+              <ul className="space-y-1 text-sm text-blue-800">
+                <li>• El reporte regresa a estado BORRADOR</li>
+                <li>• Puedes editar actividades y detalles de nuevo</li>
+                <li>• El PDF permanecerá disponible hasta que se republique</li>
+                <li>• Necesitarás publicar de nuevo cuando esté listo</li>
+              </ul>
+            </div>
+            <p className="text-sm text-gray-600">
+              Esto te permite hacer correcciones o actualizaciones al reporte.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsUnpublishDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleUnpublishReport} variant="default">
+              Despublicar Reporte
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isPdfPreviewOpen} onOpenChange={setIsPdfPreviewOpen}>
+        <DialogContent className="max-w-4xl h-[90vh]">
+          <DialogHeader>
+            <DialogTitle>Vista Previa PDF - {report?.period}</DialogTitle>
+            <DialogDescription>
+              Vista previa del reporte generado para {report?.client.name} - {report?.project.name}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex-1 h-full py-4">
+            {report?.status === "PUBLISHED" ? (
+              <iframe
+                src={`/api/reports/${report.id}/download?preview=true`}
+                className="w-full h-full border rounded-lg"
+                title="PDF Preview"
+              />
+            ) : (
+              <div className="flex items-center justify-center h-full text-gray-500">
+                PDF no disponible. Por favor publica el reporte primero.
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsPdfPreviewOpen(false)}>
+              Cerrar
+            </Button>
+            <Button onClick={handleDownloadPDF}>
+              <Download className="h-4 w-4 mr-2" />
+              Descargar PDF
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

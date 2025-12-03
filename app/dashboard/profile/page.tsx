@@ -1,0 +1,365 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Separator } from "@/components/ui/separator"
+import { toast } from "sonner"
+import { useSession } from "next-auth/react"
+import { User, Mail, Key, Eye, EyeOff } from "lucide-react"
+
+type UserProfile = {
+  id: string
+  name: string
+  email: string
+  role: string
+  createdAt: string
+}
+
+export default function ProfilePage() {
+  const { data: session, update: updateSession } = useSession()
+  const [profile, setProfile] = useState<UserProfile | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSaving, setIsSaving] = useState(false)
+
+  const [profileForm, setProfileForm] = useState({
+    name: "",
+    email: "",
+  })
+
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  })
+
+  const [showPasswords, setShowPasswords] = useState({
+    current: false,
+    new: false,
+    confirm: false,
+  })
+
+  useEffect(() => {
+    fetchProfile()
+  }, [])
+
+  const fetchProfile = async () => {
+    try {
+      const response = await fetch("/api/profile")
+      if (response.ok) {
+        const data = await response.json()
+        setProfile(data)
+        setProfileForm({
+          name: data.name,
+          email: data.email,
+        })
+      } else {
+        toast.error("Error al cargar el perfil")
+      }
+    } catch (error) {
+      console.error("Error fetching profile:", error)
+      toast.error("Error al cargar el perfil")
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleProfileUpdate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setIsSaving(true)
+
+    try {
+      const response = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: profileForm.name,
+          email: profileForm.email,
+        }),
+      })
+
+      if (response.ok) {
+        const updatedUser = await response.json()
+        setProfile(updatedUser)
+        toast.success("¡Perfil actualizado exitosamente!")
+        // Update session if email or name changed
+        await updateSession({
+          ...session,
+          user: {
+            ...session?.user,
+            name: updatedUser.name,
+            email: updatedUser.email,
+          },
+        })
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al actualizar el perfil")
+      }
+    } catch (error) {
+      console.error("Error updating profile:", error)
+      toast.error("Ocurrió un error al actualizar el perfil")
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handlePasswordUpdate = async (e: React.FormEvent) => {
+    e.preventDefault()
+
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      toast.error("Las contraseñas no coinciden")
+      return
+    }
+
+    if (passwordForm.newPassword.length < 6) {
+      toast.error("La nueva contraseña debe tener al menos 6 caracteres")
+      return
+    }
+
+    setIsSaving(true)
+
+    try {
+      const response = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          currentPassword: passwordForm.currentPassword,
+          newPassword: passwordForm.newPassword,
+        }),
+      })
+
+      if (response.ok) {
+        toast.success("¡Contraseña actualizada exitosamente!")
+        setPasswordForm({
+          currentPassword: "",
+          newPassword: "",
+          confirmPassword: "",
+        })
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al actualizar la contraseña")
+      }
+    } catch (error) {
+      console.error("Error updating password:", error)
+      toast.error("Ocurrió un error al actualizar la contraseña")
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div>Cargando perfil...</div>
+      </div>
+    )
+  }
+
+  const roleNames = {
+    ADMIN: "Administrador",
+    SUPERVISOR: "Supervisor",
+    CONSULTANT: "Consultor",
+  }
+
+  const roleName = roleNames[profile?.role as keyof typeof roleNames] || profile?.role
+
+  return (
+    <div className="space-y-6 max-w-4xl">
+      <div>
+        <h1 className="text-3xl font-bold">Mi Perfil</h1>
+        <p className="text-gray-600 mt-2">Gestionar información personal y configuración de cuenta</p>
+      </div>
+
+      {/* Profile Information Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <User className="h-5 w-5" />
+            Información Personal
+          </CardTitle>
+          <CardDescription>
+            Actualiza tu nombre y correo electrónico
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleProfileUpdate} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="name">Nombre Completo *</Label>
+              <Input
+                id="name"
+                value={profileForm.name}
+                onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="email">Correo Electrónico *</Label>
+              <div className="flex items-center gap-2">
+                <Mail className="h-4 w-4 text-gray-400" />
+                <Input
+                  id="email"
+                  type="email"
+                  value={profileForm.email}
+                  onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                  required
+                  className="flex-1"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Rol</Label>
+              <div className="px-3 py-2 bg-gray-50 rounded-md border">
+                <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                  profile?.role === "ADMIN"
+                    ? "bg-purple-100 text-purple-700"
+                    : profile?.role === "SUPERVISOR"
+                      ? "bg-blue-100 text-blue-700"
+                      : "bg-green-100 text-green-700"
+                }`}>
+                  {roleName}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500">El rol es asignado por el administrador y no puede ser modificado</p>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Fecha de Registro</Label>
+              <div className="px-3 py-2 bg-gray-50 rounded-md border text-sm text-gray-700">
+                {profile && new Date(profile.createdAt).toLocaleDateString("es-ES", {
+                  year: "numeric",
+                  month: "long",
+                  day: "numeric",
+                })}
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <Button type="submit" disabled={isSaving}>
+                {isSaving ? "Guardando..." : "Guardar Cambios"}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Separator />
+
+      {/* Password Change Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Key className="h-5 w-5" />
+            Cambiar Contraseña
+          </CardTitle>
+          <CardDescription>
+            Actualiza tu contraseña para mantener tu cuenta segura
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handlePasswordUpdate} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="currentPassword">Contraseña Actual *</Label>
+              <div className="relative">
+                <Input
+                  id="currentPassword"
+                  type={showPasswords.current ? "text" : "password"}
+                  value={passwordForm.currentPassword}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, currentPassword: e.target.value })}
+                  required
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasswords({ ...showPasswords, current: !showPasswords.current })}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  tabIndex={-1}
+                >
+                  {showPasswords.current ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="newPassword">Nueva Contraseña *</Label>
+              <div className="relative">
+                <Input
+                  id="newPassword"
+                  type={showPasswords.new ? "text" : "password"}
+                  value={passwordForm.newPassword}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, newPassword: e.target.value })}
+                  required
+                  minLength={6}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasswords({ ...showPasswords, new: !showPasswords.new })}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  tabIndex={-1}
+                >
+                  {showPasswords.new ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              <p className="text-xs text-gray-500">Mínimo 6 caracteres</p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="confirmPassword">Confirmar Nueva Contraseña *</Label>
+              <div className="relative">
+                <Input
+                  id="confirmPassword"
+                  type={showPasswords.confirm ? "text" : "password"}
+                  value={passwordForm.confirmPassword}
+                  onChange={(e) => setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })}
+                  required
+                  minLength={6}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPasswords({ ...showPasswords, confirm: !showPasswords.confirm })}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  tabIndex={-1}
+                >
+                  {showPasswords.confirm ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {passwordForm.newPassword && passwordForm.confirmPassword && passwordForm.newPassword !== passwordForm.confirmPassword && (
+              <div className="text-sm text-red-600">
+                Las contraseñas no coinciden
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <Button type="submit" disabled={isSaving}>
+                {isSaving ? "Actualizando..." : "Cambiar Contraseña"}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
