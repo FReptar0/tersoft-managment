@@ -180,7 +180,7 @@ export default function ClientDetailPage() {
         </Link>
         <div>
           <h1 className="text-3xl font-bold">{client.name}</h1>
-          <p className="text-gray-600 mt-2">
+          <p className="text-muted-foreground mt-2">
             {client.type === "COMPANY" ? "Empresa" : "Individual"}
           </p>
         </div>
@@ -339,7 +339,7 @@ export default function ClientDetailPage() {
             )}
             <div className="space-y-3">
               {client.contacts.length === 0 ? (
-                <p className="text-sm text-gray-500">Aún no hay contactos</p>
+                <p className="text-sm text-muted-foreground">Aún no hay contactos</p>
               ) : (
                 client.contacts.map((contact) => (
                   <div

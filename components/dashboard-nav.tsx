@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { Building2, FolderOpen, FileText, Users, LogOut, UserCircle } from "lucide-react"
 import { signOut, useSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
+import { ThemeToggle } from "@/components/theme-toggle"
 
 const navigation = [
   { name: "Clientes", href: "/dashboard/clients", icon: Building2, roles: ["ADMIN", "SUPERVISOR", "CONSULTANT"] },
@@ -25,12 +26,12 @@ export function DashboardNav() {
   )
 
   return (
-    <div className="flex h-full flex-col border-r bg-gray-50">
-      <div className="p-6">
-        <h1 className="text-2xl font-bold text-blue-600">TERP</h1>
-        <p className="text-sm text-gray-600">Gestión de Actividades</p>
+    <div className="flex h-full flex-col border-r bg-card">
+      <div className="p-6 border-b">
+        <h1 className="text-2xl font-bold text-blue-600 dark:text-blue-400">TERP</h1>
+        <p className="text-sm text-muted-foreground">Gestión de Actividades</p>
       </div>
-      <nav className="flex-1 space-y-1 px-3">
+      <nav className="flex-1 space-y-1 px-3 py-4">
         {filteredNavigation.map((item) => {
           const isActive = pathname?.startsWith(item.href)
           return (
@@ -40,8 +41,8 @@ export function DashboardNav() {
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                 isActive
-                  ? "bg-blue-600 text-white"
-                  : "text-gray-700 hover:bg-gray-200"
+                  ? "bg-blue-600 text-white dark:bg-blue-500"
+                  : "text-foreground hover:bg-accent hover:text-accent-foreground"
               )}
             >
               <item.icon className="h-5 w-5" />
@@ -50,10 +51,14 @@ export function DashboardNav() {
           )
         })}
       </nav>
-      <div className="p-4 border-t">
+      <div className="p-4 border-t space-y-2">
+        <div className="flex items-center justify-between px-3 pb-2">
+          <span className="text-sm font-medium text-muted-foreground">Tema</span>
+          <ThemeToggle />
+        </div>
         <Button
           variant="ghost"
-          className="w-full justify-start text-gray-700 hover:cursor-pointer"
+          className="w-full justify-start hover:cursor-pointer"
           onClick={() => signOut({ callbackUrl: "/login" })}
         >
           <LogOut className="mr-3 h-5 w-5" />

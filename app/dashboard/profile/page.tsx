@@ -173,7 +173,7 @@ export default function ProfilePage() {
     <div className="space-y-6 max-w-4xl">
       <div>
         <h1 className="text-3xl font-bold">Mi Perfil</h1>
-        <p className="text-gray-600 mt-2">Gestionar información personal y configuración de cuenta</p>
+        <p className="text-muted-foreground mt-2">Gestionar información personal y configuración de cuenta</p>
       </div>
 
       {/* Profile Information Card */}
@@ -202,7 +202,7 @@ export default function ProfilePage() {
             <div className="space-y-2">
               <Label htmlFor="email">Correo Electrónico *</Label>
               <div className="flex items-center gap-2">
-                <Mail className="h-4 w-4 text-gray-400" />
+                <Mail className="h-4 w-4 text-muted-foreground" />
                 <Input
                   id="email"
                   type="email"
@@ -216,23 +216,23 @@ export default function ProfilePage() {
 
             <div className="space-y-2">
               <Label>Rol</Label>
-              <div className="px-3 py-2 bg-gray-50 rounded-md border">
+              <div className="px-3 py-2 bg-accent rounded-md border">
                 <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
                   profile?.role === "ADMIN"
-                    ? "bg-purple-100 text-purple-700"
+                    ? "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400"
                     : profile?.role === "SUPERVISOR"
-                      ? "bg-blue-100 text-blue-700"
-                      : "bg-green-100 text-green-700"
+                      ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+                      : "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
                 }`}>
                   {roleName}
                 </span>
               </div>
-              <p className="text-xs text-gray-500">El rol es asignado por el administrador y no puede ser modificado</p>
+              <p className="text-xs text-muted-foreground">El rol es asignado por el administrador y no puede ser modificado</p>
             </div>
 
             <div className="space-y-2">
               <Label>Fecha de Registro</Label>
-              <div className="px-3 py-2 bg-gray-50 rounded-md border text-sm text-gray-700">
+              <div className="px-3 py-2 bg-accent rounded-md border text-sm text-foreground">
                 {profile && new Date(profile.createdAt).toLocaleDateString("es-ES", {
                   year: "numeric",
                   month: "long",
@@ -279,7 +279,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setShowPasswords({ ...showPasswords, current: !showPasswords.current })}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
                 >
                   {showPasswords.current ? (
@@ -306,7 +306,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setShowPasswords({ ...showPasswords, new: !showPasswords.new })}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
                 >
                   {showPasswords.new ? (
@@ -316,7 +316,7 @@ export default function ProfilePage() {
                   )}
                 </button>
               </div>
-              <p className="text-xs text-gray-500">Mínimo 6 caracteres</p>
+              <p className="text-xs text-muted-foreground">Mínimo 6 caracteres</p>
             </div>
 
             <div className="space-y-2">
@@ -334,7 +334,7 @@ export default function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setShowPasswords({ ...showPasswords, confirm: !showPasswords.confirm })}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
                 >
                   {showPasswords.confirm ? (

@@ -205,7 +205,7 @@ export default function ProjectsPage() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold">Proyectos</h1>
-          <p className="text-gray-600 mt-2">Administrar proyectos de clientes</p>
+          <p className="text-muted-foreground mt-2">Administrar proyectos de clientes</p>
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
@@ -286,7 +286,7 @@ export default function ProjectsPage() {
       {isLoading ? (
         <div className="text-center py-12">Cargando...</div>
       ) : (
-        <div className="bg-white rounded-lg border">
+        <div className="bg-card rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow>
@@ -300,7 +300,7 @@ export default function ProjectsPage() {
             <TableBody>
               {projects.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8 text-gray-500">
+                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
                     No se encontraron proyectos. Crea tu primer proyecto para comenzar.
                   </TableCell>
                 </TableRow>

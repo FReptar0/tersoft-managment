@@ -200,7 +200,7 @@ export default function UsersPage() {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold">Usuarios</h1>
-          <p className="text-gray-600 mt-2">Administrar usuarios del sistema y consultores</p>
+          <p className="text-muted-foreground mt-2">Administrar usuarios del sistema y consultores</p>
         </div>
         {canCreateUsers && (
           <Button onClick={() => setIsDialogOpen(true)}>
@@ -219,7 +219,7 @@ export default function UsersPage() {
       {isLoading ? (
         <div className="text-center py-12">Cargando...</div>
       ) : (
-        <div className="bg-white rounded-lg border">
+        <div className="bg-card rounded-lg border">
           <Table>
             <TableHeader>
               <TableRow>
@@ -234,7 +234,7 @@ export default function UsersPage() {
             <TableBody>
               {users.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-gray-500">
+                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                     No se encontraron usuarios
                   </TableCell>
                 </TableRow>
@@ -243,7 +243,7 @@ export default function UsersPage() {
                   <TableRow key={user.id}>
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
-                        <UsersIcon className="h-4 w-4 text-gray-400" />
+                        <UsersIcon className="h-4 w-4 text-muted-foreground" />
                         {user.name}
                       </div>
                     </TableCell>
@@ -251,10 +251,10 @@ export default function UsersPage() {
                     <TableCell>
                       <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
                         user.role === "ADMIN"
-                          ? "bg-purple-100 text-purple-700"
+                          ? "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400"
                           : user.role === "SUPERVISOR"
-                            ? "bg-blue-100 text-blue-700"
-                            : "bg-green-100 text-green-700"
+                            ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+                            : "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
                       }`}>
                         {user.role}
                       </span>
@@ -305,8 +305,8 @@ export default function UsersPage() {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
-              <div className="bg-blue-50 border border-blue-200 rounded-md p-3 mb-4">
-                <p className="text-sm text-blue-800">
+              <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-md p-3 mb-4">
+                <p className="text-sm text-blue-800 dark:text-blue-300">
                   Se generará automáticamente una contraseña temporal que se enviará al correo del usuario.
                   El usuario deberá cambiarla en su primer inicio de sesión.
                 </p>
@@ -351,10 +351,10 @@ export default function UsersPage() {
                   </SelectContent>
                 </Select>
                 {session?.user?.role === "SUPERVISOR" && (
-                  <p className="text-xs text-gray-500">Como supervisor, solo puedes crear consultores</p>
+                  <p className="text-xs text-muted-foreground">Como supervisor, solo puedes crear consultores</p>
                 )}
               </div>
-              <div className="flex items-start space-x-3 py-3 px-4 bg-gray-50 rounded-md border">
+              <div className="flex items-start space-x-3 py-3 px-4 bg-accent rounded-md border">
                 <Checkbox
                   id="mustChangePassword"
                   checked={formData.mustChangePassword}
@@ -364,7 +364,7 @@ export default function UsersPage() {
                   <Label htmlFor="mustChangePassword" className="cursor-pointer font-medium">
                     Forzar cambio de contraseña en el primer inicio de sesión
                   </Label>
-                  <p className="text-xs text-gray-500 mt-1">
+                  <p className="text-xs text-muted-foreground mt-1">
                     Si está activado, el usuario deberá cambiar su contraseña temporal al iniciar sesión por primera vez
                   </p>
                 </div>
@@ -440,7 +440,7 @@ export default function UsersPage() {
                   placeholder="Dejar vacío para mantener la actual"
                   minLength={6}
                 />
-                <p className="text-xs text-gray-500">Mínimo 6 caracteres si se cambia</p>
+                <p className="text-xs text-muted-foreground">Mínimo 6 caracteres si se cambia</p>
               </div>
             </div>
             <DialogFooter>
@@ -463,8 +463,8 @@ export default function UsersPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            <div className="bg-yellow-50 border border-yellow-200 rounded-md p-4 mb-4">
-              <p className="text-sm text-yellow-800">
+            <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-md p-4 mb-4">
+              <p className="text-sm text-yellow-800 dark:text-yellow-300">
                 <strong>Advertencia:</strong> Esta acción no se puede deshacer fácilmente.
               </p>
             </div>

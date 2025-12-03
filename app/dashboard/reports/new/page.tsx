@@ -162,7 +162,7 @@ export default function NewReportPage() {
                     key={type}
                     type="button"
                     onClick={() => toggleSupportType(type)}
-                    className={`px-3 py-1 rounded-full text-sm ${formData.supportTypes.includes(type) ? "bg-blue-600 text-white" : "bg-gray-200 text-gray-700"}`}
+                    className={`px-3 py-1 rounded-full text-sm ${formData.supportTypes.includes(type) ? "bg-blue-600 text-white dark:bg-blue-500" : "bg-accent text-foreground border"}`}
                   >
                     {type.replace("_", " ")}
                   </button>
