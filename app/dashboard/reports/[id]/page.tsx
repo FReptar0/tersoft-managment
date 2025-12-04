@@ -509,11 +509,10 @@ export default function ReportDetailPage() {
               )}
             </>
           )}
-          <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
-            report.status === "PUBLISHED"
+          <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${report.status === "PUBLISHED"
               ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
               : "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
-          }`}>
+            }`}>
             {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
           </span>
         </div>
@@ -564,11 +563,10 @@ export default function ReportDetailPage() {
                       <TableCell>{activity.contactName}</TableCell>
                       <TableCell>{activity.hours.toFixed(2)}</TableCell>
                       <TableCell>
-                        <span className={`text-xs px-2 py-1 rounded ${
-                          activity.status === "COMPLETADO"
+                        <span className={`text-xs px-2 py-1 rounded ${activity.status === "COMPLETADO"
                             ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
                             : "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
-                        }`}>
+                          }`}>
                           {activity.status === "COMPLETADO" ? "Completado" : "En Progreso"}
                         </span>
                       </TableCell>
@@ -578,7 +576,7 @@ export default function ReportDetailPage() {
                             <Button variant="ghost" size="sm" onClick={() => openEditDialog(activity)}>
                               <Pencil className="h-4 w-4" />
                             </Button>
-                            <Button variant="ghost" size="sm" onClick={() => handleDeleteActivity(activity.id)}>
+                            <Button variant="ghost" size="sm" onClick={() => openDeleteActivityDialog(activity.id)}>
                               <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
                             </Button>
                           </div>
@@ -625,11 +623,10 @@ export default function ReportDetailPage() {
                     type="button"
                     onClick={() => isDraft && toggleSupportType(type)}
                     disabled={!isDraft}
-                    className={`px-3 py-1 rounded-full text-sm ${
-                      report.supportTypes.includes(type)
+                    className={`px-3 py-1 rounded-full text-sm ${report.supportTypes.includes(type)
                         ? "bg-blue-600 text-white dark:bg-blue-500"
                         : "bg-accent text-foreground border"
-                    } ${isDraft ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}
+                      } ${isDraft ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}
                   >
                     {type.replace("_", " ")}
                   </button>
