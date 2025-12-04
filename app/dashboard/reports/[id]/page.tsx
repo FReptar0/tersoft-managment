@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useParams, useRouter } from "next/navigation"
+import { useParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -9,11 +9,11 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { ArrowLeft, Plus, Trash2, Pencil, FileCheck, Calculator, Download, RotateCcw, Eye } from "lucide-react"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ArrowLeft, Plus, Trash2, Pencil, FileCheck, Download, RotateCcw, Eye } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
-import { calculateHoursBetween, minutesToDecimal } from "@/lib/time-utils"
+import { minutesToDecimal } from "@/lib/time-utils"
 import { useSession } from "next-auth/react"
 import { LoadingSpinner } from "@/components/loading-spinner"
 
@@ -54,7 +54,6 @@ type Report = {
 
 export default function ReportDetailPage() {
   const params = useParams()
-  const router = useRouter()
   const { data: session } = useSession()
   const [report, setReport] = useState<Report | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -84,6 +83,8 @@ export default function ReportDetailPage() {
     phone: "",
     isPrimary: false,
   })
+  const [activityValidationErrors, setActivityValidationErrors] = useState<Record<string, string>>({})
+  const [contactValidationErrors, setContactValidationErrors] = useState<Record<string, string>>({})
 
   const fetchReport = async () => {
     try {
@@ -125,6 +126,7 @@ export default function ReportDetailPage() {
       if (response.ok) {
         setIsDialogOpen(false)
         setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
+        setActivityValidationErrors({})
         setShowQuickConverter(false)
         setQuickHours("")
         setQuickMinutes("0")
@@ -132,6 +134,18 @@ export default function ReportDetailPage() {
         fetchReport()
       } else {
         const error = await response.json()
+
+        // Check if it's a validation error
+        if (error.details) {
+          const errors: Record<string, string> = {}
+          error.details.forEach((detail: any) => {
+            errors[detail.path.join(".")] = detail.message
+          })
+          setActivityValidationErrors(errors)
+          toast.error("Por favor, corrige los errores en el formulario")
+          return
+        }
+
         toast.error(error.error || "Error al agregar la actividad")
       }
     } catch (error) {
@@ -397,6 +411,7 @@ export default function ReportDetailPage() {
         const newContact = await response.json()
         setIsAddContactDialogOpen(false)
         setNewContactForm({ name: "", email: "", phone: "", isPrimary: false })
+        setContactValidationErrors({})
         toast.success("Contacto agregado exitosamente")
 
         // Refresh report to get updated contacts
@@ -406,6 +421,18 @@ export default function ReportDetailPage() {
         setActivityForm({ ...activityForm, contactName: newContact.name })
       } else {
         const error = await response.json()
+
+        // Check if it's a validation error
+        if (error.details) {
+          const errors: Record<string, string> = {}
+          error.details.forEach((detail: any) => {
+            errors[detail.path.join(".")] = detail.message
+          })
+          setContactValidationErrors(errors)
+          toast.error("Por favor, corrige los errores en el formulario")
+          return
+        }
+
         toast.error(error.error || "Error al agregar el contacto")
       }
     } catch (error) {

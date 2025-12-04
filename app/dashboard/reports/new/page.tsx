@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
+import { FormError } from "@/components/form-error"
 
 type Client = { id: string; name: string; type: string; contacts: any[] }
 type Project = { id: string; name: string; clientId: string }
@@ -26,6 +27,7 @@ export default function NewReportPage() {
     year: new Date().getFullYear(),
     supportTypes: [] as string[],
   })
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
 
   useEffect(() => {
     fetch("/api/clients").then(r => r.json()).then(setClients)
@@ -34,6 +36,7 @@ export default function NewReportPage() {
 
   useEffect(() => {
     if (formData.clientId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setFilteredProjects(projects.filter(p => p.clientId === formData.clientId))
     }
   }, [formData.clientId, projects])
@@ -59,10 +62,23 @@ export default function NewReportPage() {
 
       if (response.ok) {
         const report = await response.json()
+        setValidationErrors({})
         toast.success("¡Reporte creado exitosamente!")
         router.push(`/dashboard/reports/${report.id}`)
       } else {
         const error = await response.json()
+
+        // Check if it's a validation error
+        if (error.details) {
+          const errors: Record<string, string> = {}
+          error.details.forEach((detail: any) => {
+            errors[detail.path.join(".")] = detail.message
+          })
+          setValidationErrors(errors)
+          toast.error("Por favor, corrige los errores en el formulario")
+          return
+        }
+
         toast.error(error.error || "Error al crear el reporte")
       }
     } catch (error) {
@@ -104,8 +120,8 @@ export default function NewReportPage() {
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label>Cliente</Label>
-                <Select value={formData.clientId} onValueChange={(value) => setFormData({ ...formData, clientId: value, projectId: "" })} required>
-                  <SelectTrigger>
+                <Select value={formData.clientId} onValueChange={(value) => { setFormData({ ...formData, clientId: value, projectId: "" }); setValidationErrors({ ...validationErrors, clientId: "" }) }} required>
+                  <SelectTrigger className={validationErrors.clientId ? "border-destructive" : ""}>
                     <SelectValue placeholder="Seleccionar cliente" />
                   </SelectTrigger>
                   <SelectContent>
@@ -124,22 +140,24 @@ export default function NewReportPage() {
                     })}
                   </SelectContent>
                 </Select>
+                <FormError message={validationErrors.clientId} />
               </div>
               <div className="space-y-2">
                 <Label>Proyecto</Label>
-                <Select value={formData.projectId} onValueChange={(value) => setFormData({ ...formData, projectId: value })} required disabled={!formData.clientId}>
-                  <SelectTrigger>
+                <Select value={formData.projectId} onValueChange={(value) => { setFormData({ ...formData, projectId: value }); setValidationErrors({ ...validationErrors, projectId: "" }) }} required disabled={!formData.clientId}>
+                  <SelectTrigger className={validationErrors.projectId ? "border-destructive" : ""}>
                     <SelectValue placeholder="Seleccionar proyecto" />
                   </SelectTrigger>
                   <SelectContent>
                     {filteredProjects.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                <FormError message={validationErrors.projectId} />
               </div>
               <div className="space-y-2">
                 <Label>Mes</Label>
-                <Select value={formData.month.toString()} onValueChange={(value) => setFormData({ ...formData, month: parseInt(value) })}>
-                  <SelectTrigger>
+                <Select value={formData.month.toString()} onValueChange={(value) => { setFormData({ ...formData, month: parseInt(value) }); setValidationErrors({ ...validationErrors, month: "" }) }}>
+                  <SelectTrigger className={validationErrors.month ? "border-destructive" : ""}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -148,10 +166,12 @@ export default function NewReportPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                <FormError message={validationErrors.month} />
               </div>
               <div className="space-y-2">
                 <Label>Año</Label>
-                <Input type="number" value={formData.year} onChange={(e) => setFormData({ ...formData, year: parseInt(e.target.value) })} required />
+                <Input type="number" value={formData.year} onChange={(e) => { setFormData({ ...formData, year: parseInt(e.target.value) }); setValidationErrors({ ...validationErrors, year: "" }) }} required className={validationErrors.year ? "border-destructive" : ""} />
+                <FormError message={validationErrors.year} />
               </div>
             </div>
             <div className="space-y-2">
@@ -161,13 +181,14 @@ export default function NewReportPage() {
                   <button
                     key={type}
                     type="button"
-                    onClick={() => toggleSupportType(type)}
+                    onClick={() => { toggleSupportType(type); setValidationErrors({ ...validationErrors, supportTypes: "" }) }}
                     className={`px-3 py-1 rounded-full text-sm ${formData.supportTypes.includes(type) ? "bg-blue-600 text-white dark:bg-blue-500" : "bg-accent text-foreground border"}`}
                   >
                     {type.replace("_", " ")}
                   </button>
                 ))}
               </div>
+              <FormError message={validationErrors.supportTypes} />
             </div>
             <Button type="submit">Crear Reporte</Button>
           </form>
