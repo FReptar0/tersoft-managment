@@ -66,6 +66,8 @@ export default function ProjectsPage() {
   const [isDownloadDialogOpen, setIsDownloadDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
+  const [searchTerm, setSearchTerm] = useState("")
+  const [clientFilter, setClientFilter] = useState<string>("ALL")
   const [formData, setFormData] = useState({
     clientId: "",
     name: "",
@@ -221,6 +223,17 @@ export default function ProjectsPage() {
 
   const canDownloadBulk = session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
 
+  // Filter projects
+  const filteredProjects = projects.filter(project => {
+    const matchesSearch = project.name.toLowerCase().includes(searchTerm.toLowerCase())
+
+    const matchesClient =
+      clientFilter === "ALL" ||
+      project.client.id === clientFilter
+
+    return matchesSearch && matchesClient
+  })
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -322,26 +335,66 @@ export default function ProjectsPage() {
       {!error && isLoading && <LoadingSpinner message="Cargando proyectos..." />}
 
       {!error && !isLoading && (
-        <div className="bg-card rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nombre del Proyecto</TableHead>
-                <TableHead>Cliente</TableHead>
-                <TableHead>Descripción</TableHead>
-                <TableHead>Reportes</TableHead>
-                <TableHead className="text-right">Acciones</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {projects.length === 0 ? (
+        <>
+          {/* Search and Filter UI */}
+          <div className="flex gap-4">
+            <Input
+              placeholder="Buscar por nombre del proyecto..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="max-w-sm"
+            />
+            <Select value={clientFilter} onValueChange={setClientFilter}>
+              <SelectTrigger className="w-[240px]">
+                <SelectValue placeholder="Filtrar por cliente" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Todos los clientes</SelectItem>
+                {clients.map((client) => (
+                  <SelectItem key={client.id} value={client.id}>
+                    {client.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {(searchTerm || clientFilter !== "ALL") && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearchTerm("")
+                  setClientFilter("ALL")
+                }}
+              >
+                Limpiar filtros
+              </Button>
+            )}
+          </div>
+
+          <div className="bg-card rounded-lg border">
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                    No se encontraron proyectos. Crea tu primer proyecto para comenzar.
-                  </TableCell>
+                  <TableHead>Nombre del Proyecto</TableHead>
+                  <TableHead>Cliente</TableHead>
+                  <TableHead>Descripción</TableHead>
+                  <TableHead>Reportes</TableHead>
+                  <TableHead className="text-right">Acciones</TableHead>
                 </TableRow>
-              ) : (
-                projects.map((project) => (
+              </TableHeader>
+              <TableBody>
+                {filteredProjects.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                      {projects.length === 0 ? (
+                        "No se encontraron proyectos. Crea tu primer proyecto para comenzar."
+                      ) : (
+                        "No se encontraron proyectos que coincidan con los filtros"
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredProjects.map((project) => (
                   <TableRow key={project.id}>
                     <TableCell className="font-medium">{project.name}</TableCell>
                     <TableCell>
@@ -382,6 +435,7 @@ export default function ProjectsPage() {
             </TableBody>
           </Table>
         </div>
+        </>
       )}
 
       <Dialog open={isDownloadDialogOpen} onOpenChange={setIsDownloadDialogOpen}>

@@ -10,9 +10,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Plus, Eye } from "lucide-react"
+import { Plus, Eye, ChevronDown, ChevronRight } from "lucide-react"
 import Link from "next/link"
 import { LoadingSpinner } from "@/components/loading-spinner"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 type Report = {
   id: string
@@ -39,6 +43,9 @@ export default function ReportsPage() {
   const [reports, setReports] = useState<Report[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [searchTerm, setSearchTerm] = useState("")
+  const [statusFilter, setStatusFilter] = useState<string>("ALL")
+  const [expandedPeriods, setExpandedPeriods] = useState<Set<string>>(new Set())
 
   const fetchReports = async () => {
     setIsLoading(true)
@@ -50,6 +57,14 @@ export default function ReportsPage() {
       }
       const data = await response.json()
       setReports(data)
+
+      // Expand all periods by default
+      const allPeriodKeys = new Set<string>()
+      data.forEach((report: Report) => {
+        const periodKey = `${report.year}-${String(report.month).padStart(2, '0')}`
+        allPeriodKeys.add(periodKey)
+      })
+      setExpandedPeriods(allPeriodKeys)
     } catch (error) {
       console.error("Error fetching reports:", error)
       setError("Error al cargar los reportes. Por favor, intenta de nuevo.")
@@ -61,6 +76,53 @@ export default function ReportsPage() {
   useEffect(() => {
     fetchReports()
   }, [])
+
+  // Filter reports
+  const filteredReports = reports.filter(report => {
+    const matchesSearch =
+      report.client.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      report.project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      report.consultant.name.toLowerCase().includes(searchTerm.toLowerCase())
+
+    const matchesStatus =
+      statusFilter === "ALL" ||
+      report.status === statusFilter
+
+    return matchesSearch && matchesStatus
+  })
+
+  // Group reports by year and month
+  const groupedReports = filteredReports.reduce((acc, report) => {
+    const year = report.year.toString()
+    const monthName = new Date(report.year, report.month - 1).toLocaleString('es-ES', { month: 'long' })
+    const periodKey = `${year}-${String(report.month).padStart(2, '0')}`
+
+    if (!acc[year]) {
+      acc[year] = {}
+    }
+    if (!acc[year][periodKey]) {
+      acc[year][periodKey] = {
+        label: `${monthName.charAt(0).toUpperCase() + monthName.slice(1)} ${year}`,
+        reports: []
+      }
+    }
+    acc[year][periodKey].reports.push(report)
+
+    return acc
+  }, {} as Record<string, Record<string, { label: string; reports: Report[] }>>)
+
+  // Sort years descending (newest first)
+  const sortedYears = Object.keys(groupedReports).sort((a, b) => parseInt(b) - parseInt(a))
+
+  const togglePeriod = (periodKey: string) => {
+    const newSet = new Set(expandedPeriods)
+    if (newSet.has(periodKey)) {
+      newSet.delete(periodKey)
+    } else {
+      newSet.add(periodKey)
+    }
+    setExpandedPeriods(newSet)
+  }
 
   return (
     <div className="space-y-6">
@@ -87,58 +149,126 @@ export default function ReportsPage() {
       {!error && isLoading && <LoadingSpinner message="Cargando reportes..." />}
 
       {!error && !isLoading && (
-        <div className="bg-card rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Período</TableHead>
-                <TableHead>Cliente</TableHead>
-                <TableHead>Proyecto</TableHead>
-                <TableHead>Consultor</TableHead>
-                <TableHead>Actividades</TableHead>
-                <TableHead>Horas</TableHead>
-                <TableHead>Estado</TableHead>
-                <TableHead className="text-right">Acciones</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+        <>
+          {/* Search and Filter UI */}
+          <div className="flex gap-4 mb-6">
+            <Input
+              placeholder="Buscar por cliente, proyecto o consultor..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="max-w-sm"
+            />
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Estado" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Todos</SelectItem>
+                <SelectItem value="PUBLISHED">Publicados</SelectItem>
+                <SelectItem value="DRAFT">Borradores</SelectItem>
+              </SelectContent>
+            </Select>
+            {(searchTerm || statusFilter !== "ALL") && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearchTerm("")
+                  setStatusFilter("ALL")
+                }}
+              >
+                Limpiar filtros
+              </Button>
+            )}
+          </div>
+
+          {/* Grouped Reports View */}
+          {filteredReports.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
               {reports.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
-                    No se encontraron reportes. Crea tu primer reporte para comenzar.
-                  </TableCell>
-                </TableRow>
+                "No se encontraron reportes. Crea tu primer reporte para comenzar."
               ) : (
-                reports.map((report) => (
-                  <TableRow key={report.id}>
-                    <TableCell className="font-medium">{report.period}</TableCell>
-                    <TableCell>{report.client.name}</TableCell>
-                    <TableCell>{report.project.name}</TableCell>
-                    <TableCell>{report.consultant.name}</TableCell>
-                    <TableCell>{report._count.activities}</TableCell>
-                    <TableCell>{report.totalHours.toFixed(2)}</TableCell>
-                    <TableCell>
-                      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                        report.status === "PUBLISHED"
-                          ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-                          : "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
-                      }`}>
-                        {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Link href={`/dashboard/reports/${report.id}`}>
-                        <Button variant="ghost" size="sm">
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                      </Link>
-                    </TableCell>
-                  </TableRow>
-                ))
+                "No se encontraron reportes que coincidan con los filtros."
               )}
-            </TableBody>
-          </Table>
-        </div>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {sortedYears.map(year => (
+                <div key={year} className="space-y-4">
+                  <div className="flex items-center gap-3">
+                    <h2 className="text-2xl font-bold">{year}</h2>
+                    <span className="text-sm text-muted-foreground">
+                      ({Object.values(groupedReports[year]).reduce((sum, period) => sum + period.reports.length, 0)} reportes)
+                    </span>
+                  </div>
+
+                  {Object.entries(groupedReports[year])
+                    .sort((a, b) => b[0].localeCompare(a[0])) // Sort months descending
+                    .map(([periodKey, { label, reports: periodReports }]) => (
+                      <Card key={periodKey}>
+                        <CardHeader
+                          className="cursor-pointer hover:bg-accent transition-colors"
+                          onClick={() => togglePeriod(periodKey)}
+                        >
+                          <CardTitle className="text-lg flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              {expandedPeriods.has(periodKey) ? (
+                                <ChevronDown className="h-5 w-5" />
+                              ) : (
+                                <ChevronRight className="h-5 w-5" />
+                              )}
+                              <span>{label}</span>
+                            </div>
+                            <Badge variant="default">{periodReports.length} reportes</Badge>
+                          </CardTitle>
+                        </CardHeader>
+                        {expandedPeriods.has(periodKey) && (
+                          <CardContent>
+                            <Table>
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead>Cliente</TableHead>
+                                  <TableHead>Proyecto</TableHead>
+                                  <TableHead>Consultor</TableHead>
+                                  <TableHead>Actividades</TableHead>
+                                  <TableHead>Horas</TableHead>
+                                  <TableHead>Estado</TableHead>
+                                  <TableHead className="text-right">Acciones</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {periodReports.map((report) => (
+                                  <TableRow key={report.id}>
+                                    <TableCell>{report.client.name}</TableCell>
+                                    <TableCell>{report.project.name}</TableCell>
+                                    <TableCell>{report.consultant.name}</TableCell>
+                                    <TableCell>{report._count.activities}</TableCell>
+                                    <TableCell>{report.totalHours.toFixed(2)}</TableCell>
+                                    <TableCell>
+                                      <Badge variant={report.status === "PUBLISHED" ? "success" : "warning"}>
+                                        {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
+                                      </Badge>
+                                    </TableCell>
+                                    <TableCell className="text-right">
+                                      <Link href={`/dashboard/reports/${report.id}`}>
+                                        <Button variant="ghost" size="sm">
+                                          <Eye className="h-4 w-4" />
+                                        </Button>
+                                      </Link>
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </CardContent>
+                        )}
+                      </Card>
+                    ))}
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   )

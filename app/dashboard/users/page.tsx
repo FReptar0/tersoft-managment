@@ -33,6 +33,7 @@ import { toast } from "sonner"
 import { useSession } from "next-auth/react"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
+import { Badge } from "@/components/ui/badge"
 
 type User = {
   id: string
@@ -54,6 +55,8 @@ export default function UsersPage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
+  const [searchTerm, setSearchTerm] = useState("")
+  const [roleFilter, setRoleFilter] = useState<string>("ALL")
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -226,6 +229,19 @@ export default function UsersPage() {
     ? ["SUPERVISOR", "CONSULTANT"]
     : ["CONSULTANT"]
 
+  // Filter users
+  const filteredUsers = users.filter(user => {
+    const matchesSearch =
+      user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      user.email.toLowerCase().includes(searchTerm.toLowerCase())
+
+    const matchesRole =
+      roleFilter === "ALL" ||
+      user.role === roleFilter
+
+    return matchesSearch && matchesRole
+  })
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -251,27 +267,65 @@ export default function UsersPage() {
       {isLoading ? (
         <LoadingSpinner message="Cargando usuarios..." />
       ) : (
-        <div className="bg-card rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nombre</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Rol</TableHead>
-                <TableHead>Reportes Creados</TableHead>
-                <TableHead>Fecha Registro</TableHead>
-                <TableHead className="text-right">Acciones</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {users.length === 0 ? (
+        <>
+          {/* Search and Filter UI */}
+          <div className="flex gap-4">
+            <Input
+              placeholder="Buscar por nombre o email..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="max-w-sm"
+            />
+            <Select value={roleFilter} onValueChange={setRoleFilter}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Filtrar por rol" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Todos</SelectItem>
+                <SelectItem value="ADMIN">Admin</SelectItem>
+                <SelectItem value="SUPERVISOR">Supervisor</SelectItem>
+                <SelectItem value="CONSULTANT">Consultor</SelectItem>
+              </SelectContent>
+            </Select>
+            {(searchTerm || roleFilter !== "ALL") && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearchTerm("")
+                  setRoleFilter("ALL")
+                }}
+              >
+                Limpiar filtros
+              </Button>
+            )}
+          </div>
+
+          <div className="bg-card rounded-lg border">
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                    No se encontraron usuarios
-                  </TableCell>
+                  <TableHead>Nombre</TableHead>
+                  <TableHead>Email</TableHead>
+                  <TableHead>Rol</TableHead>
+                  <TableHead>Reportes Creados</TableHead>
+                  <TableHead>Fecha Registro</TableHead>
+                  <TableHead className="text-right">Acciones</TableHead>
                 </TableRow>
-              ) : (
-                users.map((user) => (
+              </TableHeader>
+              <TableBody>
+                {filteredUsers.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                      {users.length === 0 ? (
+                        "No se encontraron usuarios"
+                      ) : (
+                        "No se encontraron usuarios que coincidan con los filtros"
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredUsers.map((user) => (
                   <TableRow key={user.id}>
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
@@ -281,15 +335,12 @@ export default function UsersPage() {
                     </TableCell>
                     <TableCell>{user.email}</TableCell>
                     <TableCell>
-                      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                        user.role === "ADMIN"
-                          ? "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400"
-                          : user.role === "SUPERVISOR"
-                            ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
-                            : "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-                      }`}>
+                      <Badge variant={
+                        user.role === "ADMIN" ? "purple" :
+                        user.role === "SUPERVISOR" ? "info" : "success"
+                      }>
                         {user.role}
-                      </span>
+                      </Badge>
                     </TableCell>
                     <TableCell>{user._count.monthlyReports}</TableCell>
                     <TableCell>
@@ -325,6 +376,7 @@ export default function UsersPage() {
             </TableBody>
           </Table>
         </div>
+        </>
       )}
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

@@ -34,6 +34,7 @@ import { Plus, Pencil, Trash2, Building2, User } from "lucide-react"
 import Link from "next/link"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
+import { Badge } from "@/components/ui/badge"
 
 type Client = {
   id: string
@@ -55,6 +56,8 @@ export default function ClientsPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
+  const [searchTerm, setSearchTerm] = useState("")
+  const [typeFilter, setTypeFilter] = useState<string>("ALL")
   const [formData, setFormData] = useState({
     name: "",
     type: "INDIVIDUAL",
@@ -160,6 +163,17 @@ export default function ClientsPage() {
       toast.error("Ocurrió un error al eliminar el cliente")
     }
   }
+
+  // Filter clients
+  const filteredClients = clients.filter(client => {
+    const matchesSearch = client.name.toLowerCase().includes(searchTerm.toLowerCase())
+
+    const matchesType =
+      typeFilter === "ALL" ||
+      client.type === typeFilter
+
+    return matchesSearch && matchesType
+  })
 
   return (
     <div className="space-y-6">
@@ -269,27 +283,64 @@ export default function ClientsPage() {
       {!error && isLoading && <LoadingSpinner message="Cargando clientes..." />}
 
       {!error && !isLoading && (
-        <div className="bg-card rounded-lg border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nombre</TableHead>
-                <TableHead>Tipo</TableHead>
-                <TableHead>Contactos</TableHead>
-                <TableHead>Proyectos</TableHead>
-                <TableHead>Reportes</TableHead>
-                <TableHead className="text-right">Acciones</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {clients.length === 0 ? (
+        <>
+          {/* Search and Filter UI */}
+          <div className="flex gap-4">
+            <Input
+              placeholder="Buscar por nombre..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="max-w-sm"
+            />
+            <Select value={typeFilter} onValueChange={setTypeFilter}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Filtrar por tipo" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">Todos</SelectItem>
+                <SelectItem value="INDIVIDUAL">Persona Física</SelectItem>
+                <SelectItem value="COMPANY">Empresa</SelectItem>
+              </SelectContent>
+            </Select>
+            {(searchTerm || typeFilter !== "ALL") && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setSearchTerm("")
+                  setTypeFilter("ALL")
+                }}
+              >
+                Limpiar filtros
+              </Button>
+            )}
+          </div>
+
+          <div className="bg-card rounded-lg border">
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                    No se encontraron clientes. Crea tu primer cliente para comenzar.
-                  </TableCell>
+                  <TableHead>Nombre</TableHead>
+                  <TableHead>Tipo</TableHead>
+                  <TableHead>Contactos</TableHead>
+                  <TableHead>Proyectos</TableHead>
+                  <TableHead>Reportes</TableHead>
+                  <TableHead className="text-right">Acciones</TableHead>
                 </TableRow>
-              ) : (
-                clients.map((client) => (
+              </TableHeader>
+              <TableBody>
+                {filteredClients.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                      {clients.length === 0 ? (
+                        "No se encontraron clientes. Crea tu primer cliente para comenzar."
+                      ) : (
+                        "No se encontraron clientes que coincidan con los filtros"
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredClients.map((client) => (
                   <TableRow key={client.id}>
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
@@ -302,13 +353,9 @@ export default function ClientsPage() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                        client.type === "COMPANY"
-                          ? "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
-                          : "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-                      }`}>
+                      <Badge variant={client.type === "COMPANY" ? "info" : "success"}>
                         {client.type === "COMPANY" ? "Empresa" : "Persona Física"}
-                      </span>
+                      </Badge>
                     </TableCell>
                     <TableCell>{client.contacts.length}</TableCell>
                     <TableCell>{client._count.projects}</TableCell>
@@ -336,6 +383,7 @@ export default function ClientsPage() {
             </TableBody>
           </Table>
         </div>
+        </>
       )}
 
       {/* Delete Confirmation Dialog */}
