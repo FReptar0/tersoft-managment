@@ -38,6 +38,7 @@ import { Badge } from "@/components/ui/badge"
 import { Alert } from "@/components/ui/alert"
 import { Pagination } from "@/components/pagination"
 import { SortableTableHead } from "@/components/sortable-table-head"
+import { EmptyState } from "@/components/empty-state"
 
 type Client = {
   id: string
@@ -382,7 +383,17 @@ export default function ClientsPage() {
 
       {!error && isLoading && <LoadingSpinner message="Cargando clientes..." />}
 
-      {!error && !isLoading && (
+      {!error && !isLoading && clients.length === 0 ? (
+        <EmptyState
+          icon={Building2}
+          title="No hay clientes"
+          description="Comienza creando tu primer cliente. Los clientes pueden ser empresas o personas físicas a las que brindas servicios."
+          action={{
+            label: "Agregar Cliente",
+            onClick: () => setIsDialogOpen(true)
+          }}
+        />
+      ) : !error && !isLoading && (
         <>
           {/* Search and Filter UI */}
           <div className="flex gap-4">
@@ -444,9 +455,7 @@ export default function ClientsPage() {
                 {paginatedClients.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      {clients.length === 0 ? (
-                        "No se encontraron clientes. Crea tu primer cliente para comenzar."
-                      ) : filteredClients.length === 0 ? (
+                      {filteredClients.length === 0 ? (
                         "No se encontraron clientes que coincidan con los filtros"
                       ) : (
                         "No hay clientes en esta página"

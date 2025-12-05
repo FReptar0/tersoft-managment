@@ -10,13 +10,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Plus, Eye, ChevronDown, ChevronRight } from "lucide-react"
+import { Plus, Eye, ChevronDown, ChevronRight, FileText } from "lucide-react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { EmptyState } from "@/components/empty-state"
 
 type Report = {
   id: string
@@ -40,6 +42,7 @@ type Report = {
 }
 
 export default function ReportsPage() {
+  const router = useRouter()
   const [reports, setReports] = useState<Report[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -183,13 +186,19 @@ export default function ReportsPage() {
           </div>
 
           {/* Grouped Reports View */}
-          {filteredReports.length === 0 ? (
+          {reports.length === 0 ? (
+            <EmptyState
+              icon={FileText}
+              title="No hay reportes"
+              description="Crea tu primer reporte mensual para comenzar a registrar actividades y generar documentación."
+              action={{
+                label: "Nuevo Reporte",
+                onClick: () => router.push("/dashboard/reports/new")
+              }}
+            />
+          ) : filteredReports.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
-              {reports.length === 0 ? (
-                "No se encontraron reportes. Crea tu primer reporte para comenzar."
-              ) : (
-                "No se encontraron reportes que coincidan con los filtros."
-              )}
+              No se encontraron reportes que coincidan con los filtros.
             </div>
           ) : (
             <div className="space-y-6">

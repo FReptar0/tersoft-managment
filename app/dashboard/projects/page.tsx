@@ -30,13 +30,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Plus, Trash2, Building2, Download, Loader2 } from "lucide-react"
+import { Plus, Trash2, Building2, Download, Loader2, FolderOpen } from "lucide-react"
 import { useSession } from "next-auth/react"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
 import { Pagination } from "@/components/pagination"
 import { Alert } from "@/components/ui/alert"
 import { SortableTableHead } from "@/components/sortable-table-head"
+import { EmptyState } from "@/components/empty-state"
 
 type Project = {
   id: string
@@ -419,7 +420,17 @@ export default function ProjectsPage() {
 
       {!error && isLoading && <LoadingSpinner message="Cargando proyectos..." />}
 
-      {!error && !isLoading && (
+      {!error && !isLoading && projects.length === 0 ? (
+        <EmptyState
+          icon={FolderOpen}
+          title="No hay proyectos"
+          description="Crea tu primer proyecto para comenzar a registrar actividades y generar reportes. Los proyectos están vinculados a clientes."
+          action={{
+            label: "Agregar Proyecto",
+            onClick: () => setIsDialogOpen(true)
+          }}
+        />
+      ) : !error && !isLoading && (
         <>
           {/* Search and Filter UI */}
           <div className="flex gap-4">
@@ -483,9 +494,7 @@ export default function ProjectsPage() {
                 {paginatedProjects.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                      {projects.length === 0 ? (
-                        "No se encontraron proyectos. Crea tu primer proyecto para comenzar."
-                      ) : filteredProjects.length === 0 ? (
+                      {filteredProjects.length === 0 ? (
                         "No se encontraron proyectos que coincidan con los filtros"
                       ) : (
                         "No hay proyectos en esta página"

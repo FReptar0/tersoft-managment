@@ -37,6 +37,7 @@ import { Badge } from "@/components/ui/badge"
 import { Alert } from "@/components/ui/alert"
 import { Pagination } from "@/components/pagination"
 import { SortableTableHead } from "@/components/sortable-table-head"
+import { EmptyState } from "@/components/empty-state"
 
 type User = {
   id: string
@@ -361,6 +362,16 @@ export default function UsersPage() {
 
       {isLoading ? (
         <LoadingSpinner message="Cargando usuarios..." />
+      ) : users.length === 0 ? (
+        <EmptyState
+          icon={UsersIcon}
+          title="No hay usuarios"
+          description="Comienza creando tu primer usuario. Los usuarios pueden acceder al sistema y gestionar reportes."
+          action={canCreateUsers ? {
+            label: "Crear Usuario",
+            onClick: () => setIsDialogOpen(true)
+          } : undefined}
+        />
       ) : (
         <>
           {/* Search and Filter UI */}
@@ -436,9 +447,7 @@ export default function UsersPage() {
                 {paginatedUsers.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      {users.length === 0 ? (
-                        "No se encontraron usuarios"
-                      ) : filteredUsers.length === 0 ? (
+                      {filteredUsers.length === 0 ? (
                         "No se encontraron usuarios que coincidan con los filtros"
                       ) : (
                         "No hay usuarios en esta página"
