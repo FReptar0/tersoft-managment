@@ -13,17 +13,21 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    // Only ADMIN and SUPERVISOR can view users
-    if (session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
+    // Only SUPERADMIN, ADMIN and SUPERVISOR can view users
+    if (session.user.role !== "SUPERADMIN" && session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
 
     // Build where clause based on role
-    // ADMIN can see all users, SUPERVISOR cannot see ADMIN users
+    // SUPERADMIN can see all users including other SUPERADMIN
+    // ADMIN can see all users except SUPERADMIN
+    // SUPERVISOR can only see CONSULTANT users
     // Filter out soft-deleted users
-    const whereClause = session.user.role === "ADMIN"
-      ? { deletedAt: null } // Admins see all non-deleted users
-      : { role: { not: UserRole.ADMIN }, deletedAt: null } // Supervisors don't see admins or deleted users
+    const whereClause = session.user.role === "SUPERADMIN"
+      ? { deletedAt: null } // SUPERADMIN sees all non-deleted users
+      : session.user.role === "ADMIN"
+      ? { role: { not: UserRole.SUPERADMIN }, deletedAt: null } // ADMIN sees all except SUPERADMIN
+      : { role: UserRole.CONSULTANT, deletedAt: null } // SUPERVISOR only sees CONSULTANT
 
     const users = await prisma.user.findMany({
       where: whereClause,
@@ -61,8 +65,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    // Only ADMIN and SUPERVISOR can create users
-    if (session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
+    // Only SUPERADMIN, ADMIN and SUPERVISOR can create users
+    if (session.user.role !== "SUPERADMIN" && session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
       return NextResponse.json(
         { error: "Only administrators and supervisors can create users" },
         { status: 403 }
@@ -84,7 +88,8 @@ export async function POST(request: NextRequest) {
     const { name, email, role } = validation.data
 
     // Role-based creation permissions
-    // ADMIN can create SUPERVISOR and CONSULTANT
+    // SUPERADMIN can create any role including ADMIN
+    // ADMIN can create SUPERVISOR and CONSULTANT (not ADMIN or SUPERADMIN)
     // SUPERVISOR can only create CONSULTANT
     if (session.user.role === "SUPERVISOR") {
       if (role !== "CONSULTANT") {
@@ -96,11 +101,12 @@ export async function POST(request: NextRequest) {
     } else if (session.user.role === "ADMIN") {
       if (role !== "SUPERVISOR" && role !== "CONSULTANT") {
         return NextResponse.json(
-          { error: "Invalid role. Admins can create supervisors and consultants" },
-          { status: 400 }
+          { error: "Invalid role. Admins can only create supervisors and consultants" },
+          { status: 403 }
         )
       }
     }
+    // SUPERADMIN can create any role, no restrictions
 
     // Check if email already exists (only among non-deleted users)
     const existingUser = await prisma.user.findFirst({

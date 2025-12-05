@@ -317,8 +317,13 @@ export default function ClientsPage() {
                   <Select
                     value={formData.type}
                     onValueChange={(value) => {
-                      setFormData({ ...formData, type: value })
-                      setValidationErrors({ ...validationErrors, type: "" })
+                      // Clear email and phone when switching to COMPANY
+                      if (value === "COMPANY") {
+                        setFormData({ ...formData, type: value, email: "", phone: "" })
+                      } else {
+                        setFormData({ ...formData, type: value })
+                      }
+                      setValidationErrors({ ...validationErrors, type: "", email: "", phone: "" })
                     }}
                   >
                     <SelectTrigger className={validationErrors.type ? "border-destructive" : ""}>

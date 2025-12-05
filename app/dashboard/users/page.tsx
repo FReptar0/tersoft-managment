@@ -271,15 +271,25 @@ export default function UsersPage() {
     }
   }
 
-  const canCreateUsers = session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
+  const canCreateUsers = session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
   const canEditUser = (user: User) => {
-    if (session?.user?.role === "ADMIN") return user.role !== "ADMIN"
+    if (session?.user?.role === "SUPERADMIN") return true // SUPERADMIN can edit anyone
+    if (session?.user?.role === "ADMIN") return user.role !== "ADMIN" && user.role !== "SUPERADMIN" // ADMIN can't edit ADMIN or SUPERADMIN
     if (session?.user?.role === "SUPERVISOR") return user.role === "CONSULTANT"
     return false
   }
-  const availableRoles = session?.user?.role === "ADMIN"
-    ? ["SUPERVISOR", "CONSULTANT"]
-    : ["CONSULTANT"]
+  const canDeleteUser = (user: User) => {
+    // Same logic as canEditUser
+    if (session?.user?.role === "SUPERADMIN") return true
+    if (session?.user?.role === "ADMIN") return user.role !== "ADMIN" && user.role !== "SUPERADMIN"
+    if (session?.user?.role === "SUPERVISOR") return user.role === "CONSULTANT"
+    return false
+  }
+  const availableRoles = session?.user?.role === "SUPERADMIN"
+    ? ["ADMIN", "SUPERVISOR", "CONSULTANT"]  // SUPERADMIN can create any role
+    : session?.user?.role === "ADMIN"
+    ? ["SUPERVISOR", "CONSULTANT"]  // ADMIN can create SUPERVISOR and CONSULTANT
+    : ["CONSULTANT"]  // SUPERVISOR can create only CONSULTANT
 
   // Filter users
   const filteredUsers = users.filter(user => {
@@ -418,6 +428,7 @@ export default function UsersPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">Todos</SelectItem>
+                <SelectItem value="SUPERADMIN">Superadmin</SelectItem>
                 <SelectItem value="ADMIN">Admin</SelectItem>
                 <SelectItem value="SUPERVISOR">Supervisor</SelectItem>
                 <SelectItem value="CONSULTANT">Consultor</SelectItem>
@@ -465,11 +476,12 @@ export default function UsersPage() {
                 <TableRow>
                   <TableHead className="w-12">
                     <Checkbox
-                      checked={paginatedUsers.length > 0 && paginatedUsers.every(u => selectedIds.has(u.id))}
+                      checked={paginatedUsers.length > 0 && paginatedUsers.filter(u => canDeleteUser(u)).every(u => selectedIds.has(u.id))}
                       onChange={(e) => {
                         const newSet = new Set(selectedIds)
                         if (e.target.checked) {
-                          paginatedUsers.forEach(u => newSet.add(u.id))
+                          // Only select users that can be deleted
+                          paginatedUsers.filter(u => canDeleteUser(u)).forEach(u => newSet.add(u.id))
                         } else {
                           paginatedUsers.forEach(u => newSet.delete(u.id))
                         }
@@ -527,6 +539,7 @@ export default function UsersPage() {
                     <TableCell>
                       <Checkbox
                         checked={selectedIds.has(user.id)}
+                        disabled={!canDeleteUser(user)}
                         onChange={(e) => {
                           const newSet = new Set(selectedIds)
                           if (e.target.checked) {
@@ -548,6 +561,7 @@ export default function UsersPage() {
                     <TableCell>{user.email}</TableCell>
                     <TableCell>
                       <Badge variant={
+                        user.role === "SUPERADMIN" ? "error" :
                         user.role === "ADMIN" ? "purple" :
                         user.role === "SUPERVISOR" ? "info" : "success"
                       }>
@@ -570,7 +584,7 @@ export default function UsersPage() {
                             <Pencil className="h-4 w-4 text-blue-600" />
                           </Button>
                         )}
-                        {canEditUser(user) && (
+                        {canDeleteUser(user) && (
                           <Button
                             variant="ghost"
                             size="sm"

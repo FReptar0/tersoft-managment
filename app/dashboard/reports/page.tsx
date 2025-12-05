@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Plus, Eye, ChevronDown, ChevronRight, FileText } from "lucide-react"
+import { Plus, Eye, ChevronDown, ChevronRight, FileText, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { LoadingSpinner } from "@/components/loading-spinner"
@@ -19,6 +19,16 @@ import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { EmptyState } from "@/components/empty-state"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { toast } from "sonner"
+import { useSession } from "next-auth/react"
 
 type Report = {
   id: string
@@ -43,12 +53,15 @@ type Report = {
 
 export default function ReportsPage() {
   const router = useRouter()
+  const { data: session } = useSession()
   const [reports, setReports] = useState<Report[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [statusFilter, setStatusFilter] = useState<string>("ALL")
   const [expandedPeriods, setExpandedPeriods] = useState<Set<string>>(new Set())
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [reportToDelete, setReportToDelete] = useState<Report | null>(null)
 
   const fetchReports = async () => {
     setIsLoading(true)
@@ -125,6 +138,43 @@ export default function ReportsPage() {
       newSet.add(periodKey)
     }
     setExpandedPeriods(newSet)
+  }
+
+  const openDeleteDialog = (report: Report) => {
+    setReportToDelete(report)
+    setIsDeleteDialogOpen(true)
+  }
+
+  const handleDeleteReport = async () => {
+    if (!reportToDelete) return
+
+    try {
+      const response = await fetch(`/api/reports/${reportToDelete.id}`, {
+        method: "DELETE",
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        toast.error(error.error || "Error al eliminar el reporte")
+        return
+      }
+
+      toast.success("Reporte eliminado exitosamente")
+      setIsDeleteDialogOpen(false)
+      setReportToDelete(null)
+      fetchReports()
+    } catch (error) {
+      console.error("Error deleting report:", error)
+      toast.error("Ocurrió un error al eliminar el reporte")
+    }
+  }
+
+  const canDeleteReport = (report: Report) => {
+    if (session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR") {
+      return true
+    }
+    // Consultants can only delete their own draft reports
+    return session?.user?.role === "CONSULTANT" && report.status === "DRAFT"
   }
 
   return (
@@ -259,11 +309,23 @@ export default function ReportsPage() {
                                       </Badge>
                                     </TableCell>
                                     <TableCell className="text-right">
-                                      <Link href={`/dashboard/reports/${report.id}`}>
-                                        <Button variant="ghost" size="sm">
-                                          <Eye className="h-4 w-4" />
-                                        </Button>
-                                      </Link>
+                                      <div className="flex justify-end gap-2">
+                                        <Link href={`/dashboard/reports/${report.id}`}>
+                                          <Button variant="ghost" size="sm" title="Ver reporte">
+                                            <Eye className="h-4 w-4 text-blue-600" />
+                                          </Button>
+                                        </Link>
+                                        {canDeleteReport(report) && (
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => openDeleteDialog(report)}
+                                            title="Eliminar reporte"
+                                          >
+                                            <Trash2 className="h-4 w-4 text-red-600" />
+                                          </Button>
+                                        )}
+                                      </div>
                                     </TableCell>
                                   </TableRow>
                                 ))}
@@ -279,6 +341,37 @@ export default function ReportsPage() {
           )}
         </>
       )}
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar Reporte</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que deseas eliminar este reporte? Esta acción no se puede deshacer.
+            </DialogDescription>
+          </DialogHeader>
+          {reportToDelete && (
+            <div className="py-4 space-y-2">
+              <p className="text-sm"><strong>Cliente:</strong> {reportToDelete.client.name}</p>
+              <p className="text-sm"><strong>Proyecto:</strong> {reportToDelete.project.name}</p>
+              <p className="text-sm"><strong>Periodo:</strong> {reportToDelete.period}</p>
+              <p className="text-sm"><strong>Consultor:</strong> {reportToDelete.consultant.name}</p>
+              <p className="text-sm"><strong>Estado:</strong> {reportToDelete.status === "PUBLISHED" ? "Publicado" : "Borrador"}</p>
+              <p className="text-sm"><strong>Actividades:</strong> {reportToDelete._count.activities}</p>
+              <p className="text-sm"><strong>Horas totales:</strong> {reportToDelete.totalHours.toFixed(2)}</p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={handleDeleteReport}>
+              Eliminar Permanentemente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
