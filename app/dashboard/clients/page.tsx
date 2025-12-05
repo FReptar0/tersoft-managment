@@ -35,6 +35,7 @@ import Link from "next/link"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
 import { Badge } from "@/components/ui/badge"
+import { Alert } from "@/components/ui/alert"
 import { Pagination } from "@/components/pagination"
 import { SortableTableHead } from "@/components/sortable-table-head"
 
@@ -519,11 +520,9 @@ export default function ClientsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-md p-4 mb-4">
-              <p className="text-sm text-yellow-800 dark:text-yellow-300">
-                <strong>Advertencia:</strong> Esta acción eliminará el cliente y todos sus proyectos y reportes asociados.
-              </p>
-            </div>
+            <Alert variant="warning">
+              <strong>Advertencia:</strong> Esta acción eliminará el cliente y todos sus proyectos y reportes asociados.
+            </Alert>
             {selectedClient && (
               <div className="space-y-2">
                 <p className="text-sm"><strong>Cliente:</strong> {selectedClient.name}</p>

@@ -10,6 +10,7 @@ import { toast } from "sonner"
 import { signOut } from "next-auth/react"
 import { Key, AlertCircle, Eye, EyeOff } from "lucide-react"
 import { PasswordStrength } from "@/components/password-strength"
+import { Alert } from "@/components/ui/alert"
 
 export default function ChangePasswordPage() {
   const router = useRouter()
@@ -193,12 +194,10 @@ export default function ChangePasswordPage() {
               </div>
             )}
 
-            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-md p-3">
-              <p className="text-sm text-blue-800 dark:text-blue-300">
-                <strong>Consejo de seguridad:</strong> Usa una contraseña fuerte que combine letras mayúsculas,
-                minúsculas, números y símbolos.
-              </p>
-            </div>
+            <Alert variant="info">
+              <strong>Consejo de seguridad:</strong> Usa una contraseña fuerte que combine letras mayúsculas,
+              minúsculas, números y símbolos.
+            </Alert>
 
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? "Actualizando..." : "Cambiar Contraseña y Continuar"}

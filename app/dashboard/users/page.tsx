@@ -34,6 +34,7 @@ import { useSession } from "next-auth/react"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
 import { Badge } from "@/components/ui/badge"
+import { Alert } from "@/components/ui/alert"
 import { Pagination } from "@/components/pagination"
 import { SortableTableHead } from "@/components/sortable-table-head"
 
@@ -519,12 +520,10 @@ export default function UsersPage() {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
-              <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-md p-3 mb-4">
-                <p className="text-sm text-blue-800 dark:text-blue-300">
-                  Se generará automáticamente una contraseña temporal que se enviará al correo del usuario.
-                  El usuario deberá cambiarla en su primer inicio de sesión.
-                </p>
-              </div>
+              <Alert variant="info">
+                <strong>Nota:</strong> Se generará automáticamente una contraseña temporal que se enviará al correo del usuario.
+                El usuario deberá cambiarla en su primer inicio de sesión.
+              </Alert>
               <div className="space-y-2">
                 <Label htmlFor="name">Nombre Completo *</Label>
                 <Input
