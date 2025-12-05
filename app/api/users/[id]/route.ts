@@ -61,7 +61,7 @@ export async function PATCH(
     // SUPERADMIN can update anyone (no restrictions)
 
     const body = await request.json()
-    const { name, email, role, password } = body
+    const { name, email, role, password, canDeletePublishedReports } = body
 
     // Validate email format if provided
     if (email) {
@@ -120,6 +120,7 @@ export async function PATCH(
       email?: string
       role?: UserRole
       password?: string
+      canDeletePublishedReports?: boolean
     } = {}
 
     if (name) updateData.name = name
@@ -133,6 +134,10 @@ export async function PATCH(
         )
       }
       updateData.password = await bcrypt.hash(password, 10)
+    }
+    // Only SUPERADMIN and ADMIN can change this permission, and only for SUPERVISOR users
+    if (typeof canDeletePublishedReports === "boolean" && (session.user.role === "SUPERADMIN" || session.user.role === "ADMIN") && userToUpdate.role === "SUPERVISOR") {
+      updateData.canDeletePublishedReports = canDeletePublishedReports
     }
 
     // Update user
@@ -194,6 +199,14 @@ export async function DELETE(
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
+    // SUPERADMIN cannot be deleted by anyone (there's only ONE SUPERADMIN)
+    if (userToDelete.role === "SUPERADMIN") {
+      return NextResponse.json(
+        { error: "Cannot delete SUPERADMIN user. There can only be one SUPERADMIN in the system." },
+        { status: 403 }
+      )
+    }
+
     // Permission check based on role
     if (session.user.role === "SUPERVISOR") {
       // SUPERVISOR can only delete CONSULTANT users
@@ -204,15 +217,15 @@ export async function DELETE(
         )
       }
     } else if (session.user.role === "ADMIN") {
-      // ADMIN cannot delete ADMIN or SUPERADMIN users
-      if (userToDelete.role === "ADMIN" || userToDelete.role === "SUPERADMIN") {
+      // ADMIN cannot delete other ADMIN users
+      if (userToDelete.role === "ADMIN") {
         return NextResponse.json(
-          { error: "Admins cannot delete administrator or superadmin users" },
+          { error: "Admins cannot delete other administrator users" },
           { status: 403 }
         )
       }
     }
-    // SUPERADMIN can delete anyone (except themselves - checked below)
+    // SUPERADMIN can delete anyone except another SUPERADMIN (checked above)
 
     // Prevent self-deletion
     if (userId === session.user.id) {

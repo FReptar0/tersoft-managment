@@ -6,48 +6,53 @@ const prisma = new PrismaClient()
 async function main() {
   console.log('Starting database seed...')
 
-  // Check if superadmin user already exists
+  // Ensure only ONE SUPERADMIN exists in the system
   const existingSuperadmin = await prisma.user.findFirst({
     where: {
-      email: 'superadmin@tersoft.mx',
+      role: 'SUPERADMIN',
       deletedAt: null,
     }
   })
 
   if (existingSuperadmin) {
-    console.log('Superadmin user already exists, skipping...')
-    return
+    console.log(`SUPERADMIN already exists: ${existingSuperadmin.email}`)
+    console.log('✅ System has exactly one SUPERADMIN')
+  } else {
+    // Check if admin@tersoft.mx exists and upgrade to SUPERADMIN
+    const existingAdmin = await prisma.user.findFirst({
+      where: {
+        email: 'admin@tersoft.mx',
+        deletedAt: null,
+      }
+    })
+
+    if (existingAdmin) {
+      await prisma.user.update({
+        where: { id: existingAdmin.id },
+        data: {
+          role: 'SUPERADMIN',
+          canDeletePublishedReports: true // SUPERADMIN always has this permission
+        }
+      })
+      console.log('✅ Upgraded admin@tersoft.mx to SUPERADMIN role')
+    } else {
+      // Create the ONE SUPERADMIN user
+      const superadminPassword = await bcrypt.hash('admin123', 10)
+
+      const superadmin = await prisma.user.create({
+        data: {
+          name: 'Super Administrator',
+          email: 'admin@tersoft.mx',
+          password: superadminPassword,
+          role: 'SUPERADMIN',
+          mustChangePassword: false,
+          canDeletePublishedReports: true
+        }
+      })
+
+      console.log('✅ Created SUPERADMIN user:', superadmin.email)
+    }
   }
-
-  // Create superadmin user
-  const superadminPassword = await bcrypt.hash('superadmin123', 10)
-
-  const superadmin = await prisma.user.create({
-    data: {
-      name: 'Super Administrator',
-      email: 'superadmin@tersoft.mx',
-      password: superadminPassword,
-      role: 'SUPERADMIN',
-      mustChangePassword: false
-    }
-  })
-
-  console.log('Created superadmin user:', superadmin.email)
-
-  // Create admin user
-  const hashedPassword = await bcrypt.hash('admin123', 10)
-
-  const admin = await prisma.user.create({
-    data: {
-      name: 'Administrator',
-      email: 'admin@tersoft.mx',
-      password: hashedPassword,
-      role: 'ADMIN',
-      mustChangePassword: false
-    }
-  })
-
-  console.log('Created admin user:', admin.email)
 
   // Create a sample consultant user
   const consultantPassword = await bcrypt.hash('consultant123', 10)
@@ -146,8 +151,7 @@ async function main() {
 
   console.log('\n✅ Database seeded successfully!')
   console.log('\nDefault credentials:')
-  console.log('Superadmin: superadmin@tersoft.mx / superadmin123')
-  console.log('Admin:      admin@tersoft.mx / admin123')
+  console.log('SUPERADMIN: admin@tersoft.mx / admin123 (ONLY ONE IN SYSTEM)')
   console.log('Supervisor: supervisor@tersoft.mx / supervisor123')
   console.log('Consultant: fernando@tersoft.mx / consultant123')
 }

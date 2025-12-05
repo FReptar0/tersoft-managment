@@ -12,9 +12,17 @@ import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
 import { FormError } from "@/components/form-error"
 import { Breadcrumb } from "@/components/breadcrumb"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
 type Client = { id: string; name: string; type: string; contacts: any[] }
 type Project = { id: string; name: string; clientId: string }
+
+const supportTypeInfo: Record<string, string> = {
+  EN_SITIO: "Soporte presencial en las instalaciones del cliente",
+  EN_TERP: "Soporte realizado en oficinas de TERP",
+  REMOTO: "Soporte realizado remotamente (VPN, escritorio remoto)",
+  TEL_EMAIL: "Soporte telefónico o por correo electrónico",
+}
 
 export default function NewReportPage() {
   const router = useRouter()
@@ -183,18 +191,26 @@ export default function NewReportPage() {
             </div>
             <div className="space-y-2">
               <Label>Tipos de Soporte</Label>
-              <div className="flex flex-wrap gap-2">
-                {["EN_SITIO", "EN_TERP", "REMOTO", "TEL_EMAIL"].map(type => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => { toggleSupportType(type); setValidationErrors({ ...validationErrors, supportTypes: "" }) }}
-                    className={`px-3 py-1 rounded-full text-sm ${formData.supportTypes.includes(type) ? "bg-blue-600 text-white dark:bg-blue-500" : "bg-accent text-foreground border"}`}
-                  >
-                    {type.replace("_", " ")}
-                  </button>
-                ))}
-              </div>
+              <TooltipProvider>
+                <div className="flex flex-wrap gap-2">
+                  {["EN_SITIO", "EN_TERP", "REMOTO", "TEL_EMAIL"].map(type => (
+                    <Tooltip key={type}>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          onClick={() => { toggleSupportType(type); setValidationErrors({ ...validationErrors, supportTypes: "" }) }}
+                          className={`px-3 py-1 rounded-full text-sm ${formData.supportTypes.includes(type) ? "bg-blue-600 text-white dark:bg-blue-500" : "bg-accent text-foreground border"}`}
+                        >
+                          {type.replace("_", " ")}
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        <p className="max-w-xs">{supportTypeInfo[type]}</p>
+                      </TooltipContent>
+                    </Tooltip>
+                  ))}
+                </div>
+              </TooltipProvider>
               <FormError message={validationErrors.supportTypes} />
             </div>
             <Button type="submit">Crear Reporte</Button>

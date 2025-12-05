@@ -9,11 +9,11 @@ import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
 
 const navigation = [
-  { name: "Clientes", href: "/dashboard/clients", icon: Building2, roles: ["ADMIN", "SUPERVISOR", "CONSULTANT"] },
-  { name: "Proyectos", href: "/dashboard/projects", icon: FolderOpen, roles: ["ADMIN", "SUPERVISOR", "CONSULTANT"] },
-  { name: "Reportes", href: "/dashboard/reports", icon: FileText, roles: ["ADMIN", "SUPERVISOR", "CONSULTANT"] },
-  { name: "Usuarios", href: "/dashboard/users", icon: Users, roles: ["ADMIN", "SUPERVISOR"] },
-  { name: "Mi Perfil", href: "/dashboard/profile", icon: UserCircle, roles: ["ADMIN", "SUPERVISOR", "CONSULTANT"] },
+  { name: "Clientes", href: "/dashboard/clients", icon: Building2, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
+  { name: "Proyectos", href: "/dashboard/projects", icon: FolderOpen, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
+  { name: "Reportes", href: "/dashboard/reports", icon: FileText, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
+  { name: "Usuarios", href: "/dashboard/users", icon: Users, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR"] },
+  { name: "Mi Perfil", href: "/dashboard/profile", icon: UserCircle, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
 ]
 
 export function DashboardNav() {

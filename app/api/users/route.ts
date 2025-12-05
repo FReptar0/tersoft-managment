@@ -36,6 +36,7 @@ export async function GET() {
         name: true,
         email: true,
         role: true,
+        canDeletePublishedReports: true,
         createdAt: true,
         _count: {
           select: {

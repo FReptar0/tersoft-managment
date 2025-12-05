@@ -144,7 +144,7 @@ export async function DELETE(
 
     // Permission check based on role
     if (session.user.role === "CONSULTANT") {
-      // Consultants can only delete their own reports
+      // Consultants can only delete their own draft reports
       if (report.consultantId !== session.user.id) {
         return NextResponse.json(
           { error: "You don't have permission to delete this report" },
@@ -158,8 +158,24 @@ export async function DELETE(
           { status: 400 }
         )
       }
+    } else if (session.user.role === "SUPERVISOR") {
+      // Supervisors need explicit permission to delete published reports
+      if (report.status === "PUBLISHED") {
+        // Fetch user to check permission
+        const user = await prisma.user.findUnique({
+          where: { id: session.user.id },
+          select: { canDeletePublishedReports: true }
+        })
+
+        if (!user?.canDeletePublishedReports) {
+          return NextResponse.json(
+            { error: "You don't have permission to delete published reports. Contact an administrator." },
+            { status: 403 }
+          )
+        }
+      }
     }
-    // SUPERADMIN, ADMIN, and SUPERVISOR can delete any report (including published ones)
+    // SUPERADMIN and ADMIN can always delete any report (including published ones)
 
     // Soft delete the report
     await prisma.monthlyReport.update({

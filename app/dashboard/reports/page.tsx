@@ -170,8 +170,13 @@ export default function ReportsPage() {
   }
 
   const canDeleteReport = (report: Report) => {
-    if (session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR") {
+    // SUPERADMIN and ADMIN can always delete any report
+    if (session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN") {
       return true
+    }
+    // SUPERVISOR can delete draft reports always, published reports need permission (checked by API)
+    if (session?.user?.role === "SUPERVISOR") {
+      return true // API will enforce the permission check for published reports
     }
     // Consultants can only delete their own draft reports
     return session?.user?.role === "CONSULTANT" && report.status === "DRAFT"

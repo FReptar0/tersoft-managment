@@ -44,6 +44,7 @@ type User = {
   name: string
   email: string
   role: string
+  canDeletePublishedReports: boolean
   createdAt: string
   _count: {
     monthlyReports: number
@@ -80,6 +81,7 @@ export default function UsersPage() {
     email: "",
     role: "",
     password: "",
+    canDeletePublishedReports: false,
   })
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
   const [editValidationErrors, setEditValidationErrors] = useState<Record<string, string>>({})
@@ -165,6 +167,7 @@ export default function UsersPage() {
       email: user.email,
       role: user.role,
       password: "",
+      canDeletePublishedReports: user.canDeletePublishedReports,
     })
     setEditValidationErrors({})
     setIsEditDialogOpen(true)
@@ -187,7 +190,7 @@ export default function UsersPage() {
       if (response.ok) {
         setIsEditDialogOpen(false)
         setSelectedUser(null)
-        setEditFormData({ name: "", email: "", role: "", password: "" })
+        setEditFormData({ name: "", email: "", role: "", password: "", canDeletePublishedReports: false })
         setEditValidationErrors({})
         toast.success("¡Usuario actualizado exitosamente!")
         fetchUsers()
@@ -273,15 +276,20 @@ export default function UsersPage() {
 
   const canCreateUsers = session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
   const canEditUser = (user: User) => {
-    if (session?.user?.role === "SUPERADMIN") return true // SUPERADMIN can edit anyone
-    if (session?.user?.role === "ADMIN") return user.role !== "ADMIN" && user.role !== "SUPERADMIN" // ADMIN can't edit ADMIN or SUPERADMIN
+    // SUPERADMIN cannot be edited by anyone (there's only one)
+    if (user.role === "SUPERADMIN") return false
+
+    if (session?.user?.role === "SUPERADMIN") return true // SUPERADMIN can edit anyone except another SUPERADMIN
+    if (session?.user?.role === "ADMIN") return user.role !== "ADMIN" // ADMIN can't edit other ADMIN users
     if (session?.user?.role === "SUPERVISOR") return user.role === "CONSULTANT"
     return false
   }
   const canDeleteUser = (user: User) => {
-    // Same logic as canEditUser
-    if (session?.user?.role === "SUPERADMIN") return true
-    if (session?.user?.role === "ADMIN") return user.role !== "ADMIN" && user.role !== "SUPERADMIN"
+    // SUPERADMIN cannot be deleted by anyone (there's only one)
+    if (user.role === "SUPERADMIN") return false
+
+    if (session?.user?.role === "SUPERADMIN") return true // SUPERADMIN can delete anyone except SUPERADMIN
+    if (session?.user?.role === "ADMIN") return user.role !== "ADMIN" // ADMIN can't delete other ADMIN users
     if (session?.user?.role === "SUPERVISOR") return user.role === "CONSULTANT"
     return false
   }
@@ -822,6 +830,24 @@ export default function UsersPage() {
                   <p className="text-xs text-muted-foreground">Mínimo 6 caracteres si se cambia</p>
                 )}
               </div>
+              {/* Permission checkbox - only for SUPERADMIN/ADMIN editing SUPERVISOR users */}
+              {(session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN") && selectedUser?.role === "SUPERVISOR" && (
+                <div className="flex items-start space-x-3 py-3 px-4 bg-accent rounded-md border">
+                  <Checkbox
+                    id="canDeletePublishedReports"
+                    checked={editFormData.canDeletePublishedReports}
+                    onChange={(e) => setEditFormData({ ...editFormData, canDeletePublishedReports: e.target.checked })}
+                  />
+                  <div className="flex-1">
+                    <Label htmlFor="canDeletePublishedReports" className="cursor-pointer font-medium">
+                      Permitir eliminar reportes publicados
+                    </Label>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Si está activado, este supervisor podrá eliminar reportes publicados. Por defecto, solo pueden eliminar borradores.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>
