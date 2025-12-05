@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Select,
   SelectContent,
@@ -60,7 +61,9 @@ export default function ClientsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false)
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [searchTerm, setSearchTerm] = useState("")
   const [typeFilter, setTypeFilter] = useState<string>("ALL")
   const [currentPage, setCurrentPage] = useState(1)
@@ -179,6 +182,34 @@ export default function ClientsPage() {
     } catch (error) {
       console.error("Error deleting client:", error)
       toast.error("Ocurrió un error al eliminar el cliente")
+    }
+  }
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return
+
+    try {
+      const deletePromises = Array.from(selectedIds).map(id =>
+        fetch(`/api/clients/${id}`, { method: "DELETE" })
+      )
+
+      const results = await Promise.all(deletePromises)
+      const successCount = results.filter(r => r.ok).length
+      const failCount = results.length - successCount
+
+      setIsBulkDeleteDialogOpen(false)
+      setSelectedIds(new Set())
+
+      if (failCount === 0) {
+        toast.success(`${successCount} cliente${successCount !== 1 ? 's' : ''} eliminado${successCount !== 1 ? 's' : ''} exitosamente`)
+      } else {
+        toast.warning(`${successCount} eliminado${successCount !== 1 ? 's' : ''}, ${failCount} fallido${failCount !== 1 ? 's' : ''}`)
+      }
+
+      fetchClients()
+    } catch (error) {
+      console.error("Error deleting clients:", error)
+      toast.error("Ocurrió un error al eliminar los clientes")
     }
   }
 
@@ -427,10 +458,47 @@ export default function ClientsPage() {
             )}
           </div>
 
+          {/* Bulk Actions Bar */}
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-4 p-4 bg-accent rounded-md border">
+              <span className="text-sm font-medium">{selectedIds.size} seleccionado{selectedIds.size !== 1 ? 's' : ''}</span>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setIsBulkDeleteDialogOpen(true)}
+              >
+                <Trash2 className="h-4 w-4 mr-2" />
+                Eliminar seleccionados
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Cancelar
+              </Button>
+            </div>
+          )}
+
           <div className="bg-card rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-12">
+                    <Checkbox
+                      checked={paginatedClients.length > 0 && paginatedClients.every(c => selectedIds.has(c.id))}
+                      onChange={(e) => {
+                        const newSet = new Set(selectedIds)
+                        if (e.target.checked) {
+                          paginatedClients.forEach(c => newSet.add(c.id))
+                        } else {
+                          paginatedClients.forEach(c => newSet.delete(c.id))
+                        }
+                        setSelectedIds(newSet)
+                      }}
+                      aria-label="Seleccionar todos"
+                    />
+                  </TableHead>
                   <SortableTableHead
                     label="Nombre"
                     field="name"
@@ -454,7 +522,7 @@ export default function ClientsPage() {
               <TableBody>
                 {paginatedClients.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                       {filteredClients.length === 0 ? (
                         "No se encontraron clientes que coincidan con los filtros"
                       ) : (
@@ -465,6 +533,21 @@ export default function ClientsPage() {
                 ) : (
                   paginatedClients.map((client) => (
                   <TableRow key={client.id}>
+                    <TableCell>
+                      <Checkbox
+                        checked={selectedIds.has(client.id)}
+                        onChange={(e) => {
+                          const newSet = new Set(selectedIds)
+                          if (e.target.checked) {
+                            newSet.add(client.id)
+                          } else {
+                            newSet.delete(client.id)
+                          }
+                          setSelectedIds(newSet)
+                        }}
+                        aria-label={`Seleccionar ${client.name}`}
+                      />
+                    </TableCell>
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
                         {client.type === "COMPANY" ? (
@@ -553,6 +636,38 @@ export default function ClientsPage() {
             </Button>
             <Button type="button" variant="destructive" onClick={handleDelete}>
               Eliminar Permanentemente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Delete Confirmation Dialog */}
+      <Dialog open={isBulkDeleteDialogOpen} onOpenChange={setIsBulkDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar Múltiples Clientes</DialogTitle>
+            <DialogDescription>
+              Esta acción eliminará permanentemente {selectedIds.size} cliente{selectedIds.size !== 1 ? 's' : ''} y todos sus datos asociados.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <Alert variant="warning">
+              <strong>Advertencia:</strong> Esta acción no se puede deshacer. Se eliminarán:
+              <ul className="list-disc ml-5 mt-2">
+                <li>{selectedIds.size} cliente{selectedIds.size !== 1 ? 's' : ''}</li>
+                <li>Todos los contactos asociados</li>
+                <li>Todos los proyectos de estos clientes</li>
+                <li>Todos los reportes mensuales</li>
+                <li>Todas las actividades registradas</li>
+              </ul>
+            </Alert>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setIsBulkDeleteDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="button" variant="destructive" onClick={handleBulkDelete}>
+              Eliminar {selectedIds.size} Cliente{selectedIds.size !== 1 ? 's' : ''}
             </Button>
           </DialogFooter>
         </DialogContent>

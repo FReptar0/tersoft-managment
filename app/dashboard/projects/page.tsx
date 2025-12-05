@@ -23,6 +23,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Select,
   SelectContent,
@@ -70,7 +71,9 @@ export default function ProjectsPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDownloadDialogOpen, setIsDownloadDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [searchTerm, setSearchTerm] = useState("")
   const [clientFilter, setClientFilter] = useState<string>("ALL")
   const [currentPage, setCurrentPage] = useState(1)
@@ -190,6 +193,34 @@ export default function ProjectsPage() {
     } catch (error) {
       console.error("Error deleting project:", error)
       toast.error("Ocurrió un error al eliminar el proyecto")
+    }
+  }
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return
+
+    try {
+      const deletePromises = Array.from(selectedIds).map(id =>
+        fetch(`/api/projects/${id}`, { method: "DELETE" })
+      )
+
+      const results = await Promise.all(deletePromises)
+      const successCount = results.filter(r => r.ok).length
+      const failCount = results.length - successCount
+
+      setIsBulkDeleteDialogOpen(false)
+      setSelectedIds(new Set())
+
+      if (failCount === 0) {
+        toast.success(`${successCount} proyecto${successCount !== 1 ? 's' : ''} eliminado${successCount !== 1 ? 's' : ''} exitosamente`)
+      } else {
+        toast.warning(`${successCount} eliminado${successCount !== 1 ? 's' : ''}, ${failCount} fallido${failCount !== 1 ? 's' : ''}`)
+      }
+
+      fetchProjects()
+    } catch (error) {
+      console.error("Error deleting projects:", error)
+      toast.error("Ocurrió un error al eliminar los proyectos")
     }
   }
 
@@ -467,10 +498,47 @@ export default function ProjectsPage() {
             )}
           </div>
 
+          {/* Bulk Actions Bar */}
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-4 p-4 bg-accent rounded-md border">
+              <span className="text-sm font-medium">{selectedIds.size} seleccionado{selectedIds.size !== 1 ? 's' : ''}</span>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setIsBulkDeleteDialogOpen(true)}
+              >
+                <Trash2 className="h-4 w-4 mr-2" />
+                Eliminar seleccionados
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Cancelar
+              </Button>
+            </div>
+          )}
+
           <div className="bg-card rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-12">
+                    <Checkbox
+                      checked={paginatedProjects.length > 0 && paginatedProjects.every(p => selectedIds.has(p.id))}
+                      onChange={(e) => {
+                        const newSet = new Set(selectedIds)
+                        if (e.target.checked) {
+                          paginatedProjects.forEach(p => newSet.add(p.id))
+                        } else {
+                          paginatedProjects.forEach(p => newSet.delete(p.id))
+                        }
+                        setSelectedIds(newSet)
+                      }}
+                      aria-label="Seleccionar todos"
+                    />
+                  </TableHead>
                   <SortableTableHead
                     label="Nombre del Proyecto"
                     field="name"
@@ -493,7 +561,7 @@ export default function ProjectsPage() {
               <TableBody>
                 {paginatedProjects.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                       {filteredProjects.length === 0 ? (
                         "No se encontraron proyectos que coincidan con los filtros"
                       ) : (
@@ -504,6 +572,21 @@ export default function ProjectsPage() {
                 ) : (
                   paginatedProjects.map((project) => (
                   <TableRow key={project.id}>
+                    <TableCell>
+                      <Checkbox
+                        checked={selectedIds.has(project.id)}
+                        onChange={(e) => {
+                          const newSet = new Set(selectedIds)
+                          if (e.target.checked) {
+                            newSet.add(project.id)
+                          } else {
+                            newSet.delete(project.id)
+                          }
+                          setSelectedIds(newSet)
+                        }}
+                        aria-label={`Seleccionar ${project.name}`}
+                      />
+                    </TableCell>
                     <TableCell className="font-medium">{project.name}</TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
@@ -646,6 +729,37 @@ export default function ProjectsPage() {
             </Button>
             <Button type="button" variant="destructive" onClick={handleDelete}>
               Eliminar Permanentemente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Delete Confirmation Dialog */}
+      <Dialog open={isBulkDeleteDialogOpen} onOpenChange={setIsBulkDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar Múltiples Proyectos</DialogTitle>
+            <DialogDescription>
+              Esta acción eliminará permanentemente {selectedIds.size} proyecto{selectedIds.size !== 1 ? 's' : ''} y todos sus datos asociados.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <Alert variant="warning">
+              <strong>Advertencia:</strong> Esta acción no se puede deshacer. Se eliminarán:
+              <ul className="list-disc ml-5 mt-2">
+                <li>{selectedIds.size} proyecto{selectedIds.size !== 1 ? 's' : ''}</li>
+                <li>Todos los reportes mensuales de estos proyectos</li>
+                <li>Todas las actividades registradas en esos reportes</li>
+                <li>Historial completo de estos proyectos</li>
+              </ul>
+            </Alert>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setIsBulkDeleteDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="button" variant="destructive" onClick={handleBulkDelete}>
+              Eliminar {selectedIds.size} Proyecto{selectedIds.size !== 1 ? 's' : ''}
             </Button>
           </DialogFooter>
         </DialogContent>

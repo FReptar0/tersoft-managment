@@ -60,7 +60,9 @@ export default function UsersPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false)
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [searchTerm, setSearchTerm] = useState("")
   const [roleFilter, setRoleFilter] = useState<string>("ALL")
   const [currentPage, setCurrentPage] = useState(1)
@@ -241,6 +243,34 @@ export default function UsersPage() {
     }
   }
 
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return
+
+    try {
+      const deletePromises = Array.from(selectedIds).map(id =>
+        fetch(`/api/users/${id}`, { method: "DELETE" })
+      )
+
+      const results = await Promise.all(deletePromises)
+      const successCount = results.filter(r => r.ok).length
+      const failCount = results.length - successCount
+
+      setIsBulkDeleteDialogOpen(false)
+      setSelectedIds(new Set())
+
+      if (failCount === 0) {
+        toast.success(`${successCount} usuario${successCount !== 1 ? 's' : ''} eliminado${successCount !== 1 ? 's' : ''} exitosamente`)
+      } else {
+        toast.warning(`${successCount} eliminado${successCount !== 1 ? 's' : ''}, ${failCount} fallido${failCount !== 1 ? 's' : ''}`)
+      }
+
+      fetchUsers()
+    } catch (error) {
+      console.error("Error deleting users:", error)
+      toast.error("Ocurrió un error al eliminar los usuarios")
+    }
+  }
+
   const canCreateUsers = session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
   const canEditUser = (user: User) => {
     if (session?.user?.role === "ADMIN") return user.role !== "ADMIN"
@@ -407,10 +437,47 @@ export default function UsersPage() {
             )}
           </div>
 
+          {/* Bulk Actions Bar */}
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-4 p-4 bg-accent rounded-md border mb-4">
+              <span className="text-sm font-medium">{selectedIds.size} seleccionado{selectedIds.size !== 1 ? 's' : ''}</span>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setIsBulkDeleteDialogOpen(true)}
+              >
+                <Trash2 className="h-4 w-4 mr-2" />
+                Eliminar seleccionados
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Cancelar
+              </Button>
+            </div>
+          )}
+
           <div className="bg-card rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-12">
+                    <Checkbox
+                      checked={paginatedUsers.length > 0 && paginatedUsers.every(u => selectedIds.has(u.id))}
+                      onChange={(e) => {
+                        const newSet = new Set(selectedIds)
+                        if (e.target.checked) {
+                          paginatedUsers.forEach(u => newSet.add(u.id))
+                        } else {
+                          paginatedUsers.forEach(u => newSet.delete(u.id))
+                        }
+                        setSelectedIds(newSet)
+                      }}
+                      aria-label="Seleccionar todos"
+                    />
+                  </TableHead>
                   <SortableTableHead
                     label="Nombre"
                     field="name"
@@ -446,7 +513,7 @@ export default function UsersPage() {
               <TableBody>
                 {paginatedUsers.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
                       {filteredUsers.length === 0 ? (
                         "No se encontraron usuarios que coincidan con los filtros"
                       ) : (
@@ -457,6 +524,21 @@ export default function UsersPage() {
                 ) : (
                   paginatedUsers.map((user) => (
                   <TableRow key={user.id}>
+                    <TableCell>
+                      <Checkbox
+                        checked={selectedIds.has(user.id)}
+                        onChange={(e) => {
+                          const newSet = new Set(selectedIds)
+                          if (e.target.checked) {
+                            newSet.add(user.id)
+                          } else {
+                            newSet.delete(user.id)
+                          }
+                          setSelectedIds(newSet)
+                        }}
+                        aria-label={`Seleccionar ${user.name}`}
+                      />
+                    </TableCell>
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
                         <UsersIcon className="h-4 w-4 text-muted-foreground" />
@@ -780,6 +862,36 @@ export default function UsersPage() {
             </Button>
             <Button type="button" variant="destructive" onClick={handleDelete}>
               Eliminar Permanentemente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Delete Confirmation Dialog */}
+      <Dialog open={isBulkDeleteDialogOpen} onOpenChange={setIsBulkDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar Múltiples Usuarios</DialogTitle>
+            <DialogDescription>
+              Esta acción eliminará permanentemente {selectedIds.size} usuario{selectedIds.size !== 1 ? 's' : ''} y todos sus datos asociados.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <Alert variant="warning">
+              <strong>Advertencia:</strong> Esta acción no se puede deshacer. Se eliminarán:
+              <ul className="list-disc ml-5 mt-2">
+                <li>{selectedIds.size} usuario{selectedIds.size !== 1 ? 's' : ''}</li>
+                <li>Todos los reportes mensuales creados por estos usuarios</li>
+                <li>Todas las actividades registradas en esos reportes</li>
+              </ul>
+            </Alert>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setIsBulkDeleteDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="button" variant="destructive" onClick={handleBulkDelete}>
+              Eliminar {selectedIds.size} Usuario{selectedIds.size !== 1 ? 's' : ''}
             </Button>
           </DialogFooter>
         </DialogContent>
