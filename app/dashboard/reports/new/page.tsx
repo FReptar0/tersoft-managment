@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
 import { FormError } from "@/components/form-error"
+import { Breadcrumb } from "@/components/breadcrumb"
 
 type Client = { id: string; name: string; type: string; contacts: any[] }
 type Project = { id: string; name: string; clientId: string }
@@ -98,6 +99,12 @@ export default function NewReportPage() {
 
   return (
     <div className="space-y-6">
+      <Breadcrumb items={[
+        { label: "Dashboard", href: "/dashboard" },
+        { label: "Reportes", href: "/dashboard/reports" },
+        { label: "Nuevo Reporte" }
+      ]} />
+
       <div className="flex items-center gap-4">
         <Link href="/dashboard/reports">
           <Button variant="ghost" size="sm">

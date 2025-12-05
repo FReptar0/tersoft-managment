@@ -8,8 +8,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Separator } from "@/components/ui/separator"
 import { toast } from "sonner"
 import { useSession } from "next-auth/react"
-import { User, Mail, Key, Eye, EyeOff } from "lucide-react"
+import { User, Mail, Key, Eye, EyeOff, Loader2 } from "lucide-react"
 import { LoadingSpinner } from "@/components/loading-spinner"
+import { PasswordStrength } from "@/components/password-strength"
+import { FormError } from "@/components/form-error"
 
 type UserProfile = {
   id: string
@@ -41,6 +43,14 @@ export default function ProfilePage() {
     new: false,
     confirm: false,
   })
+
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
+
+  const validateEmail = (email: string) => {
+    if (!email) return ""
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+    return emailRegex.test(email) ? "" : "Formato de email inválido"
+  }
 
   useEffect(() => {
     fetchProfile()
@@ -204,11 +214,24 @@ export default function ProfilePage() {
                   id="email"
                   type="email"
                   value={profileForm.email}
-                  onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                  onChange={(e) => {
+                    setProfileForm({ ...profileForm, email: e.target.value })
+                    setValidationErrors({
+                      ...validationErrors,
+                      email: validateEmail(e.target.value)
+                    })
+                  }}
+                  onBlur={() => {
+                    setValidationErrors({
+                      ...validationErrors,
+                      email: validateEmail(profileForm.email)
+                    })
+                  }}
                   required
-                  className="flex-1"
+                  className={`flex-1 ${validationErrors.email ? "border-destructive" : ""}`}
                 />
               </div>
+              <FormError message={validationErrors.email} />
             </div>
 
             <div className="space-y-2">
@@ -240,7 +263,14 @@ export default function ProfilePage() {
 
             <div className="flex justify-end">
               <Button type="submit" disabled={isSaving}>
-                {isSaving ? "Guardando..." : "Guardar Cambios"}
+                {isSaving ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Guardando...
+                  </>
+                ) : (
+                  "Guardar Cambios"
+                )}
               </Button>
             </div>
           </form>
@@ -317,7 +347,7 @@ export default function ProfilePage() {
                   )}
                 </button>
               </div>
-              <p className="text-xs text-muted-foreground">Mínimo 6 caracteres</p>
+              <PasswordStrength password={passwordForm.newPassword} />
             </div>
 
             <div className="space-y-2">
@@ -357,7 +387,14 @@ export default function ProfilePage() {
 
             <div className="flex justify-end">
               <Button type="submit" disabled={isSaving}>
-                {isSaving ? "Actualizando..." : "Cambiar Contraseña"}
+                {isSaving ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Actualizando...
+                  </>
+                ) : (
+                  "Cambiar Contraseña"
+                )}
               </Button>
             </div>
           </form>

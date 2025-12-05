@@ -28,12 +28,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Users as UsersIcon, Plus, Pencil, Trash2 } from "lucide-react"
+import { Users as UsersIcon, Plus, Pencil, Trash2, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { useSession } from "next-auth/react"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
 import { Badge } from "@/components/ui/badge"
+import { Pagination } from "@/components/pagination"
+import { SortableTableHead } from "@/components/sortable-table-head"
 
 type User = {
   id: string
@@ -51,12 +53,18 @@ export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState("")
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isEditSubmitting, setIsEditSubmitting] = useState(false)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [roleFilter, setRoleFilter] = useState<string>("ALL")
+  const [currentPage, setCurrentPage] = useState(1)
+  const [itemsPerPage, setItemsPerPage] = useState(20)
+  const [sortField, setSortField] = useState<string | null>(null)
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc" | null>(null)
   const [formData, setFormData] = useState({
     name: "",
     email: "",
@@ -71,6 +79,12 @@ export default function UsersPage() {
   })
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
   const [editValidationErrors, setEditValidationErrors] = useState<Record<string, string>>({})
+
+  const validateEmail = (email: string) => {
+    if (!email) return ""
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+    return emailRegex.test(email) ? "" : "Formato de email inválido"
+  }
 
   const fetchUsers = async () => {
     try {
@@ -95,6 +109,7 @@ export default function UsersPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setIsSubmitting(true)
     try {
       const response = await fetch("/api/users", {
         method: "POST",
@@ -134,6 +149,8 @@ export default function UsersPage() {
     } catch (error) {
       console.error("Error creating user:", error)
       toast.error("Ocurrió un error al crear el usuario")
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
@@ -153,6 +170,7 @@ export default function UsersPage() {
     e.preventDefault()
     if (!selectedUser) return
 
+    setIsEditSubmitting(true)
     try {
       const response = await fetch(`/api/users/${selectedUser.id}`, {
         method: "PATCH",
@@ -188,6 +206,8 @@ export default function UsersPage() {
     } catch (error) {
       console.error("Error updating user:", error)
       toast.error("Ocurrió un error al actualizar el usuario")
+    } finally {
+      setIsEditSubmitting(false)
     }
   }
 
@@ -242,6 +262,80 @@ export default function UsersPage() {
     return matchesSearch && matchesRole
   })
 
+  // Sort users
+  const sortedUsers = sortField && sortDirection
+    ? [...filteredUsers].sort((a, b) => {
+        let aVal: any
+        let bVal: any
+
+        switch (sortField) {
+          case "name":
+            aVal = a.name.toLowerCase()
+            bVal = b.name.toLowerCase()
+            break
+          case "email":
+            aVal = a.email.toLowerCase()
+            bVal = b.email.toLowerCase()
+            break
+          case "role":
+            aVal = a.role
+            bVal = b.role
+            break
+          case "createdAt":
+            aVal = new Date(a.createdAt).getTime()
+            bVal = new Date(b.createdAt).getTime()
+            break
+          default:
+            return 0
+        }
+
+        if (sortDirection === "asc") {
+          return aVal > bVal ? 1 : aVal < bVal ? -1 : 0
+        } else {
+          return aVal < bVal ? 1 : aVal > bVal ? -1 : 0
+        }
+      })
+    : filteredUsers
+
+  // Pagination
+  const totalPages = Math.ceil(sortedUsers.length / itemsPerPage)
+  const paginatedUsers = sortedUsers.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  )
+
+  // Handle sorting
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      // Cycle through: asc -> desc -> null
+      if (sortDirection === "asc") {
+        setSortDirection("desc")
+      } else if (sortDirection === "desc") {
+        setSortField(null)
+        setSortDirection(null)
+      }
+    } else {
+      setSortField(field)
+      setSortDirection("asc")
+    }
+  }
+
+  // Reset to page 1 when filters change
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value)
+    setCurrentPage(1)
+  }
+
+  const handleRoleFilterChange = (value: string) => {
+    setRoleFilter(value)
+    setCurrentPage(1)
+  }
+
+  const handleItemsPerPageChange = (value: number) => {
+    setItemsPerPage(value)
+    setCurrentPage(1)
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -273,10 +367,10 @@ export default function UsersPage() {
             <Input
               placeholder="Buscar por nombre o email..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               className="max-w-sm"
             />
-            <Select value={roleFilter} onValueChange={setRoleFilter}>
+            <Select value={roleFilter} onValueChange={handleRoleFilterChange}>
               <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder="Filtrar por rol" />
               </SelectTrigger>
@@ -292,8 +386,8 @@ export default function UsersPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  setSearchTerm("")
-                  setRoleFilter("ALL")
+                  handleSearchChange("")
+                  handleRoleFilterChange("ALL")
                 }}
               >
                 Limpiar filtros
@@ -305,27 +399,53 @@ export default function UsersPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Nombre</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Rol</TableHead>
+                  <SortableTableHead
+                    label="Nombre"
+                    field="name"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                  />
+                  <SortableTableHead
+                    label="Email"
+                    field="email"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                  />
+                  <SortableTableHead
+                    label="Rol"
+                    field="role"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                  />
                   <TableHead>Reportes Creados</TableHead>
-                  <TableHead>Fecha Registro</TableHead>
+                  <SortableTableHead
+                    label="Fecha Registro"
+                    field="createdAt"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                  />
                   <TableHead className="text-right">Acciones</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredUsers.length === 0 ? (
+                {paginatedUsers.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                       {users.length === 0 ? (
                         "No se encontraron usuarios"
-                      ) : (
+                      ) : filteredUsers.length === 0 ? (
                         "No se encontraron usuarios que coincidan con los filtros"
+                      ) : (
+                        "No hay usuarios en esta página"
                       )}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredUsers.map((user) => (
+                  paginatedUsers.map((user) => (
                   <TableRow key={user.id}>
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
@@ -375,6 +495,16 @@ export default function UsersPage() {
               )}
             </TableBody>
           </Table>
+          {filteredUsers.length > 0 && (
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={filteredUsers.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              onItemsPerPageChange={handleItemsPerPageChange}
+            />
+          )}
         </div>
         </>
       )}
@@ -418,7 +548,16 @@ export default function UsersPage() {
                   value={formData.email}
                   onChange={(e) => {
                     setFormData({ ...formData, email: e.target.value })
-                    setValidationErrors({ ...validationErrors, email: "" })
+                    setValidationErrors({
+                      ...validationErrors,
+                      email: validateEmail(e.target.value)
+                    })
+                  }}
+                  onBlur={() => {
+                    setValidationErrors({
+                      ...validationErrors,
+                      email: validateEmail(formData.email)
+                    })
                   }}
                   required
                   placeholder="juan@example.com"
@@ -472,7 +611,16 @@ export default function UsersPage() {
               <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
                 Cancelar
               </Button>
-              <Button type="submit">Crear Usuario</Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Creando...
+                  </>
+                ) : (
+                  "Crear Usuario"
+                )}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -511,7 +659,16 @@ export default function UsersPage() {
                   value={editFormData.email}
                   onChange={(e) => {
                     setEditFormData({ ...editFormData, email: e.target.value })
-                    setEditValidationErrors({ ...editValidationErrors, email: "" })
+                    setEditValidationErrors({
+                      ...editValidationErrors,
+                      email: validateEmail(e.target.value)
+                    })
+                  }}
+                  onBlur={() => {
+                    setEditValidationErrors({
+                      ...editValidationErrors,
+                      email: validateEmail(editFormData.email)
+                    })
                   }}
                   required
                   className={editValidationErrors.email ? "border-destructive" : ""}
@@ -566,7 +723,16 @@ export default function UsersPage() {
               <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>
                 Cancelar
               </Button>
-              <Button type="submit">Guardar Cambios</Button>
+              <Button type="submit" disabled={isEditSubmitting}>
+                {isEditSubmitting ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Guardando...
+                  </>
+                ) : (
+                  "Guardar Cambios"
+                )}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

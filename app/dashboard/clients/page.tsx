@@ -30,11 +30,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Plus, Pencil, Trash2, Building2, User } from "lucide-react"
+import { Plus, Pencil, Trash2, Building2, User, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
 import { Badge } from "@/components/ui/badge"
+import { Pagination } from "@/components/pagination"
+import { SortableTableHead } from "@/components/sortable-table-head"
 
 type Client = {
   id: string
@@ -53,11 +55,16 @@ export default function ClientsPage() {
   const [clients, setClients] = useState<Client[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [typeFilter, setTypeFilter] = useState<string>("ALL")
+  const [currentPage, setCurrentPage] = useState(1)
+  const [itemsPerPage, setItemsPerPage] = useState(20)
+  const [sortField, setSortField] = useState<string | null>(null)
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc" | null>(null)
   const [formData, setFormData] = useState({
     name: "",
     type: "INDIVIDUAL",
@@ -65,6 +72,12 @@ export default function ClientsPage() {
     phone: "",
   })
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
+
+  const validateEmail = (email: string) => {
+    if (!email) return ""
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+    return emailRegex.test(email) ? "" : "Formato de email inválido"
+  }
 
   const fetchClients = async () => {
     setIsLoading(true)
@@ -90,6 +103,7 @@ export default function ClientsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setIsSubmitting(true)
     try {
       const response = await fetch("/api/clients", {
         method: "POST",
@@ -133,6 +147,8 @@ export default function ClientsPage() {
     } catch (error) {
       console.error("Error creating client:", error)
       toast.error("Ocurrió un error al crear el cliente")
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
@@ -175,6 +191,71 @@ export default function ClientsPage() {
     return matchesSearch && matchesType
   })
 
+  // Sort clients
+  const sortedClients = sortField && sortDirection
+    ? [...filteredClients].sort((a, b) => {
+        let aVal: any
+        let bVal: any
+
+        switch (sortField) {
+          case "name":
+            aVal = a.name.toLowerCase()
+            bVal = b.name.toLowerCase()
+            break
+          case "type":
+            aVal = a.type
+            bVal = b.type
+            break
+          default:
+            return 0
+        }
+
+        if (sortDirection === "asc") {
+          return aVal > bVal ? 1 : aVal < bVal ? -1 : 0
+        } else {
+          return aVal < bVal ? 1 : aVal > bVal ? -1 : 0
+        }
+      })
+    : filteredClients
+
+  // Pagination
+  const totalPages = Math.ceil(sortedClients.length / itemsPerPage)
+  const paginatedClients = sortedClients.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  )
+
+  // Handle sorting
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      if (sortDirection === "asc") {
+        setSortDirection("desc")
+      } else if (sortDirection === "desc") {
+        setSortField(null)
+        setSortDirection(null)
+      }
+    } else {
+      setSortField(field)
+      setSortDirection("asc")
+    }
+  }
+
+  // Reset to page 1 when filters change
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value)
+    setCurrentPage(1)
+  }
+
+  const handleTypeFilterChange = (value: string) => {
+    setTypeFilter(value)
+    setCurrentPage(1)
+  }
+
+  const handleItemsPerPageChange = (value: number) => {
+    setItemsPerPage(value)
+    setCurrentPage(1)
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -199,7 +280,7 @@ export default function ClientsPage() {
               </DialogHeader>
               <div className="space-y-4 py-4">
                 <div className="space-y-2">
-                  <Label htmlFor="type">Tipo</Label>
+                  <Label htmlFor="type">Tipo *</Label>
                   <Select
                     value={formData.type}
                     onValueChange={(value) => {
@@ -219,7 +300,7 @@ export default function ClientsPage() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="name">
-                    {formData.type === "INDIVIDUAL" ? "Nombre Completo" : "Nombre de la Empresa"}
+                    {formData.type === "INDIVIDUAL" ? "Nombre Completo *" : "Nombre de la Empresa *"}
                   </Label>
                   <Input
                     id="name"
@@ -243,7 +324,16 @@ export default function ClientsPage() {
                         value={formData.email}
                         onChange={(e) => {
                           setFormData({ ...formData, email: e.target.value })
-                          setValidationErrors({ ...validationErrors, email: "" })
+                          setValidationErrors({
+                            ...validationErrors,
+                            email: validateEmail(e.target.value)
+                          })
+                        }}
+                        onBlur={() => {
+                          setValidationErrors({
+                            ...validationErrors,
+                            email: validateEmail(formData.email)
+                          })
                         }}
                         className={validationErrors.email ? "border-destructive" : ""}
                       />
@@ -266,7 +356,16 @@ export default function ClientsPage() {
                 )}
               </div>
               <DialogFooter>
-                <Button type="submit">Crear Cliente</Button>
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Creando...
+                    </>
+                  ) : (
+                    "Crear Cliente"
+                  )}
+                </Button>
               </DialogFooter>
             </form>
           </DialogContent>
@@ -289,10 +388,10 @@ export default function ClientsPage() {
             <Input
               placeholder="Buscar por nombre..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               className="max-w-sm"
             />
-            <Select value={typeFilter} onValueChange={setTypeFilter}>
+            <Select value={typeFilter} onValueChange={handleTypeFilterChange}>
               <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder="Filtrar por tipo" />
               </SelectTrigger>
@@ -307,8 +406,8 @@ export default function ClientsPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  setSearchTerm("")
-                  setTypeFilter("ALL")
+                  handleSearchChange("")
+                  handleTypeFilterChange("ALL")
                 }}
               >
                 Limpiar filtros
@@ -320,8 +419,20 @@ export default function ClientsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Nombre</TableHead>
-                  <TableHead>Tipo</TableHead>
+                  <SortableTableHead
+                    label="Nombre"
+                    field="name"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                  />
+                  <SortableTableHead
+                    label="Tipo"
+                    field="type"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                  />
                   <TableHead>Contactos</TableHead>
                   <TableHead>Proyectos</TableHead>
                   <TableHead>Reportes</TableHead>
@@ -329,18 +440,20 @@ export default function ClientsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredClients.length === 0 ? (
+                {paginatedClients.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                       {clients.length === 0 ? (
                         "No se encontraron clientes. Crea tu primer cliente para comenzar."
-                      ) : (
+                      ) : filteredClients.length === 0 ? (
                         "No se encontraron clientes que coincidan con los filtros"
+                      ) : (
+                        "No hay clientes en esta página"
                       )}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredClients.map((client) => (
+                  paginatedClients.map((client) => (
                   <TableRow key={client.id}>
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
@@ -382,6 +495,16 @@ export default function ClientsPage() {
               )}
             </TableBody>
           </Table>
+          {filteredClients.length > 0 && (
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={filteredClients.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              onItemsPerPageChange={handleItemsPerPageChange}
+            />
+          )}
         </div>
         </>
       )}

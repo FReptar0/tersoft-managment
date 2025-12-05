@@ -26,6 +26,7 @@ import {
 import { Plus, Trash2, ArrowLeft, Mail, Phone } from "lucide-react"
 import Link from "next/link"
 import { FormError } from "@/components/form-error"
+import { Breadcrumb } from "@/components/breadcrumb"
 
 type Contact = {
   id: string
@@ -208,6 +209,12 @@ export default function ClientDetailPage() {
 
   return (
     <div className="space-y-6">
+      <Breadcrumb items={[
+        { label: "Dashboard", href: "/dashboard" },
+        { label: "Clientes", href: "/dashboard/clients" },
+        { label: client.name }
+      ]} />
+
       <div className="flex items-center gap-4">
         <Link href="/dashboard/clients">
           <Button variant="ghost" size="sm">

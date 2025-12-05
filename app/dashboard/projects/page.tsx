@@ -30,10 +30,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Plus, Trash2, Building2, Download } from "lucide-react"
+import { Plus, Trash2, Building2, Download, Loader2 } from "lucide-react"
 import { useSession } from "next-auth/react"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
+import { Pagination } from "@/components/pagination"
+import { SortableTableHead } from "@/components/sortable-table-head"
 
 type Project = {
   id: string
@@ -62,12 +64,17 @@ export default function ProjectsPage() {
   const [clients, setClients] = useState<Client[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDownloadDialogOpen, setIsDownloadDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [clientFilter, setClientFilter] = useState<string>("ALL")
+  const [currentPage, setCurrentPage] = useState(1)
+  const [itemsPerPage, setItemsPerPage] = useState(20)
+  const [sortField, setSortField] = useState<string | null>(null)
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc" | null>(null)
   const [formData, setFormData] = useState({
     clientId: "",
     name: "",
@@ -116,6 +123,7 @@ export default function ProjectsPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    setIsSubmitting(true)
     try {
       const response = await fetch("/api/projects", {
         method: "POST",
@@ -150,6 +158,8 @@ export default function ProjectsPage() {
     } catch (error) {
       console.error("Error creating project:", error)
       toast.error("Ocurrió un error al crear el proyecto")
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
@@ -234,6 +244,71 @@ export default function ProjectsPage() {
     return matchesSearch && matchesClient
   })
 
+  // Sort projects
+  const sortedProjects = sortField && sortDirection
+    ? [...filteredProjects].sort((a, b) => {
+        let aVal: any
+        let bVal: any
+
+        switch (sortField) {
+          case "name":
+            aVal = a.name.toLowerCase()
+            bVal = b.name.toLowerCase()
+            break
+          case "client":
+            aVal = a.client.name.toLowerCase()
+            bVal = b.client.name.toLowerCase()
+            break
+          default:
+            return 0
+        }
+
+        if (sortDirection === "asc") {
+          return aVal > bVal ? 1 : aVal < bVal ? -1 : 0
+        } else {
+          return aVal < bVal ? 1 : aVal > bVal ? -1 : 0
+        }
+      })
+    : filteredProjects
+
+  // Pagination
+  const totalPages = Math.ceil(sortedProjects.length / itemsPerPage)
+  const paginatedProjects = sortedProjects.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  )
+
+  // Handle sorting
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      if (sortDirection === "asc") {
+        setSortDirection("desc")
+      } else if (sortDirection === "desc") {
+        setSortField(null)
+        setSortDirection(null)
+      }
+    } else {
+      setSortField(field)
+      setSortDirection("asc")
+    }
+  }
+
+  // Reset to page 1 when filters change
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value)
+    setCurrentPage(1)
+  }
+
+  const handleClientFilterChange = (value: string) => {
+    setClientFilter(value)
+    setCurrentPage(1)
+  }
+
+  const handleItemsPerPageChange = (value: number) => {
+    setItemsPerPage(value)
+    setCurrentPage(1)
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -258,7 +333,7 @@ export default function ProjectsPage() {
               </DialogHeader>
               <div className="space-y-4 py-4">
                 <div className="space-y-2">
-                  <Label htmlFor="client">Cliente</Label>
+                  <Label htmlFor="client">Cliente *</Label>
                   <Select
                     value={formData.clientId}
                     onValueChange={(value) => {
@@ -289,7 +364,7 @@ export default function ProjectsPage() {
                   <FormError message={validationErrors.clientId} />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="projectName">Nombre del Proyecto</Label>
+                  <Label htmlFor="projectName">Nombre del Proyecto *</Label>
                   <Input
                     id="projectName"
                     value={formData.name}
@@ -318,7 +393,16 @@ export default function ProjectsPage() {
                 </div>
               </div>
               <DialogFooter>
-                <Button type="submit">Crear Proyecto</Button>
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Creando...
+                    </>
+                  ) : (
+                    "Crear Proyecto"
+                  )}
+                </Button>
               </DialogFooter>
             </form>
           </DialogContent>
@@ -341,10 +425,10 @@ export default function ProjectsPage() {
             <Input
               placeholder="Buscar por nombre del proyecto..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               className="max-w-sm"
             />
-            <Select value={clientFilter} onValueChange={setClientFilter}>
+            <Select value={clientFilter} onValueChange={handleClientFilterChange}>
               <SelectTrigger className="w-[240px]">
                 <SelectValue placeholder="Filtrar por cliente" />
               </SelectTrigger>
@@ -362,8 +446,8 @@ export default function ProjectsPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  setSearchTerm("")
-                  setClientFilter("ALL")
+                  handleSearchChange("")
+                  handleClientFilterChange("ALL")
                 }}
               >
                 Limpiar filtros
@@ -375,26 +459,40 @@ export default function ProjectsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Nombre del Proyecto</TableHead>
-                  <TableHead>Cliente</TableHead>
+                  <SortableTableHead
+                    label="Nombre del Proyecto"
+                    field="name"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                  />
+                  <SortableTableHead
+                    label="Cliente"
+                    field="client"
+                    currentSortField={sortField}
+                    sortDirection={sortDirection}
+                    onSort={handleSort}
+                  />
                   <TableHead>Descripción</TableHead>
                   <TableHead>Reportes</TableHead>
                   <TableHead className="text-right">Acciones</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredProjects.length === 0 ? (
+                {paginatedProjects.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
                       {projects.length === 0 ? (
                         "No se encontraron proyectos. Crea tu primer proyecto para comenzar."
-                      ) : (
+                      ) : filteredProjects.length === 0 ? (
                         "No se encontraron proyectos que coincidan con los filtros"
+                      ) : (
+                        "No hay proyectos en esta página"
                       )}
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredProjects.map((project) => (
+                  paginatedProjects.map((project) => (
                   <TableRow key={project.id}>
                     <TableCell className="font-medium">{project.name}</TableCell>
                     <TableCell>
@@ -434,6 +532,16 @@ export default function ProjectsPage() {
               )}
             </TableBody>
           </Table>
+          {filteredProjects.length > 0 && (
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={filteredProjects.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              onItemsPerPageChange={handleItemsPerPageChange}
+            />
+          )}
         </div>
         </>
       )}

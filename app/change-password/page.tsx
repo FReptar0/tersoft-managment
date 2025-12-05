@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { toast } from "sonner"
 import { signOut } from "next-auth/react"
 import { Key, AlertCircle, Eye, EyeOff } from "lucide-react"
+import { PasswordStrength } from "@/components/password-strength"
 
 export default function ChangePasswordPage() {
   const router = useRouter()
@@ -149,6 +150,7 @@ export default function ChangePasswordPage() {
                   )}
                 </button>
               </div>
+              <PasswordStrength password={formData.newPassword} />
             </div>
 
             <div className="space-y-2">
