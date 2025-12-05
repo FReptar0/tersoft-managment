@@ -616,20 +616,28 @@ export default function ProjectsPage() {
           <DialogHeader>
             <DialogTitle>Eliminar Proyecto</DialogTitle>
             <DialogDescription>
-              ¿Estás seguro de que deseas eliminar este proyecto?
+              Esta acción eliminará permanentemente este proyecto y todos sus datos asociados.
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            <Alert variant="warning">
-              <strong>Advertencia:</strong> Esta acción eliminará el proyecto y todos sus reportes asociados.
-            </Alert>
             {selectedProject && (
-              <div className="space-y-2">
-                <p className="text-sm"><strong>Proyecto:</strong> {selectedProject.name}</p>
-                <p className="text-sm"><strong>Cliente:</strong> {selectedProject.client.name}</p>
-                <p className="text-sm"><strong>Descripción:</strong> {selectedProject.description || "Sin descripción"}</p>
-                <p className="text-sm"><strong>Reportes:</strong> {selectedProject._count.monthlyReports}</p>
-              </div>
+              <>
+                <Alert variant="warning">
+                  <strong>Advertencia:</strong> Se eliminarán los siguientes datos:
+                  <ul className="list-disc ml-5 mt-2">
+                    <li>{selectedProject._count.monthlyReports} reporte{selectedProject._count.monthlyReports !== 1 ? 's' : ''} mensual{selectedProject._count.monthlyReports !== 1 ? 'es' : ''}</li>
+                    <li>Todas las actividades registradas en esos reportes</li>
+                    <li>Historial completo del proyecto</li>
+                  </ul>
+                </Alert>
+                <div className="mt-4 space-y-2">
+                  <p className="text-sm"><strong>Proyecto:</strong> {selectedProject.name}</p>
+                  <p className="text-sm"><strong>Cliente:</strong> {selectedProject.client.name}</p>
+                  {selectedProject.description && (
+                    <p className="text-sm"><strong>Descripción:</strong> {selectedProject.description}</p>
+                  )}
+                </div>
+              </>
             )}
           </div>
           <DialogFooter>
@@ -637,7 +645,7 @@ export default function ProjectsPage() {
               Cancelar
             </Button>
             <Button type="button" variant="destructive" onClick={handleDelete}>
-              Eliminar Proyecto
+              Eliminar Permanentemente
             </Button>
           </DialogFooter>
         </DialogContent>

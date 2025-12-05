@@ -525,21 +525,26 @@ export default function ClientsPage() {
           <DialogHeader>
             <DialogTitle>Eliminar Cliente</DialogTitle>
             <DialogDescription>
-              ¿Estás seguro de que deseas eliminar este cliente?
+              Esta acción eliminará permanentemente este cliente y todos sus datos asociados.
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            <Alert variant="warning">
-              <strong>Advertencia:</strong> Esta acción eliminará el cliente y todos sus proyectos y reportes asociados.
-            </Alert>
             {selectedClient && (
-              <div className="space-y-2">
-                <p className="text-sm"><strong>Cliente:</strong> {selectedClient.name}</p>
-                <p className="text-sm"><strong>Tipo:</strong> {selectedClient.type === "COMPANY" ? "Empresa" : "Persona Física"}</p>
-                <p className="text-sm"><strong>Contactos:</strong> {selectedClient.contacts.length}</p>
-                <p className="text-sm"><strong>Proyectos:</strong> {selectedClient._count.projects}</p>
-                <p className="text-sm"><strong>Reportes:</strong> {selectedClient._count.monthlyReports}</p>
-              </div>
+              <>
+                <Alert variant="warning">
+                  <strong>Advertencia:</strong> Se eliminarán los siguientes datos:
+                  <ul className="list-disc ml-5 mt-2">
+                    <li>{selectedClient.contacts.length} contacto{selectedClient.contacts.length !== 1 ? 's' : ''}</li>
+                    <li>{selectedClient._count.projects} proyecto{selectedClient._count.projects !== 1 ? 's' : ''}</li>
+                    <li>{selectedClient._count.monthlyReports} reporte{selectedClient._count.monthlyReports !== 1 ? 's' : ''} mensual{selectedClient._count.monthlyReports !== 1 ? 'es' : ''}</li>
+                    <li>Todas las actividades asociadas a los reportes</li>
+                  </ul>
+                </Alert>
+                <div className="mt-4 space-y-2">
+                  <p className="text-sm"><strong>Cliente:</strong> {selectedClient.name}</p>
+                  <p className="text-sm"><strong>Tipo:</strong> {selectedClient.type === "COMPANY" ? "Empresa" : "Persona Física"}</p>
+                </div>
+              </>
             )}
           </div>
           <DialogFooter>
@@ -547,7 +552,7 @@ export default function ClientsPage() {
               Cancelar
             </Button>
             <Button type="button" variant="destructive" onClick={handleDelete}>
-              Eliminar Cliente
+              Eliminar Permanentemente
             </Button>
           </DialogFooter>
         </DialogContent>

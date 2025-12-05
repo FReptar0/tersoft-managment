@@ -752,22 +752,26 @@ export default function UsersPage() {
           <DialogHeader>
             <DialogTitle>Eliminar Usuario</DialogTitle>
             <DialogDescription>
-              ¿Estás seguro de que deseas eliminar este usuario?
+              Esta acción eliminará permanentemente este usuario y todos sus datos asociados.
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
-            <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-md p-4 mb-4">
-              <p className="text-sm text-yellow-800 dark:text-yellow-300">
-                <strong>Advertencia:</strong> Esta acción no se puede deshacer fácilmente.
-              </p>
-            </div>
             {selectedUser && (
-              <div className="space-y-2">
-                <p className="text-sm"><strong>Usuario:</strong> {selectedUser.name}</p>
-                <p className="text-sm"><strong>Email:</strong> {selectedUser.email}</p>
-                <p className="text-sm"><strong>Rol:</strong> {selectedUser.role}</p>
-                <p className="text-sm"><strong>Reportes creados:</strong> {selectedUser._count.monthlyReports}</p>
-              </div>
+              <>
+                <Alert variant="warning">
+                  <strong>Advertencia:</strong> Se eliminarán los siguientes datos:
+                  <ul className="list-disc ml-5 mt-2">
+                    <li>{selectedUser._count.monthlyReports} reportes mensuales creados</li>
+                    <li>Todas las actividades registradas en esos reportes</li>
+                    <li>Historial de acceso al sistema</li>
+                  </ul>
+                </Alert>
+                <div className="mt-4 space-y-2">
+                  <p className="text-sm"><strong>Usuario:</strong> {selectedUser.name}</p>
+                  <p className="text-sm"><strong>Email:</strong> {selectedUser.email}</p>
+                  <p className="text-sm"><strong>Rol:</strong> {selectedUser.role}</p>
+                </div>
+              </>
             )}
           </div>
           <DialogFooter>
@@ -775,7 +779,7 @@ export default function UsersPage() {
               Cancelar
             </Button>
             <Button type="button" variant="destructive" onClick={handleDelete}>
-              Eliminar Usuario
+              Eliminar Permanentemente
             </Button>
           </DialogFooter>
         </DialogContent>
