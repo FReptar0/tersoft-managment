@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useParams, useRouter } from "next/navigation"
+import { useParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -9,12 +9,14 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { ArrowLeft, Plus, Trash2, Pencil, FileCheck, Calculator, Download, RotateCcw, Eye } from "lucide-react"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ArrowLeft, Plus, Trash2, Pencil, FileCheck, Download, RotateCcw, Eye } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
-import { calculateHoursBetween, minutesToDecimal } from "@/lib/time-utils"
+import { minutesToDecimal } from "@/lib/time-utils"
 import { useSession } from "next-auth/react"
+import { LoadingSpinner } from "@/components/loading-spinner"
+import { Breadcrumb } from "@/components/breadcrumb"
 
 type Activity = {
   id: string
@@ -53,7 +55,6 @@ type Report = {
 
 export default function ReportDetailPage() {
   const params = useParams()
-  const router = useRouter()
   const { data: session } = useSession()
   const [report, setReport] = useState<Report | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -62,6 +63,8 @@ export default function ReportDetailPage() {
   const [isUnpublishDialogOpen, setIsUnpublishDialogOpen] = useState(false)
   const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false)
   const [isAddContactDialogOpen, setIsAddContactDialogOpen] = useState(false)
+  const [isDeleteActivityDialogOpen, setIsDeleteActivityDialogOpen] = useState(false)
+  const [activityToDelete, setActivityToDelete] = useState<string | null>(null)
   const [showQuickConverter, setShowQuickConverter] = useState(false)
   const [quickHours, setQuickHours] = useState("")
   const [quickMinutes, setQuickMinutes] = useState("0")
@@ -81,6 +84,8 @@ export default function ReportDetailPage() {
     phone: "",
     isPrimary: false,
   })
+  const [activityValidationErrors, setActivityValidationErrors] = useState<Record<string, string>>({})
+  const [contactValidationErrors, setContactValidationErrors] = useState<Record<string, string>>({})
 
   const fetchReport = async () => {
     try {
@@ -122,6 +127,7 @@ export default function ReportDetailPage() {
       if (response.ok) {
         setIsDialogOpen(false)
         setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
+        setActivityValidationErrors({})
         setShowQuickConverter(false)
         setQuickHours("")
         setQuickMinutes("0")
@@ -129,6 +135,18 @@ export default function ReportDetailPage() {
         fetchReport()
       } else {
         const error = await response.json()
+
+        // Check if it's a validation error
+        if (error.details) {
+          const errors: Record<string, string> = {}
+          error.details.forEach((detail: any) => {
+            errors[detail.path.join(".")] = detail.message
+          })
+          setActivityValidationErrors(errors)
+          toast.error("Por favor, corrige los errores en el formulario")
+          return
+        }
+
         toast.error(error.error || "Error al agregar la actividad")
       }
     } catch (error) {
@@ -173,16 +191,23 @@ export default function ReportDetailPage() {
     }
   }
 
-  const handleDeleteActivity = async (activityId: string) => {
-    if (!confirm("¿Estás seguro de que deseas eliminar esta actividad?")) return
+  const openDeleteActivityDialog = (activityId: string) => {
+    setActivityToDelete(activityId)
+    setIsDeleteActivityDialogOpen(true)
+  }
+
+  const handleDeleteActivity = async () => {
+    if (!activityToDelete) return
 
     try {
-      const response = await fetch(`/api/activities/${activityId}`, {
+      const response = await fetch(`/api/activities/${activityToDelete}`, {
         method: "DELETE",
       })
 
       if (response.ok) {
         toast.success("Actividad eliminada exitosamente")
+        setIsDeleteActivityDialogOpen(false)
+        setActivityToDelete(null)
         fetchReport()
       } else {
         const error = await response.json()
@@ -387,6 +412,7 @@ export default function ReportDetailPage() {
         const newContact = await response.json()
         setIsAddContactDialogOpen(false)
         setNewContactForm({ name: "", email: "", phone: "", isPrimary: false })
+        setContactValidationErrors({})
         toast.success("Contacto agregado exitosamente")
 
         // Refresh report to get updated contacts
@@ -396,6 +422,18 @@ export default function ReportDetailPage() {
         setActivityForm({ ...activityForm, contactName: newContact.name })
       } else {
         const error = await response.json()
+
+        // Check if it's a validation error
+        if (error.details) {
+          const errors: Record<string, string> = {}
+          error.details.forEach((detail: any) => {
+            errors[detail.path.join(".")] = detail.message
+          })
+          setContactValidationErrors(errors)
+          toast.error("Por favor, corrige los errores en el formulario")
+          return
+        }
+
         toast.error(error.error || "Error al agregar el contacto")
       }
     } catch (error) {
@@ -419,7 +457,7 @@ export default function ReportDetailPage() {
   }, [activityForm.hoursInput, activityForm.minutesInput])
 
   if (isLoading) {
-    return <div className="text-center py-12">Cargando...</div>
+    return <LoadingSpinner message="Cargando reporte..." />
   }
 
   if (!report) {
@@ -432,6 +470,12 @@ export default function ReportDetailPage() {
 
   return (
     <div className="space-y-6">
+      <Breadcrumb items={[
+        { label: "Dashboard", href: "/dashboard" },
+        { label: "Reportes", href: "/dashboard/reports" },
+        { label: report.period }
+      ]} />
+
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Link href="/dashboard/reports">
@@ -472,11 +516,10 @@ export default function ReportDetailPage() {
               )}
             </>
           )}
-          <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
-            report.status === "PUBLISHED"
-              ? "bg-green-100 text-green-700"
-              : "bg-yellow-100 text-yellow-700"
-          }`}>
+          <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${report.status === "PUBLISHED"
+              ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+              : "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
+            }`}>
             {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
           </span>
         </div>
@@ -527,11 +570,10 @@ export default function ReportDetailPage() {
                       <TableCell>{activity.contactName}</TableCell>
                       <TableCell>{activity.hours.toFixed(2)}</TableCell>
                       <TableCell>
-                        <span className={`text-xs px-2 py-1 rounded ${
-                          activity.status === "COMPLETADO"
-                            ? "bg-green-100 text-green-700"
-                            : "bg-blue-100 text-blue-700"
-                        }`}>
+                        <span className={`text-xs px-2 py-1 rounded ${activity.status === "COMPLETADO"
+                            ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                            : "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+                          }`}>
                           {activity.status === "COMPLETADO" ? "Completado" : "En Progreso"}
                         </span>
                       </TableCell>
@@ -541,8 +583,8 @@ export default function ReportDetailPage() {
                             <Button variant="ghost" size="sm" onClick={() => openEditDialog(activity)}>
                               <Pencil className="h-4 w-4" />
                             </Button>
-                            <Button variant="ghost" size="sm" onClick={() => handleDeleteActivity(activity.id)}>
-                              <Trash2 className="h-4 w-4 text-red-600" />
+                            <Button variant="ghost" size="sm" onClick={() => openDeleteActivityDialog(activity.id)}>
+                              <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
                             </Button>
                           </div>
                         </TableCell>
@@ -562,15 +604,15 @@ export default function ReportDetailPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <Label className="text-sm text-gray-600">Consultor</Label>
+                <Label className="text-sm text-muted-foreground">Consultor</Label>
                 <p className="font-medium">{report.consultant.name}</p>
               </div>
               <div>
-                <Label className="text-sm text-gray-600">Período</Label>
+                <Label className="text-sm text-muted-foreground">Período</Label>
                 <p className="font-medium">{report.period}</p>
               </div>
               <div>
-                <Label className="text-sm text-gray-600">Total Horas</Label>
+                <Label className="text-sm text-muted-foreground">Total Horas</Label>
                 <p className="text-2xl font-bold">{report.totalHours.toFixed(2)}</p>
               </div>
             </CardContent>
@@ -588,11 +630,10 @@ export default function ReportDetailPage() {
                     type="button"
                     onClick={() => isDraft && toggleSupportType(type)}
                     disabled={!isDraft}
-                    className={`px-3 py-1 rounded-full text-sm ${
-                      report.supportTypes.includes(type)
+                    className={`px-3 py-1 rounded-full text-sm ${report.supportTypes.includes(type)
                         ? "bg-blue-600 text-white dark:bg-blue-500"
                         : "bg-accent text-foreground border"
-                    } ${isDraft ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}
+                      } ${isDraft ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}
                   >
                     {type.replace("_", " ")}
                   </button>
@@ -735,7 +776,7 @@ export default function ReportDetailPage() {
                 </div>
               </div>
               {activityForm.hours && (
-                <p className="text-xs text-gray-600 bg-blue-50 p-2 rounded">
+                <p className="text-xs text-blue-800 dark:text-blue-300 bg-blue-50 dark:bg-blue-900/20 p-2 rounded">
                   Total: <span className="font-semibold">{parseFloat(activityForm.hours).toFixed(2)} horas decimales</span>
                 </p>
               )}
@@ -780,7 +821,7 @@ export default function ReportDetailPage() {
                 <li>• Las observaciones están completas (si aplica)</li>
               </ul>
             </div>
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-muted-foreground">
               Esta acción no se puede deshacer. El reporte será bloqueado y estará listo para generación de PDF.
             </p>
           </div>
@@ -804,16 +845,16 @@ export default function ReportDetailPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="py-4 space-y-4">
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-              <h4 className="font-semibold text-blue-900 mb-2">Qué sucede al despublicar:</h4>
-              <ul className="space-y-1 text-sm text-blue-800">
+            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+              <h4 className="font-semibold text-blue-900 dark:text-blue-300 mb-2">Qué sucede al despublicar:</h4>
+              <ul className="space-y-1 text-sm text-blue-800 dark:text-blue-300">
                 <li>• El reporte regresa a estado BORRADOR</li>
                 <li>• Puedes editar actividades y detalles de nuevo</li>
                 <li>• El PDF permanecerá disponible hasta que se republique</li>
                 <li>• Necesitarás publicar de nuevo cuando esté listo</li>
               </ul>
             </div>
-            <p className="text-sm text-gray-600">
+            <p className="text-sm text-muted-foreground">
               Esto te permite hacer correcciones o actualizaciones al reporte.
             </p>
           </div>
@@ -921,6 +962,26 @@ export default function ReportDetailPage() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Activity Confirmation Dialog */}
+      <Dialog open={isDeleteActivityDialogOpen} onOpenChange={setIsDeleteActivityDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar Actividad</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que deseas eliminar esta actividad?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDeleteActivityDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={handleDeleteActivity}>
+              Eliminar
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useParams, useRouter } from "next/navigation"
+import { useParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
 import { Input } from "@/components/ui/input"
@@ -25,6 +25,8 @@ import {
 } from "@/components/ui/dialog"
 import { Plus, Trash2, ArrowLeft, Mail, Phone } from "lucide-react"
 import Link from "next/link"
+import { FormError } from "@/components/form-error"
+import { Breadcrumb } from "@/components/breadcrumb"
 
 type Contact = {
   id: string
@@ -44,16 +46,19 @@ type Client = {
 
 export default function ClientDetailPage() {
   const params = useParams()
-  const router = useRouter()
   const [client, setClient] = useState<Client | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [isDeleteContactDialogOpen, setIsDeleteContactDialogOpen] = useState(false)
+  const [contactToDelete, setContactToDelete] = useState<string | null>(null)
   const [contactForm, setContactForm] = useState({
     name: "",
     email: "",
     phone: "",
     isPrimary: false,
   })
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
+  const [contactValidationErrors, setContactValidationErrors] = useState<Record<string, string>>({})
 
   const fetchClient = async () => {
     try {
@@ -100,9 +105,22 @@ export default function ClientDetailPage() {
 
       if (response.ok) {
         toast.success("Cliente actualizado exitosamente")
+        setValidationErrors({})
         fetchClient()
       } else {
         const error = await response.json()
+
+        // Check if it's a validation error
+        if (error.details) {
+          const errors: Record<string, string> = {}
+          error.details.forEach((detail: any) => {
+            errors[detail.path.join(".")] = detail.message
+          })
+          setValidationErrors(errors)
+          toast.error("Por favor, corrige los errores en el formulario")
+          return
+        }
+
         toast.error(error.error || "Error al actualizar el cliente")
       }
     } catch (error) {
@@ -128,10 +146,23 @@ export default function ClientDetailPage() {
       if (response.ok) {
         setIsDialogOpen(false)
         setContactForm({ name: "", email: "", phone: "", isPrimary: false })
+        setContactValidationErrors({})
         toast.success("Contacto agregado exitosamente")
         fetchClient()
       } else {
         const error = await response.json()
+
+        // Check if it's a validation error
+        if (error.details) {
+          const errors: Record<string, string> = {}
+          error.details.forEach((detail: any) => {
+            errors[detail.path.join(".")] = detail.message
+          })
+          setContactValidationErrors(errors)
+          toast.error("Por favor, corrige los errores en el formulario")
+          return
+        }
+
         toast.error(error.error || "Error al agregar el contacto")
       }
     } catch (error) {
@@ -140,16 +171,23 @@ export default function ClientDetailPage() {
     }
   }
 
-  const handleDeleteContact = async (contactId: string) => {
-    if (!confirm("¿Estás seguro de que deseas eliminar este contacto?")) return
+  const openDeleteContactDialog = (contactId: string) => {
+    setContactToDelete(contactId)
+    setIsDeleteContactDialogOpen(true)
+  }
+
+  const handleDeleteContact = async () => {
+    if (!contactToDelete) return
 
     try {
-      const response = await fetch(`/api/contacts/${contactId}`, {
+      const response = await fetch(`/api/contacts/${contactToDelete}`, {
         method: "DELETE",
       })
 
       if (response.ok) {
         toast.success("Contacto eliminado exitosamente")
+        setIsDeleteContactDialogOpen(false)
+        setContactToDelete(null)
         fetchClient()
       } else {
         const error = await response.json()
@@ -171,6 +209,12 @@ export default function ClientDetailPage() {
 
   return (
     <div className="space-y-6">
+      <Breadcrumb items={[
+        { label: "Dashboard", href: "/dashboard" },
+        { label: "Clientes", href: "/dashboard/clients" },
+        { label: client.name }
+      ]} />
+
       <div className="flex items-center gap-4">
         <Link href="/dashboard/clients">
           <Button variant="ghost" size="sm">
@@ -198,9 +242,12 @@ export default function ClientDetailPage() {
                 <Label htmlFor="type">Tipo</Label>
                 <Select
                   value={client.type}
-                  onValueChange={(value) => setClient({ ...client, type: value })}
+                  onValueChange={(value) => {
+                    setClient({ ...client, type: value })
+                    setValidationErrors({ ...validationErrors, type: "" })
+                  }}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className={validationErrors.type ? "border-destructive" : ""}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -208,6 +255,7 @@ export default function ClientDetailPage() {
                     <SelectItem value="COMPANY">Empresa</SelectItem>
                   </SelectContent>
                 </Select>
+                <FormError message={validationErrors.type} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="name">
@@ -216,9 +264,14 @@ export default function ClientDetailPage() {
                 <Input
                   id="name"
                   value={client.name}
-                  onChange={(e) => setClient({ ...client, name: e.target.value })}
+                  onChange={(e) => {
+                    setClient({ ...client, name: e.target.value })
+                    setValidationErrors({ ...validationErrors, name: "" })
+                  }}
                   required
+                  className={validationErrors.name ? "border-destructive" : ""}
                 />
+                <FormError message={validationErrors.name} />
               </div>
               {client.type === "INDIVIDUAL" && client.contacts.length > 0 && (
                 <>
@@ -232,8 +285,11 @@ export default function ClientDetailPage() {
                         const updatedContacts = [...client.contacts]
                         updatedContacts[0] = { ...updatedContacts[0], email: e.target.value }
                         setClient({ ...client, contacts: updatedContacts })
+                        setValidationErrors({ ...validationErrors, email: "" })
                       }}
+                      className={validationErrors.email ? "border-destructive" : ""}
                     />
+                    <FormError message={validationErrors.email} />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="phone">Phone</Label>
@@ -244,8 +300,11 @@ export default function ClientDetailPage() {
                         const updatedContacts = [...client.contacts]
                         updatedContacts[0] = { ...updatedContacts[0], phone: e.target.value }
                         setClient({ ...client, contacts: updatedContacts })
+                        setValidationErrors({ ...validationErrors, phone: "" })
                       }}
+                      className={validationErrors.phone ? "border-destructive" : ""}
                     />
+                    <FormError message={validationErrors.phone} />
                   </div>
                 </>
               )}
@@ -283,11 +342,14 @@ export default function ClientDetailPage() {
                         <Input
                           id="contactName"
                           value={contactForm.name}
-                          onChange={(e) =>
+                          onChange={(e) => {
                             setContactForm({ ...contactForm, name: e.target.value })
-                          }
+                            setContactValidationErrors({ ...contactValidationErrors, name: "" })
+                          }}
                           required
+                          className={contactValidationErrors.name ? "border-destructive" : ""}
                         />
+                        <FormError message={contactValidationErrors.name} />
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="email">Correo Electrónico</Label>
@@ -295,20 +357,26 @@ export default function ClientDetailPage() {
                           id="email"
                           type="email"
                           value={contactForm.email}
-                          onChange={(e) =>
+                          onChange={(e) => {
                             setContactForm({ ...contactForm, email: e.target.value })
-                          }
+                            setContactValidationErrors({ ...contactValidationErrors, email: "" })
+                          }}
+                          className={contactValidationErrors.email ? "border-destructive" : ""}
                         />
+                        <FormError message={contactValidationErrors.email} />
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="phone">Teléfono</Label>
                         <Input
                           id="phone"
                           value={contactForm.phone}
-                          onChange={(e) =>
+                          onChange={(e) => {
                             setContactForm({ ...contactForm, phone: e.target.value })
-                          }
+                            setContactValidationErrors({ ...contactValidationErrors, phone: "" })
+                          }}
+                          className={contactValidationErrors.phone ? "border-destructive" : ""}
                         />
+                        <FormError message={contactValidationErrors.phone} />
                       </div>
                       <div className="flex items-center space-x-2">
                         <input
@@ -369,9 +437,9 @@ export default function ClientDetailPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => handleDeleteContact(contact.id)}
+                      onClick={() => openDeleteContactDialog(contact.id)}
                     >
-                      <Trash2 className="h-4 w-4 text-red-600" />
+                      <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
                     </Button>
                   </div>
                 ))
@@ -381,6 +449,26 @@ export default function ClientDetailPage() {
         </Card>
         )}
       </div>
+
+      {/* Delete Contact Confirmation Dialog */}
+      <Dialog open={isDeleteContactDialogOpen} onOpenChange={setIsDeleteContactDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar Contacto</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que deseas eliminar este contacto?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDeleteContactDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={handleDeleteContact}>
+              Eliminar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

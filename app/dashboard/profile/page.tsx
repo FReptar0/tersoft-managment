@@ -8,7 +8,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Separator } from "@/components/ui/separator"
 import { toast } from "sonner"
 import { useSession } from "next-auth/react"
-import { User, Mail, Key, Eye, EyeOff } from "lucide-react"
+import { User, Mail, Key, Eye, EyeOff, Loader2 } from "lucide-react"
+import { LoadingSpinner } from "@/components/loading-spinner"
+import { PasswordStrength } from "@/components/password-strength"
+import { FormError } from "@/components/form-error"
 
 type UserProfile = {
   id: string
@@ -40,6 +43,14 @@ export default function ProfilePage() {
     new: false,
     confirm: false,
   })
+
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
+
+  const validateEmail = (email: string) => {
+    if (!email) return ""
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+    return emailRegex.test(email) ? "" : "Formato de email inválido"
+  }
 
   useEffect(() => {
     fetchProfile()
@@ -154,11 +165,7 @@ export default function ProfilePage() {
   }
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div>Cargando perfil...</div>
-      </div>
-    )
+    return <LoadingSpinner message="Cargando perfil..." />
   }
 
   const roleNames = {
@@ -207,11 +214,24 @@ export default function ProfilePage() {
                   id="email"
                   type="email"
                   value={profileForm.email}
-                  onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
+                  onChange={(e) => {
+                    setProfileForm({ ...profileForm, email: e.target.value })
+                    setValidationErrors({
+                      ...validationErrors,
+                      email: validateEmail(e.target.value)
+                    })
+                  }}
+                  onBlur={() => {
+                    setValidationErrors({
+                      ...validationErrors,
+                      email: validateEmail(profileForm.email)
+                    })
+                  }}
                   required
-                  className="flex-1"
+                  className={`flex-1 ${validationErrors.email ? "border-destructive" : ""}`}
                 />
               </div>
+              <FormError message={validationErrors.email} />
             </div>
 
             <div className="space-y-2">
@@ -243,7 +263,14 @@ export default function ProfilePage() {
 
             <div className="flex justify-end">
               <Button type="submit" disabled={isSaving}>
-                {isSaving ? "Guardando..." : "Guardar Cambios"}
+                {isSaving ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Guardando...
+                  </>
+                ) : (
+                  "Guardar Cambios"
+                )}
               </Button>
             </div>
           </form>
@@ -281,6 +308,8 @@ export default function ProfilePage() {
                   onClick={() => setShowPasswords({ ...showPasswords, current: !showPasswords.current })}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
+                  aria-label={showPasswords.current ? "Ocultar contraseña actual" : "Mostrar contraseña actual"}
+                  aria-hidden="true"
                 >
                   {showPasswords.current ? (
                     <EyeOff className="h-4 w-4" />
@@ -308,6 +337,8 @@ export default function ProfilePage() {
                   onClick={() => setShowPasswords({ ...showPasswords, new: !showPasswords.new })}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
+                  aria-label={showPasswords.new ? "Ocultar nueva contraseña" : "Mostrar nueva contraseña"}
+                  aria-hidden="true"
                 >
                   {showPasswords.new ? (
                     <EyeOff className="h-4 w-4" />
@@ -316,7 +347,7 @@ export default function ProfilePage() {
                   )}
                 </button>
               </div>
-              <p className="text-xs text-muted-foreground">Mínimo 6 caracteres</p>
+              <PasswordStrength password={passwordForm.newPassword} />
             </div>
 
             <div className="space-y-2">
@@ -336,6 +367,8 @@ export default function ProfilePage() {
                   onClick={() => setShowPasswords({ ...showPasswords, confirm: !showPasswords.confirm })}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
+                  aria-label={showPasswords.confirm ? "Ocultar confirmación de contraseña" : "Mostrar confirmación de contraseña"}
+                  aria-hidden="true"
                 >
                   {showPasswords.confirm ? (
                     <EyeOff className="h-4 w-4" />
@@ -354,7 +387,14 @@ export default function ProfilePage() {
 
             <div className="flex justify-end">
               <Button type="submit" disabled={isSaving}>
-                {isSaving ? "Actualizando..." : "Cambiar Contraseña"}
+                {isSaving ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Actualizando...
+                  </>
+                ) : (
+                  "Cambiar Contraseña"
+                )}
               </Button>
             </div>
           </form>

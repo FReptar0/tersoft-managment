@@ -43,11 +43,11 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-accent p-4">
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
           <div className="flex justify-center mb-4">
-            <div className="text-4xl font-bold text-blue-600">TERP</div>
+            <div className="text-4xl font-bold text-blue-600 dark:text-blue-400">TERP</div>
           </div>
           <CardTitle className="text-2xl text-center">Iniciar Sesión</CardTitle>
           <CardDescription className="text-center">
@@ -83,8 +83,10 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
+                  aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                  aria-hidden="true"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -95,7 +97,7 @@ export default function LoginPage() {
               </div>
             </div>
             {error && (
-              <div className="text-sm text-red-600 bg-red-50 p-3 rounded-md">
+              <div className="text-sm text-destructive bg-destructive/10 p-3 rounded-md border border-destructive/20">
                 {error}
               </div>
             )}
@@ -104,7 +106,7 @@ export default function LoginPage() {
             </Button>
           </form>
           {process.env.NODE_ENV === "development" && (
-            <div className="mt-4 text-xs text-gray-500 text-center">
+            <div className="mt-4 text-xs text-muted-foreground text-center">
               <p>Credenciales de prueba:</p>
               <p>Admin: admin@tersoft.mx / admin123</p>
               <p>Consultor: fernando@tersoft.mx / consultant123</p>

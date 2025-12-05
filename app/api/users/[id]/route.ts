@@ -7,7 +7,8 @@ import { UserRole } from "@prisma/client"
 /**
  * PATCH /api/users/[id]
  * Updates user information
- * - ADMIN can update any user
+ * - SUPERADMIN can update any user including ADMIN
+ * - ADMIN can update SUPERVISOR and CONSULTANT users (not ADMIN or SUPERADMIN)
  * - SUPERVISOR can only update CONSULTANT users
  */
 export async function PATCH(
@@ -22,8 +23,8 @@ export async function PATCH(
 
     const { id: userId } = await params
 
-    // Only ADMIN and SUPERVISOR can update users
-    if (session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
+    // Only SUPERADMIN, ADMIN and SUPERVISOR can update users
+    if (session.user.role !== "SUPERADMIN" && session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
       return NextResponse.json(
         { error: "Only administrators and supervisors can update users" },
         { status: 403 }
@@ -39,18 +40,28 @@ export async function PATCH(
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
-    // Permission check: SUPERVISOR can only update CONSULTANT users
+    // Permission check based on role
     if (session.user.role === "SUPERVISOR") {
+      // SUPERVISOR can only update CONSULTANT users
       if (userToUpdate.role !== "CONSULTANT") {
         return NextResponse.json(
           { error: "Supervisors can only update consultant users" },
           { status: 403 }
         )
       }
+    } else if (session.user.role === "ADMIN") {
+      // ADMIN cannot update ADMIN or SUPERADMIN users
+      if (userToUpdate.role === "ADMIN" || userToUpdate.role === "SUPERADMIN") {
+        return NextResponse.json(
+          { error: "Admins cannot update administrator or superadmin users" },
+          { status: 403 }
+        )
+      }
     }
+    // SUPERADMIN can update anyone (no restrictions)
 
     const body = await request.json()
-    const { name, email, role, password } = body
+    const { name, email, role, password, canDeletePublishedReports } = body
 
     // Validate email format if provided
     if (email) {
@@ -91,15 +102,16 @@ export async function PATCH(
         )
       }
 
-      // ADMIN can only set SUPERVISOR or CONSULTANT roles
+      // ADMIN can only set SUPERVISOR or CONSULTANT roles (not ADMIN or SUPERADMIN)
       if (session.user.role === "ADMIN") {
         if (role !== "SUPERVISOR" && role !== "CONSULTANT") {
           return NextResponse.json(
-            { error: "Invalid role. Can only set SUPERVISOR or CONSULTANT" },
-            { status: 400 }
+            { error: "Invalid role. Admins can only set SUPERVISOR or CONSULTANT" },
+            { status: 403 }
           )
         }
       }
+      // SUPERADMIN can set any role (no restrictions)
     }
 
     // Prepare update data
@@ -108,11 +120,12 @@ export async function PATCH(
       email?: string
       role?: UserRole
       password?: string
+      canDeletePublishedReports?: boolean
     } = {}
 
     if (name) updateData.name = name
     if (email) updateData.email = email
-    if (role && session.user.role === "ADMIN") updateData.role = role as UserRole
+    if (role && (session.user.role === "SUPERADMIN" || session.user.role === "ADMIN")) updateData.role = role as UserRole
     if (password) {
       if (password.length < 6) {
         return NextResponse.json(
@@ -121,6 +134,10 @@ export async function PATCH(
         )
       }
       updateData.password = await bcrypt.hash(password, 10)
+    }
+    // Only SUPERADMIN and ADMIN can change this permission, and only for SUPERVISOR users
+    if (typeof canDeletePublishedReports === "boolean" && (session.user.role === "SUPERADMIN" || session.user.role === "ADMIN") && userToUpdate.role === "SUPERVISOR") {
+      updateData.canDeletePublishedReports = canDeletePublishedReports
     }
 
     // Update user
@@ -149,7 +166,8 @@ export async function PATCH(
 /**
  * DELETE /api/users/[id]
  * Soft deletes a user
- * - ADMIN can delete any non-ADMIN user
+ * - SUPERADMIN can delete any user (except themselves)
+ * - ADMIN can delete SUPERVISOR and CONSULTANT users (not ADMIN or SUPERADMIN)
  * - SUPERVISOR can only delete CONSULTANT users
  */
 export async function DELETE(
@@ -164,8 +182,8 @@ export async function DELETE(
 
     const { id: userId } = await params
 
-    // Only ADMIN and SUPERVISOR can delete users
-    if (session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
+    // Only SUPERADMIN, ADMIN and SUPERVISOR can delete users
+    if (session.user.role !== "SUPERADMIN" && session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
       return NextResponse.json(
         { error: "Only administrators and supervisors can delete users" },
         { status: 403 }
@@ -181,23 +199,33 @@ export async function DELETE(
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
-    // Prevent deleting ADMIN users
-    if (userToDelete.role === "ADMIN") {
+    // SUPERADMIN cannot be deleted by anyone (there's only ONE SUPERADMIN)
+    if (userToDelete.role === "SUPERADMIN") {
       return NextResponse.json(
-        { error: "Cannot delete administrator users" },
+        { error: "Cannot delete SUPERADMIN user. There can only be one SUPERADMIN in the system." },
         { status: 403 }
       )
     }
 
-    // Permission check: SUPERVISOR can only delete CONSULTANT users
+    // Permission check based on role
     if (session.user.role === "SUPERVISOR") {
+      // SUPERVISOR can only delete CONSULTANT users
       if (userToDelete.role !== "CONSULTANT") {
         return NextResponse.json(
           { error: "Supervisors can only delete consultant users" },
           { status: 403 }
         )
       }
+    } else if (session.user.role === "ADMIN") {
+      // ADMIN cannot delete other ADMIN users
+      if (userToDelete.role === "ADMIN") {
+        return NextResponse.json(
+          { error: "Admins cannot delete other administrator users" },
+          { status: 403 }
+        )
+      }
     }
+    // SUPERADMIN can delete anyone except another SUPERADMIN (checked above)
 
     // Prevent self-deletion
     if (userId === session.user.id) {
