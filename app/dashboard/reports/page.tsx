@@ -29,6 +29,9 @@ import {
 } from "@/components/ui/dialog"
 import { toast } from "sonner"
 import { useSession } from "next-auth/react"
+import { Pagination } from "@/components/pagination"
+import { useDebounce } from "@/lib/hooks/use-debounce"
+import { AdvancedFilterDialog, ActiveFilterBadges, type AdvancedFilters } from "@/components/reports/advanced-filter-dialog"
 
 type Report = {
   id: string
@@ -58,25 +61,63 @@ export default function ReportsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
-  const [statusFilter, setStatusFilter] = useState<string>("ALL")
   const [expandedPeriods, setExpandedPeriods] = useState<Set<string>>(new Set())
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [reportToDelete, setReportToDelete] = useState<Report | null>(null)
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1)
+  const [itemsPerPage, setItemsPerPage] = useState(20)
+  const [totalCount, setTotalCount] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+
+  // Advanced filters state
+  const [advancedFilters, setAdvancedFilters] = useState<AdvancedFilters>({
+    status: "ALL"
+  })
+
+  // Debounce search term to avoid excessive API calls
+  const debouncedSearch = useDebounce(searchTerm, 500)
 
   const fetchReports = async () => {
     setIsLoading(true)
     setError(null)
     try {
-      const response = await fetch("/api/reports")
+      // Build query parameters
+      const params = new URLSearchParams({
+        page: currentPage.toString(),
+        limit: itemsPerPage.toString(),
+        search: debouncedSearch,
+        status: advancedFilters.status,
+      })
+
+      // Add advanced filter parameters if set
+      if (advancedFilters.startMonth) {
+        params.append("startMonth", advancedFilters.startMonth.toString())
+      }
+      if (advancedFilters.startYear) {
+        params.append("startYear", advancedFilters.startYear.toString())
+      }
+      if (advancedFilters.endMonth) {
+        params.append("endMonth", advancedFilters.endMonth.toString())
+      }
+      if (advancedFilters.endYear) {
+        params.append("endYear", advancedFilters.endYear.toString())
+      }
+
+      const response = await fetch(`/api/reports?${params.toString()}`)
       if (!response.ok) {
         throw new Error("Failed to load reports")
       }
       const data = await response.json()
-      setReports(data)
+
+      setReports(data.reports)
+      setTotalCount(data.pagination.totalCount)
+      setTotalPages(data.pagination.totalPages)
 
       // Expand all periods by default
       const allPeriodKeys = new Set<string>()
-      data.forEach((report: Report) => {
+      data.reports.forEach((report: Report) => {
         const periodKey = `${report.year}-${String(report.month).padStart(2, '0')}`
         allPeriodKeys.add(periodKey)
       })
@@ -89,26 +130,49 @@ export default function ReportsPage() {
     }
   }
 
+  // Fetch reports when pagination or filters change
   useEffect(() => {
     fetchReports()
-  }, [])
+  }, [currentPage, itemsPerPage, debouncedSearch, advancedFilters])
 
-  // Filter reports
-  const filteredReports = reports.filter(report => {
-    const matchesSearch =
-      report.client.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      report.project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      report.consultant.name.toLowerCase().includes(searchTerm.toLowerCase())
+  // Reset to page 1 when filters change
+  useEffect(() => {
+    if (currentPage !== 1) {
+      setCurrentPage(1)
+    }
+  }, [debouncedSearch, advancedFilters])
 
-    const matchesStatus =
-      statusFilter === "ALL" ||
-      report.status === statusFilter
+  // Handler functions for advanced filters
+  const handleFiltersChange = (newFilters: AdvancedFilters) => {
+    setAdvancedFilters(newFilters)
+  }
 
-    return matchesSearch && matchesStatus
-  })
+  const handleClearAllFilters = () => {
+    setAdvancedFilters({ status: "ALL" })
+    setSearchTerm("")
+  }
 
-  // Group reports by year and month
-  const groupedReports = filteredReports.reduce((acc, report) => {
+  const handleRemoveFilter = (filterKey: keyof AdvancedFilters) => {
+    const newFilters = { ...advancedFilters }
+
+    // Remove related filters when removing date range
+    if (filterKey === "startMonth" || filterKey === "startYear") {
+      delete newFilters.startMonth
+      delete newFilters.startYear
+    } else if (filterKey === "endMonth" || filterKey === "endYear") {
+      delete newFilters.endMonth
+      delete newFilters.endYear
+    } else if (filterKey === "status") {
+      newFilters.status = "ALL"
+    } else {
+      delete newFilters[filterKey]
+    }
+
+    setAdvancedFilters(newFilters)
+  }
+
+  // Group reports by year and month (API already filtered them)
+  const groupedReports = reports.reduce((acc, report) => {
     const year = report.year.toString()
     const monthName = new Date(report.year, report.month - 1).toLocaleString('es-ES', { month: 'long' })
     const periodKey = `${year}-${String(report.month).padStart(2, '0')}`
@@ -209,39 +273,39 @@ export default function ReportsPage() {
       {!error && !isLoading && (
         <>
           {/* Search and Filter UI */}
-          <div className="flex gap-4 mb-6">
-            <Input
-              placeholder="Buscar por cliente, proyecto o consultor..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="max-w-sm"
+          <div className="space-y-4 mb-6">
+            <div className="flex gap-4">
+              <Input
+                placeholder="Buscar por cliente, proyecto o consultor..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="max-w-sm"
+              />
+              <AdvancedFilterDialog
+                filters={advancedFilters}
+                onFiltersChange={handleFiltersChange}
+                onClearFilters={handleClearAllFilters}
+              />
+              {(searchTerm || advancedFilters.status !== "ALL" || advancedFilters.startMonth || advancedFilters.startYear || advancedFilters.endMonth || advancedFilters.endYear) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleClearAllFilters}
+                >
+                  Limpiar todo
+                </Button>
+              )}
+            </div>
+
+            {/* Active Filter Badges */}
+            <ActiveFilterBadges
+              filters={advancedFilters}
+              onRemoveFilter={handleRemoveFilter}
             />
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Estado" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todos</SelectItem>
-                <SelectItem value="PUBLISHED">Publicados</SelectItem>
-                <SelectItem value="DRAFT">Borradores</SelectItem>
-              </SelectContent>
-            </Select>
-            {(searchTerm || statusFilter !== "ALL") && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setSearchTerm("")
-                  setStatusFilter("ALL")
-                }}
-              >
-                Limpiar filtros
-              </Button>
-            )}
           </div>
 
           {/* Grouped Reports View */}
-          {reports.length === 0 ? (
+          {totalCount === 0 && !searchTerm && advancedFilters.status === "ALL" && !advancedFilters.startMonth && !advancedFilters.startYear && !advancedFilters.endMonth && !advancedFilters.endYear ? (
             <EmptyState
               icon={FileText}
               title="No hay reportes"
@@ -251,7 +315,7 @@ export default function ReportsPage() {
                 onClick: () => router.push("/dashboard/reports/new")
               }}
             />
-          ) : filteredReports.length === 0 ? (
+          ) : totalCount === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               No se encontraron reportes que coincidan con los filtros.
             </div>
@@ -309,14 +373,14 @@ export default function ReportsPage() {
                                     <TableCell>{report._count.activities}</TableCell>
                                     <TableCell>{report.totalHours.toFixed(2)}</TableCell>
                                     <TableCell>
-                                      <Badge variant={report.status === "PUBLISHED" ? "success" : "warning"}>
+                                      <Badge role="status" variant={report.status === "PUBLISHED" ? "success" : "warning"}>
                                         {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
                                       </Badge>
                                     </TableCell>
                                     <TableCell className="text-right">
                                       <div className="flex justify-end gap-2">
                                         <Link href={`/dashboard/reports/${report.id}`}>
-                                          <Button variant="ghost" size="sm" title="Ver reporte">
+                                          <Button variant="ghost" size="sm" aria-label="Ver reporte" title="Ver reporte">
                                             <Eye className="h-4 w-4 text-blue-600" />
                                           </Button>
                                         </Link>
@@ -325,6 +389,7 @@ export default function ReportsPage() {
                                             variant="ghost"
                                             size="sm"
                                             onClick={() => openDeleteDialog(report)}
+                                            aria-label="Eliminar reporte"
                                             title="Eliminar reporte"
                                           >
                                             <Trash2 className="h-4 w-4 text-red-600" />
@@ -342,6 +407,19 @@ export default function ReportsPage() {
                     ))}
                 </div>
               ))}
+
+              {/* Pagination */}
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={totalCount}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                onItemsPerPageChange={(newLimit) => {
+                  setItemsPerPage(newLimit)
+                  setCurrentPage(1) // Reset to page 1 when changing items per page
+                }}
+              />
             </div>
           )}
         </>

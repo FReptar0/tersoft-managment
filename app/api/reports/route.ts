@@ -3,21 +3,110 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { createReportSchema } from "@/lib/validations"
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await auth()
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
+    // Extract query parameters
+    const { searchParams } = new URL(request.url)
+    const page = parseInt(searchParams.get("page") || "1")
+    const limit = parseInt(searchParams.get("limit") || "20")
+    const search = searchParams.get("search") || ""
+    const status = searchParams.get("status") || "ALL"
+    const startMonth = searchParams.get("startMonth") ? parseInt(searchParams.get("startMonth")!) : null
+    const startYear = searchParams.get("startYear") ? parseInt(searchParams.get("startYear")!) : null
+    const endMonth = searchParams.get("endMonth") ? parseInt(searchParams.get("endMonth")!) : null
+    const endYear = searchParams.get("endYear") ? parseInt(searchParams.get("endYear")!) : null
+
+    // Calculate pagination
+    const skip = (page - 1) * limit
+
+    // Build date range filter
+    const dateFilters: any[] = []
+
+    if (startYear && startMonth) {
+      // Filter reports from startYear/startMonth onwards
+      dateFilters.push({
+        OR: [
+          { year: { gt: startYear } },
+          { AND: [{ year: startYear }, { month: { gte: startMonth } }] }
+        ]
+      })
+    } else if (startYear) {
+      dateFilters.push({ year: { gte: startYear } })
+    } else if (startMonth) {
+      dateFilters.push({ month: { gte: startMonth } })
+    }
+
+    if (endYear && endMonth) {
+      // Filter reports up to endYear/endMonth
+      dateFilters.push({
+        OR: [
+          { year: { lt: endYear } },
+          { AND: [{ year: endYear }, { month: { lte: endMonth } }] }
+        ]
+      })
+    } else if (endYear) {
+      dateFilters.push({ year: { lte: endYear } })
+    } else if (endMonth) {
+      dateFilters.push({ month: { lte: endMonth } })
+    }
+
+    // Build where clause
+    const where: any = {
+      deletedAt: null,
+      // Filter based on role - consultants can only see their own reports
+      ...(session.user.role === "CONSULTANT" && {
+        consultantId: session.user.id,
+      }),
+      // Status filter
+      ...(status !== "ALL" && {
+        status: status,
+      }),
+      // Date range filters
+      ...(dateFilters.length > 0 && {
+        AND: dateFilters
+      }),
+      // Search filter (search across client name, project name, consultant name)
+      ...(search && {
+        OR: [
+          {
+            client: {
+              name: {
+                contains: search,
+                mode: "insensitive" as const,
+              },
+            },
+          },
+          {
+            project: {
+              name: {
+                contains: search,
+                mode: "insensitive" as const,
+              },
+            },
+          },
+          {
+            consultant: {
+              name: {
+                contains: search,
+                mode: "insensitive" as const,
+              },
+            },
+          },
+        ],
+      }),
+    }
+
+    // Get total count for pagination
+    const totalCount = await prisma.monthlyReport.count({ where })
+
+    // Get paginated reports
     const reports = await prisma.monthlyReport.findMany({
-      where: {
-        deletedAt: null,
-        // Filter based on role - consultants can only see their own reports
-        ...(session.user.role === "CONSULTANT" && {
-          consultantId: session.user.id,
-        }),
-      },
+      where,
       include: {
         client: true,
         project: true,
@@ -51,9 +140,22 @@ export async function GET() {
         { month: "desc" },
         { createdAt: "desc" },
       ],
+      skip,
+      take: limit,
     })
 
-    return NextResponse.json(reports)
+    // Calculate pagination metadata
+    const totalPages = Math.ceil(totalCount / limit)
+
+    return NextResponse.json({
+      reports,
+      pagination: {
+        page,
+        limit,
+        totalCount,
+        totalPages,
+      },
+    })
   } catch (error) {
     console.error("Error fetching reports:", error)
     return NextResponse.json(

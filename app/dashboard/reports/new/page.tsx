@@ -13,16 +13,10 @@ import Link from "next/link"
 import { FormError } from "@/components/form-error"
 import { Breadcrumb } from "@/components/breadcrumb"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { getAllSupportTypes, getSupportTypeInfo } from "@/lib/support-types"
 
 type Client = { id: string; name: string; type: string; contacts: any[] }
 type Project = { id: string; name: string; clientId: string }
-
-const supportTypeInfo: Record<string, string> = {
-  EN_SITIO: "Soporte presencial en las instalaciones del cliente",
-  EN_TERP: "Soporte realizado en oficinas de TERP",
-  REMOTO: "Soporte realizado remotamente (VPN, escritorio remoto)",
-  TEL_EMAIL: "Soporte telefónico o por correo electrónico",
-}
 
 export default function NewReportPage() {
   const router = useRouter()
@@ -132,9 +126,10 @@ export default function NewReportPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
+            <p className="text-sm text-muted-foreground">Los campos marcados con <span className="text-destructive">*</span> son obligatorios</p>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <Label>Cliente</Label>
+                <Label>Cliente <span className="text-destructive">*</span></Label>
                 <Select value={formData.clientId} onValueChange={(value) => { setFormData({ ...formData, clientId: value, projectId: "" }); setValidationErrors({ ...validationErrors, clientId: "" }) }} required>
                   <SelectTrigger className={validationErrors.clientId ? "border-destructive" : ""}>
                     <SelectValue placeholder="Seleccionar cliente" />
@@ -158,7 +153,7 @@ export default function NewReportPage() {
                 <FormError message={validationErrors.clientId} />
               </div>
               <div className="space-y-2">
-                <Label>Proyecto</Label>
+                <Label>Proyecto <span className="text-destructive">*</span></Label>
                 <Select value={formData.projectId} onValueChange={(value) => { setFormData({ ...formData, projectId: value }); setValidationErrors({ ...validationErrors, projectId: "" }) }} required disabled={!formData.clientId}>
                   <SelectTrigger className={validationErrors.projectId ? "border-destructive" : ""}>
                     <SelectValue placeholder="Seleccionar proyecto" />
@@ -170,7 +165,7 @@ export default function NewReportPage() {
                 <FormError message={validationErrors.projectId} />
               </div>
               <div className="space-y-2">
-                <Label>Mes</Label>
+                <Label>Mes <span className="text-destructive">*</span></Label>
                 <Select value={formData.month.toString()} onValueChange={(value) => { setFormData({ ...formData, month: parseInt(value) }); setValidationErrors({ ...validationErrors, month: "" }) }}>
                   <SelectTrigger className={validationErrors.month ? "border-destructive" : ""}>
                     <SelectValue />
@@ -184,31 +179,43 @@ export default function NewReportPage() {
                 <FormError message={validationErrors.month} />
               </div>
               <div className="space-y-2">
-                <Label>Año</Label>
+                <Label>Año <span className="text-destructive">*</span></Label>
                 <Input type="number" value={formData.year} onChange={(e) => { setFormData({ ...formData, year: parseInt(e.target.value) }); setValidationErrors({ ...validationErrors, year: "" }) }} required className={validationErrors.year ? "border-destructive" : ""} />
                 <FormError message={validationErrors.year} />
               </div>
             </div>
             <div className="space-y-2">
               <Label>Tipos de Soporte</Label>
+              <p className="text-xs text-muted-foreground">Selecciona todos los tipos de soporte que se utilizarán (puedes elegir varios)</p>
               <TooltipProvider>
                 <div className="flex flex-wrap gap-2">
-                  {["EN_SITIO", "EN_TERP", "REMOTO", "TEL_EMAIL"].map(type => (
-                    <Tooltip key={type}>
-                      <TooltipTrigger asChild>
-                        <button
-                          type="button"
-                          onClick={() => { toggleSupportType(type); setValidationErrors({ ...validationErrors, supportTypes: "" }) }}
-                          className={`px-3 py-1 rounded-full text-sm ${formData.supportTypes.includes(type) ? "bg-blue-600 text-white dark:bg-blue-500" : "bg-accent text-foreground border"}`}
-                        >
-                          {type.replace("_", " ")}
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p className="max-w-xs">{supportTypeInfo[type]}</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  ))}
+                  {getAllSupportTypes().map(type => {
+                    const info = getSupportTypeInfo(type)
+                    if (!info) return null
+                    const isSelected = formData.supportTypes.includes(type)
+
+                    return (
+                      <Tooltip key={type}>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            onClick={() => { toggleSupportType(type); setValidationErrors({ ...validationErrors, supportTypes: "" }) }}
+                            className={`px-4 py-2 rounded-lg text-sm font-medium border-2 transition-all ${
+                              isSelected
+                                ? "border-primary shadow-sm scale-105" + " " + info.color
+                                : "border-border bg-background hover:border-muted-foreground"
+                            }`}
+                          >
+                            <span className="mr-1">{info.icon}</span>
+                            {info.label}
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p className="max-w-xs">{info.description}</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    )
+                  })}
                 </div>
               </TooltipProvider>
               <FormError message={validationErrors.supportTypes} />
