@@ -20,6 +20,10 @@ export async function GET(request: NextRequest) {
     const startYear = searchParams.get("startYear") ? parseInt(searchParams.get("startYear")!) : null
     const endMonth = searchParams.get("endMonth") ? parseInt(searchParams.get("endMonth")!) : null
     const endYear = searchParams.get("endYear") ? parseInt(searchParams.get("endYear")!) : null
+    const consultantIds = searchParams.get("consultantIds")?.split(",").filter(Boolean) || []
+    const clientIds = searchParams.get("clientIds")?.split(",").filter(Boolean) || []
+    const sortField = searchParams.get("sortField") || "date"
+    const sortDirection = searchParams.get("sortDirection") || "desc"
 
     // Calculate pagination
     const skip = (page - 1) * limit
@@ -70,6 +74,18 @@ export async function GET(request: NextRequest) {
       ...(dateFilters.length > 0 && {
         AND: dateFilters
       }),
+      // Consultant filter
+      ...(consultantIds.length > 0 && {
+        consultantId: {
+          in: consultantIds
+        }
+      }),
+      // Client filter
+      ...(clientIds.length > 0 && {
+        clientId: {
+          in: clientIds
+        }
+      }),
       // Search filter (search across client name, project name, consultant name)
       ...(search && {
         OR: [
@@ -104,6 +120,40 @@ export async function GET(request: NextRequest) {
     // Get total count for pagination
     const totalCount = await prisma.monthlyReport.count({ where })
 
+    // Build orderBy clause based on sortField
+    let orderBy: any = [
+      { year: "desc" },
+      { month: "desc" },
+      { createdAt: "desc" },
+    ]
+
+    if (sortField === "client") {
+      orderBy = [
+        { client: { name: sortDirection } },
+        { year: "desc" },
+        { month: "desc" },
+      ]
+    } else if (sortField === "hours") {
+      orderBy = [
+        { totalHours: sortDirection },
+        { year: "desc" },
+        { month: "desc" },
+      ]
+    } else if (sortField === "status") {
+      orderBy = [
+        { status: sortDirection },
+        { year: "desc" },
+        { month: "desc" },
+      ]
+    } else if (sortField === "consultant") {
+      orderBy = [
+        { consultant: { name: sortDirection } },
+        { year: "desc" },
+        { month: "desc" },
+      ]
+    }
+    // Default is date (year/month desc) which is already set
+
     // Get paginated reports
     const reports = await prisma.monthlyReport.findMany({
       where,
@@ -135,11 +185,7 @@ export async function GET(request: NextRequest) {
           },
         },
       },
-      orderBy: [
-        { year: "desc" },
-        { month: "desc" },
-        { createdAt: "desc" },
-      ],
+      orderBy,
       skip,
       take: limit,
     })

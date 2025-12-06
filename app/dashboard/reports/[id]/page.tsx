@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Badge } from "@/components/ui/badge"
 import { ArrowLeft, Plus, Trash2, Pencil, FileCheck, Download, RotateCcw, Eye, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
@@ -91,6 +92,8 @@ export default function ReportDetailPage() {
   })
   const [activityValidationErrors, setActivityValidationErrors] = useState<Record<string, string>>({})
   const [contactValidationErrors, setContactValidationErrors] = useState<Record<string, string>>({})
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
+  const [originalReport, setOriginalReport] = useState<{ supportTypes: string[], observations: string | null } | null>(null)
 
   const fetchReport = async () => {
     try {
@@ -98,6 +101,11 @@ export default function ReportDetailPage() {
       if (response.ok) {
         const data = await response.json()
         setReport(data)
+        setOriginalReport({
+          supportTypes: data.supportTypes,
+          observations: data.observations
+        })
+        setHasUnsavedChanges(false)
       } else {
         toast.error("Error al cargar el reporte")
       }
@@ -112,6 +120,19 @@ export default function ReportDetailPage() {
   useEffect(() => {
     fetchReport()
   }, [params.id])
+
+  // Warn user about unsaved changes when leaving page
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges) {
+        e.preventDefault()
+        e.returnValue = ""
+      }
+    }
+
+    window.addEventListener("beforeunload", handleBeforeUnload)
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload)
+  }, [hasUnsavedChanges])
 
   const handleAddActivity = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -256,7 +277,8 @@ export default function ReportDetailPage() {
       })
 
       if (response.ok) {
-        toast.success("Reporte actualizado exitosamente")
+        toast.success("Cambios guardados exitosamente")
+        setHasUnsavedChanges(false)
         fetchReport()
       } else {
         const error = await response.json()
@@ -417,6 +439,7 @@ export default function ReportDetailPage() {
         ? report.supportTypes.filter(t => t !== type)
         : [...report.supportTypes, type]
     })
+    setHasUnsavedChanges(true)
   }
 
   const convertMinutesToDecimal = (minutes: string) => {
@@ -661,69 +684,81 @@ export default function ReportDetailPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card className={hasUnsavedChanges ? "border-amber-500 dark:border-amber-600" : ""}>
             <CardHeader>
-              <CardTitle>Tipos de Soporte</CardTitle>
-              <CardDescription>
-                {isDraft ? "Selecciona los tipos de soporte utilizados (puedes elegir varios)" : "Tipos de soporte utilizados en este reporte"}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <TooltipProvider>
-                <div className="flex flex-wrap gap-2">
-                  {getAllSupportTypes().map(type => {
-                    const info = getSupportTypeInfo(type)
-                    if (!info) return null
-                    const isSelected = report.supportTypes.includes(type)
-
-                    return (
-                      <Tooltip key={type}>
-                        <TooltipTrigger asChild>
-                          <button
-                            type="button"
-                            onClick={() => isDraft && toggleSupportType(type)}
-                            disabled={!isDraft}
-                            className={`px-4 py-2 rounded-lg text-sm font-medium border-2 transition-all ${
-                              isSelected
-                                ? "border-primary shadow-sm scale-105" + " " + info.color
-                                : "border-border bg-background"
-                            } ${isDraft ? "hover:border-muted-foreground" : "cursor-default opacity-75"}`}
-                          >
-                            <span className="mr-1">{info.icon}</span>
-                            {info.label}
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p className="max-w-xs">{info.description}</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    )
-                  })}
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle>Información Adicional</CardTitle>
+                  <CardDescription>
+                    {isDraft ? "Tipos de soporte utilizados y observaciones del reporte" : "Información adicional del reporte"}
+                  </CardDescription>
                 </div>
-              </TooltipProvider>
-              {isDraft && (
-                <Button onClick={handleUpdateReport} className="w-full mt-4" variant="outline">
-                  Guardar Tipos de Soporte
-                </Button>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Observaciones</CardTitle>
+                {hasUnsavedChanges && (
+                  <Badge variant="warning" className="ml-2">
+                    Cambios sin guardar
+                  </Badge>
+                )}
+              </div>
             </CardHeader>
-            <CardContent>
-              <Textarea
-                value={report.observations || ""}
-                onChange={(e) => setReport({ ...report, observations: e.target.value })}
-                placeholder="Agregar observaciones o notas..."
-                rows={4}
-                disabled={!isDraft}
-              />
+            <CardContent className="space-y-6">
+              <div>
+                <Label className="text-base font-semibold mb-3 block">Tipos de Soporte</Label>
+                <TooltipProvider>
+                  <div className="flex flex-wrap gap-2">
+                    {getAllSupportTypes().map(type => {
+                      const info = getSupportTypeInfo(type)
+                      if (!info) return null
+                      const isSelected = report.supportTypes.includes(type)
+
+                      return (
+                        <Tooltip key={type}>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              onClick={() => isDraft && toggleSupportType(type)}
+                              disabled={!isDraft}
+                              className={`px-4 py-2 rounded-lg text-sm font-medium border-2 transition-all ${
+                                isSelected
+                                  ? "border-primary shadow-sm scale-105" + " " + info.color
+                                  : "border-border bg-background"
+                              } ${isDraft ? "hover:border-muted-foreground" : "cursor-default opacity-75"}`}
+                            >
+                              <span className="mr-1">{info.icon}</span>
+                              {info.label}
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p className="max-w-xs">{info.description}</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      )
+                    })}
+                  </div>
+                </TooltipProvider>
+              </div>
+
+              <div>
+                <Label className="text-base font-semibold mb-3 block">Observaciones</Label>
+                <Textarea
+                  value={report.observations || ""}
+                  onChange={(e) => {
+                    setReport({ ...report, observations: e.target.value })
+                    setHasUnsavedChanges(true)
+                  }}
+                  placeholder="Agregar observaciones o notas..."
+                  rows={4}
+                  disabled={!isDraft}
+                />
+              </div>
+
               {isDraft && (
-                <Button onClick={handleUpdateReport} className="w-full mt-4" variant="outline">
-                  Guardar Observaciones
+                <Button
+                  onClick={handleUpdateReport}
+                  className="w-full"
+                  variant={hasUnsavedChanges ? "default" : "outline"}
+                  disabled={!hasUnsavedChanges}
+                >
+                  {hasUnsavedChanges ? "Guardar Cambios" : "Sin cambios para guardar"}
                 </Button>
               )}
             </CardContent>

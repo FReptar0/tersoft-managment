@@ -15,6 +15,8 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Filter, X } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 export interface AdvancedFilters {
   startMonth?: number
@@ -22,6 +24,8 @@ export interface AdvancedFilters {
   endMonth?: number
   endYear?: number
   status: string
+  consultantIds?: string[]
+  clientIds?: string[]
 }
 
 interface AdvancedFilterDialogProps {
@@ -38,13 +42,40 @@ const MONTHS = [
 const CURRENT_YEAR = new Date().getFullYear()
 const YEARS = Array.from({ length: 10 }, (_, i) => CURRENT_YEAR - i)
 
+type Consultant = { id: string; name: string }
+type Client = { id: string; name: string }
+
 export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters }: AdvancedFilterDialogProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [localFilters, setLocalFilters] = useState<AdvancedFilters>(filters)
+  const [consultants, setConsultants] = useState<Consultant[]>([])
+  const [clients, setClients] = useState<Client[]>([])
+  const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
     setLocalFilters(filters)
   }, [filters])
+
+  // Fetch consultants and clients when dialog opens
+  useEffect(() => {
+    if (isOpen && consultants.length === 0) {
+      setIsLoading(true)
+      Promise.all([
+        fetch("/api/users?role=CONSULTANT").then(r => r.json()),
+        fetch("/api/clients").then(r => r.json())
+      ])
+        .then(([consultantsData, clientsData]) => {
+          setConsultants(consultantsData)
+          setClients(clientsData)
+        })
+        .catch(error => {
+          console.error("Error fetching filter options:", error)
+        })
+        .finally(() => {
+          setIsLoading(false)
+        })
+    }
+  }, [isOpen])
 
   const handleApply = () => {
     onFiltersChange(localFilters)
@@ -60,14 +91,32 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
     setIsOpen(false)
   }
 
-  const hasActiveFilters = filters.startMonth || filters.startYear || filters.endMonth || filters.endYear || filters.status !== "ALL"
+  const hasActiveFilters = filters.startMonth || filters.startYear || filters.endMonth || filters.endYear || filters.status !== "ALL" || (filters.consultantIds && filters.consultantIds.length > 0) || (filters.clientIds && filters.clientIds.length > 0)
 
   const getActiveFilterCount = () => {
     let count = 0
     if (filters.startMonth || filters.startYear) count++
     if (filters.endMonth || filters.endYear) count++
     if (filters.status !== "ALL") count++
+    if (filters.consultantIds && filters.consultantIds.length > 0) count++
+    if (filters.clientIds && filters.clientIds.length > 0) count++
     return count
+  }
+
+  const toggleConsultant = (consultantId: string) => {
+    const current = localFilters.consultantIds || []
+    const updated = current.includes(consultantId)
+      ? current.filter(id => id !== consultantId)
+      : [...current, consultantId]
+    setLocalFilters({ ...localFilters, consultantIds: updated.length > 0 ? updated : undefined })
+  }
+
+  const toggleClient = (clientId: string) => {
+    const current = localFilters.clientIds || []
+    const updated = current.includes(clientId)
+      ? current.filter(id => id !== clientId)
+      : [...current, clientId]
+    setLocalFilters({ ...localFilters, clientIds: updated.length > 0 ? updated : undefined })
   }
 
   return (
@@ -83,7 +132,7 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
           )}
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="w-[95vw] sm:max-w-[500px]">
         <DialogHeader>
           <DialogTitle>Filtros Avanzados</DialogTitle>
           <DialogDescription>
@@ -99,14 +148,14 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
               <div className="space-y-2">
                 <Label className="text-sm text-muted-foreground">Mes</Label>
                 <Select
-                  value={localFilters.startMonth?.toString()}
-                  onValueChange={(value) => setLocalFilters({ ...localFilters, startMonth: value ? parseInt(value) : undefined })}
+                  value={localFilters.startMonth?.toString() || "0"}
+                  onValueChange={(value) => setLocalFilters({ ...localFilters, startMonth: value === "0" ? undefined : parseInt(value) })}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Cualquier mes" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">Cualquier mes</SelectItem>
+                    <SelectItem value="0">Cualquier mes</SelectItem>
                     {MONTHS.map((month, index) => (
                       <SelectItem key={index} value={(index + 1).toString()}>
                         {month}
@@ -118,14 +167,14 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
               <div className="space-y-2">
                 <Label className="text-sm text-muted-foreground">Año</Label>
                 <Select
-                  value={localFilters.startYear?.toString()}
-                  onValueChange={(value) => setLocalFilters({ ...localFilters, startYear: value ? parseInt(value) : undefined })}
+                  value={localFilters.startYear?.toString() || "0"}
+                  onValueChange={(value) => setLocalFilters({ ...localFilters, startYear: value === "0" ? undefined : parseInt(value) })}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Cualquier año" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">Cualquier año</SelectItem>
+                    <SelectItem value="0">Cualquier año</SelectItem>
                     {YEARS.map((year) => (
                       <SelectItem key={year} value={year.toString()}>
                         {year}
@@ -144,14 +193,14 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
               <div className="space-y-2">
                 <Label className="text-sm text-muted-foreground">Mes</Label>
                 <Select
-                  value={localFilters.endMonth?.toString()}
-                  onValueChange={(value) => setLocalFilters({ ...localFilters, endMonth: value ? parseInt(value) : undefined })}
+                  value={localFilters.endMonth?.toString() || "0"}
+                  onValueChange={(value) => setLocalFilters({ ...localFilters, endMonth: value === "0" ? undefined : parseInt(value) })}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Cualquier mes" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">Cualquier mes</SelectItem>
+                    <SelectItem value="0">Cualquier mes</SelectItem>
                     {MONTHS.map((month, index) => (
                       <SelectItem key={index} value={(index + 1).toString()}>
                         {month}
@@ -163,14 +212,14 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
               <div className="space-y-2">
                 <Label className="text-sm text-muted-foreground">Año</Label>
                 <Select
-                  value={localFilters.endYear?.toString()}
-                  onValueChange={(value) => setLocalFilters({ ...localFilters, endYear: value ? parseInt(value) : undefined })}
+                  value={localFilters.endYear?.toString() || "0"}
+                  onValueChange={(value) => setLocalFilters({ ...localFilters, endYear: value === "0" ? undefined : parseInt(value) })}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder="Cualquier año" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">Cualquier año</SelectItem>
+                    <SelectItem value="0">Cualquier año</SelectItem>
                     {YEARS.map((year) => (
                       <SelectItem key={year} value={year.toString()}>
                         {year}
@@ -200,11 +249,78 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
             </Select>
           </div>
 
-          {/* Placeholder for Phase 3 - Multi-select filters */}
-          <div className="border-t pt-4">
-            <p className="text-sm text-muted-foreground italic">
-              Filtros adicionales por consultor y cliente estarán disponibles próximamente
-            </p>
+          {/* Consultant Multi-select */}
+          <div className="space-y-3 border-t pt-4">
+            <div className="flex items-center justify-between">
+              <Label className="text-base font-semibold">Consultores</Label>
+              {localFilters.consultantIds && localFilters.consultantIds.length > 0 && (
+                <Badge variant="info" className="text-xs">
+                  {localFilters.consultantIds.length} seleccionado{localFilters.consultantIds.length > 1 ? 's' : ''}
+                </Badge>
+              )}
+            </div>
+            <ScrollArea className="h-[120px] rounded-md border p-3">
+              {isLoading ? (
+                <p className="text-sm text-muted-foreground">Cargando consultores...</p>
+              ) : consultants.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No hay consultores disponibles</p>
+              ) : (
+                <div className="space-y-2">
+                  {consultants.map((consultant) => (
+                    <div key={consultant.id} className="flex items-center space-x-2">
+                      <Checkbox
+                        id={`consultant-${consultant.id}`}
+                        checked={localFilters.consultantIds?.includes(consultant.id)}
+                        onChange={() => toggleConsultant(consultant.id)}
+                      />
+                      <label
+                        htmlFor={`consultant-${consultant.id}`}
+                        className="text-sm font-normal cursor-pointer flex-1"
+                      >
+                        {consultant.name}
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </ScrollArea>
+          </div>
+
+          {/* Client Multi-select */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <Label className="text-base font-semibold">Clientes</Label>
+              {localFilters.clientIds && localFilters.clientIds.length > 0 && (
+                <Badge variant="info" className="text-xs">
+                  {localFilters.clientIds.length} seleccionado{localFilters.clientIds.length > 1 ? 's' : ''}
+                </Badge>
+              )}
+            </div>
+            <ScrollArea className="h-[120px] rounded-md border p-3">
+              {isLoading ? (
+                <p className="text-sm text-muted-foreground">Cargando clientes...</p>
+              ) : clients.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No hay clientes disponibles</p>
+              ) : (
+                <div className="space-y-2">
+                  {clients.map((client) => (
+                    <div key={client.id} className="flex items-center space-x-2">
+                      <Checkbox
+                        id={`client-${client.id}`}
+                        checked={localFilters.clientIds?.includes(client.id)}
+                        onChange={() => toggleClient(client.id)}
+                      />
+                      <label
+                        htmlFor={`client-${client.id}`}
+                        className="text-sm font-normal cursor-pointer flex-1"
+                      >
+                        {client.name}
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </ScrollArea>
           </div>
         </div>
 
@@ -224,9 +340,11 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
 interface ActiveFilterBadgesProps {
   filters: AdvancedFilters
   onRemoveFilter: (filterKey: keyof AdvancedFilters) => void
+  consultantNames?: Record<string, string>
+  clientNames?: Record<string, string>
 }
 
-export function ActiveFilterBadges({ filters, onRemoveFilter }: ActiveFilterBadgesProps) {
+export function ActiveFilterBadges({ filters, onRemoveFilter, consultantNames = {}, clientNames = {} }: ActiveFilterBadgesProps) {
   const badges: { key: keyof AdvancedFilters; label: string }[] = []
 
   if (filters.startMonth && filters.startYear) {
@@ -247,6 +365,16 @@ export function ActiveFilterBadges({ filters, onRemoveFilter }: ActiveFilterBadg
 
   if (filters.status !== "ALL") {
     badges.push({ key: "status", label: filters.status === "PUBLISHED" ? "Publicados" : "Borradores" })
+  }
+
+  if (filters.consultantIds && filters.consultantIds.length > 0) {
+    const count = filters.consultantIds.length
+    badges.push({ key: "consultantIds", label: `${count} Consultor${count > 1 ? 'es' : ''}` })
+  }
+
+  if (filters.clientIds && filters.clientIds.length > 0) {
+    const count = filters.clientIds.length
+    badges.push({ key: "clientIds", label: `${count} Cliente${count > 1 ? 's' : ''}` })
   }
 
   if (badges.length === 0) return null
