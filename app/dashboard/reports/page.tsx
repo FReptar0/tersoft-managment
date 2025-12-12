@@ -798,8 +798,12 @@ export default function ReportsPage() {
                                 </TableHeader>
                                 <TableBody>
                                   {periodReports.map((report) => (
-                                    <TableRow key={report.id} className="transition-colors hover:bg-accent/50">
-                                      <TableCell>
+                                    <TableRow 
+                                      key={report.id} 
+                                      className="cursor-pointer transition-colors hover:bg-accent/50"
+                                      onClick={() => router.push(`/dashboard/reports/${report.id}`)}
+                                    >
+                                      <TableCell onClick={(e) => e.stopPropagation()}>
                                         <Checkbox
                                           checked={selectedReportIds.has(report.id)}
                                           onChange={() => toggleReportSelection(report.id)}
@@ -816,7 +820,7 @@ export default function ReportsPage() {
                                           {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
                                         </Badge>
                                       </TableCell>
-                                      <TableCell className="text-right">
+                                      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                                         <div className="flex justify-end gap-2">
                                           <Button
                                             variant="ghost"
@@ -827,11 +831,6 @@ export default function ReportsPage() {
                                           >
                                             <Download className="h-4 w-4 text-green-600" />
                                           </Button>
-                                          <Link href={`/dashboard/reports/${report.id}`}>
-                                            <Button variant="ghost" size="sm" aria-label="Ver reporte" title="Ver reporte">
-                                              <Eye className="h-4 w-4 text-blue-600" />
-                                            </Button>
-                                          </Link>
                                           {canDeleteReport(report) && (
                                             <Button
                                               variant="ghost"
@@ -854,10 +853,14 @@ export default function ReportsPage() {
                             {/* Mobile Card View */}
                             <div className="md:hidden space-y-3">
                               {periodReports.map((report) => (
-                                <Card key={report.id} className="border-l-4 border-l-blue-400 transition-all hover:shadow-lg hover:border-l-blue-600 overflow-hidden">
+                                <Card 
+                                  key={report.id} 
+                                  className="border-l-4 border-l-blue-400 transition-all hover:shadow-lg hover:border-l-blue-600 overflow-hidden cursor-pointer"
+                                  onClick={() => router.push(`/dashboard/reports/${report.id}`)}
+                                >
                                   <CardContent className="p-4">
                                       <div className="flex items-start justify-between mb-4">
-                                      <div className="flex items-center gap-2">
+                                      <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                                         <Checkbox
                                           checked={selectedReportIds.has(report.id)}
                                           onChange={() => toggleReportSelection(report.id)}
@@ -874,7 +877,7 @@ export default function ReportsPage() {
                                           )}
                                         </Badge>
                                       </div>
-                                      <div className="flex gap-1">
+                                      <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                                         <Button
                                           variant="ghost"
                                           size="sm"
@@ -885,11 +888,6 @@ export default function ReportsPage() {
                                         >
                                           <Download className="h-4 w-4 text-green-600 dark:text-green-400" />
                                         </Button>
-                                        <Link href={`/dashboard/reports/${report.id}`}>
-                                          <Button variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label="Ver reporte" title="Ver reporte">
-                                            <Eye className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                                          </Button>
-                                        </Link>
                                         {canDeleteReport(report) && (
                                           <Button
                                             variant="ghost"

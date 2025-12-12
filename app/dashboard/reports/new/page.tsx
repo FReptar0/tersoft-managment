@@ -200,13 +200,13 @@ export default function NewReportPage() {
                           <button
                             type="button"
                             onClick={() => { toggleSupportType(type); setValidationErrors({ ...validationErrors, supportTypes: "" }) }}
-                            className={`px-4 py-2 rounded-lg text-sm font-medium border-2 transition-all ${
+                            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border-2 transition-all ${
                               isSelected
                                 ? "border-primary shadow-sm scale-105" + " " + info.color
                                 : "border-border bg-background hover:border-muted-foreground"
                             }`}
                           >
-                            <span className="mr-1">{info.icon}</span>
+                            <info.icon className="h-4 w-4" />
                             {info.label}
                           </button>
                         </TooltipTrigger>

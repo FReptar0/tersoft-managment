@@ -543,8 +543,12 @@ export default function UsersPage() {
                   </TableRow>
                 ) : (
                   paginatedUsers.map((user) => (
-                  <TableRow key={user.id}>
-                    <TableCell>
+                  <TableRow 
+                    key={user.id}
+                    className="cursor-pointer hover:bg-muted/50"
+                    onClick={() => canEditUser(user) && openEditDialog(user)}
+                  >
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         checked={selectedIds.has(user.id)}
                         disabled={!canDeleteUser(user)}
@@ -580,18 +584,8 @@ export default function UsersPage() {
                     <TableCell>
                       {new Date(user.createdAt).toLocaleDateString()}
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-2">
-                        {canEditUser(user) && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openEditDialog(user)}
-                            title="Editar usuario"
-                          >
-                            <Pencil className="h-4 w-4 text-blue-600" />
-                          </Button>
-                        )}
                         {canDeleteUser(user) && (
                           <Button
                             variant="ghost"

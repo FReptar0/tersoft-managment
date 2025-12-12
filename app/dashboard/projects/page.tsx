@@ -31,8 +31,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Plus, Trash2, Building2, Download, Loader2, FolderOpen } from "lucide-react"
+import { Plus, Trash2, Building2, Download, Loader2, FolderOpen, FileText } from "lucide-react"
 import { useSession } from "next-auth/react"
+import { useRouter } from "next/navigation"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
 import { Pagination } from "@/components/pagination"
@@ -62,6 +63,7 @@ type Client = {
 }
 
 export default function ProjectsPage() {
+  const router = useRouter()
   const { data: session } = useSession()
   const [projects, setProjects] = useState<Project[]>([])
   const [clients, setClients] = useState<Client[]>([])
@@ -571,8 +573,12 @@ export default function ProjectsPage() {
                   </TableRow>
                 ) : (
                   paginatedProjects.map((project) => (
-                  <TableRow key={project.id}>
-                    <TableCell>
+                  <TableRow 
+                    key={project.id}
+                    className="cursor-pointer hover:bg-muted/50"
+                    onClick={() => router.push(`/dashboard/projects/${project.id}/reports`)}
+                  >
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         checked={selectedIds.has(project.id)}
                         onChange={(e) => {
@@ -598,7 +604,7 @@ export default function ProjectsPage() {
                       {project.description || "-"}
                     </TableCell>
                     <TableCell>{project._count.monthlyReports}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-2">
                         {canDownloadBulk && (
                           <Button

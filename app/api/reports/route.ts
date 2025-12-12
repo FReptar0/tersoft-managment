@@ -22,6 +22,7 @@ export async function GET(request: NextRequest) {
     const endYear = searchParams.get("endYear") ? parseInt(searchParams.get("endYear")!) : null
     const consultantIds = searchParams.get("consultantIds")?.split(",").filter(Boolean) || []
     const clientIds = searchParams.get("clientIds")?.split(",").filter(Boolean) || []
+    const projectIds = searchParams.get("projectIds")?.split(",").filter(Boolean) || []
     const sortField = searchParams.get("sortField") || "date"
     const sortDirection = searchParams.get("sortDirection") || "desc"
 
@@ -84,6 +85,12 @@ export async function GET(request: NextRequest) {
       ...(clientIds.length > 0 && {
         clientId: {
           in: clientIds
+        }
+      }),
+      // Project filter
+      ...(projectIds.length > 0 && {
+        projectId: {
+          in: projectIds
         }
       }),
       // Search filter (search across client name, project name, consultant name)

@@ -717,13 +717,13 @@ export default function ReportDetailPage() {
                               type="button"
                               onClick={() => isDraft && toggleSupportType(type)}
                               disabled={!isDraft}
-                              className={`px-4 py-2 rounded-lg text-sm font-medium border-2 transition-all ${
+                              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border-2 transition-all ${
                                 isSelected
                                   ? "border-primary shadow-sm scale-105" + " " + info.color
                                   : "border-border bg-background"
                               } ${isDraft ? "hover:border-muted-foreground" : "cursor-default opacity-75"}`}
                             >
-                              <span className="mr-1">{info.icon}</span>
+                              <info.icon className="h-4 w-4" />
                               {info.label}
                             </button>
                           </TooltipTrigger>
