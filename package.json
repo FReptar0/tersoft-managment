@@ -9,7 +9,13 @@
     "lint": "eslint",
     "postinstall": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
-    "seed:prod": "tsx prisma/seed.prod.ts"
+    "seed:prod": "tsx prisma/seed.prod.ts",
+    "demo:setup": "tsx scripts/setup-demo-schema.ts",
+    "demo:migrate": "DATABASE_URL=\"$DATABASE_URL&schema=demo\" npx prisma migrate deploy",
+    "demo:seed": "DEMO_MODE=true tsx prisma/seed.ts",
+    "demo:reset": "DEMO_MODE=true npx prisma migrate reset --force",
+    "prod:reset": "DEMO_MODE=false npx prisma migrate reset --force --skip-seed && npm run seed:prod",
+    "prod:seed-only": "DEMO_MODE=false tsx prisma/seed.prod.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
