@@ -1,5 +1,7 @@
 # Demo Mode Guide
 
+⚠️ **SECURITY NOTE:** This file contains placeholder values. Replace `YOUR_PASSWORD_HERE` and `YOUR_HOST_HERE` with actual credentials from your `.env` file. **Never commit real credentials to version control.**
+
 This application supports both **Demo** and **Production** modes using the same database connection but different PostgreSQL schemas.
 
 ## How It Works
@@ -17,13 +19,13 @@ Edit your `.env` file and change the `DATABASE_URL`:
 
 **For Demo Mode:**
 ```env
-DATABASE_URL="postgresql://postgres:+dX7kQqfImkqCxZc+hCfjLFLv2wPe4OJrZTh1v2awNM=@tersoft-managment.cnmntm0xxujx.us-east-2.rds.amazonaws.com:5432/postgres?sslmode=require&schema=demo"
+DATABASE_URL="postgresql://postgres:YOUR_PASSWORD_HERE@YOUR_HOST_HERE:5432/postgres?sslmode=require&schema=demo"
 DEMO_MODE="true"
 ```
 
 **For Production Mode:**
 ```env
-DATABASE_URL="postgresql://postgres:+dX7kQqfImkqCxZc+hCfjLFLv2wPe4OJrZTh1v2awNM=@tersoft-managment.cnmntm0xxujx.us-east-2.rds.amazonaws.com:5432/postgres?sslmode=require&schema=public"
+DATABASE_URL="postgresql://postgres:YOUR_PASSWORD_HERE@YOUR_HOST_HERE:5432/postgres?sslmode=require&schema=public"
 DEMO_MODE="false"
 ```
 
@@ -34,11 +36,11 @@ Set the `DATABASE_URL` environment variable at deployment time:
 **Vercel/Netlify/AWS:**
 ```bash
 # Demo instance
-DATABASE_URL="...schema=demo"
+DATABASE_URL="postgresql://postgres:YOUR_PASSWORD_HERE@YOUR_HOST_HERE:5432/postgres?sslmode=require&schema=demo"
 DEMO_MODE="true"
 
 # Production instance
-DATABASE_URL="...schema=public"
+DATABASE_URL="postgresql://postgres:YOUR_PASSWORD_HERE@YOUR_HOST_HERE:5432/postgres?sslmode=require&schema=public"
 DEMO_MODE="false"
 ```
 
