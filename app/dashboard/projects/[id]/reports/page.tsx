@@ -132,7 +132,7 @@ export default function ProjectReportsPage() {
       setTotalPages(data.pagination.totalPages)
 
       // Expand all years by default
-      const allYears = new Set(data.reports.map((r: Report) => r.year.toString()))
+      const allYears = new Set<string>(data.reports.map((r: Report) => r.year.toString()))
       setExpandedYears(allYears)
     } catch (error) {
       console.error("Error fetching reports:", error)
@@ -586,7 +586,7 @@ export default function ProjectReportsPage() {
                                   <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-2">
                                       <span className="font-medium">{report.consultant.name}</span>
-                                      <Badge variant={report.status === "PUBLISHED" ? "default" : "secondary"}>
+                                      <Badge variant={report.status === "PUBLISHED" ? "success" : "warning"}>
                                         {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
                                       </Badge>
                                     </div>
@@ -634,6 +634,7 @@ export default function ProjectReportsPage() {
         <Pagination
           currentPage={currentPage}
           totalPages={totalPages}
+          totalItems={totalCount}
           onPageChange={setCurrentPage}
           itemsPerPage={itemsPerPage}
           onItemsPerPageChange={(value) => {

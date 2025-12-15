@@ -206,7 +206,7 @@ export default function NewReportPage() {
                                 : "border-border bg-background hover:border-muted-foreground"
                             }`}
                           >
-                            <info.icon className="h-4 w-4" />
+                            <span className="text-lg">{info.icon}</span>
                             {info.label}
                           </button>
                         </TooltipTrigger>

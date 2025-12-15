@@ -723,7 +723,7 @@ export default function ReportDetailPage() {
                                   : "border-border bg-background"
                               } ${isDraft ? "hover:border-muted-foreground" : "cursor-default opacity-75"}`}
                             >
-                              <info.icon className="h-4 w-4" />
+                              <span className="text-lg">{info.icon}</span>
                               {info.label}
                             </button>
                           </TooltipTrigger>

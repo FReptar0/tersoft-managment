@@ -112,7 +112,8 @@ export async function POST(request: NextRequest) {
     const zipFilename = `Reportes_${timestamp}.zip`
 
     // Return the ZIP file
-    return new NextResponse(zipBuffer, {
+    // Convert Buffer to Uint8Array for NextResponse compatibility
+    return new NextResponse(new Uint8Array(zipBuffer), {
       headers: {
         "Content-Type": "application/zip",
         "Content-Disposition": `attachment; filename="${zipFilename}"`,
