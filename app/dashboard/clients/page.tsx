@@ -537,8 +537,12 @@ export default function ClientsPage() {
                   </TableRow>
                 ) : (
                   paginatedClients.map((client) => (
-                  <TableRow key={client.id}>
-                    <TableCell>
+                  <TableRow 
+                    key={client.id}
+                    className="cursor-pointer hover:bg-muted/50"
+                    onClick={() => router.push(`/dashboard/clients/${client.id}`)}
+                  >
+                    <TableCell onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         checked={selectedIds.has(client.id)}
                         onChange={(e) => {
@@ -571,13 +575,8 @@ export default function ClientsPage() {
                     <TableCell>{client.contacts.length}</TableCell>
                     <TableCell>{client._count.projects}</TableCell>
                     <TableCell>{client._count.monthlyReports}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-2">
-                        <Link href={`/dashboard/clients/${client.id}`}>
-                          <Button variant="ghost" size="sm">
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                        </Link>
                         <Button
                           variant="ghost"
                           size="sm"

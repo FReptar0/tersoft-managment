@@ -3,21 +3,167 @@ import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
 import { createReportSchema } from "@/lib/validations"
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await auth()
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
+    // Extract query parameters
+    const { searchParams } = new URL(request.url)
+    const page = parseInt(searchParams.get("page") || "1")
+    const limit = parseInt(searchParams.get("limit") || "20")
+    const search = searchParams.get("search") || ""
+    const status = searchParams.get("status") || "ALL"
+    const startMonth = searchParams.get("startMonth") ? parseInt(searchParams.get("startMonth")!) : null
+    const startYear = searchParams.get("startYear") ? parseInt(searchParams.get("startYear")!) : null
+    const endMonth = searchParams.get("endMonth") ? parseInt(searchParams.get("endMonth")!) : null
+    const endYear = searchParams.get("endYear") ? parseInt(searchParams.get("endYear")!) : null
+    const consultantIds = searchParams.get("consultantIds")?.split(",").filter(Boolean) || []
+    const clientIds = searchParams.get("clientIds")?.split(",").filter(Boolean) || []
+    const projectIds = searchParams.get("projectIds")?.split(",").filter(Boolean) || []
+    const sortField = searchParams.get("sortField") || "date"
+    const sortDirection = searchParams.get("sortDirection") || "desc"
+
+    // Calculate pagination
+    const skip = (page - 1) * limit
+
+    // Build date range filter
+    const dateFilters: any[] = []
+
+    if (startYear && startMonth) {
+      // Filter reports from startYear/startMonth onwards
+      dateFilters.push({
+        OR: [
+          { year: { gt: startYear } },
+          { AND: [{ year: startYear }, { month: { gte: startMonth } }] }
+        ]
+      })
+    } else if (startYear) {
+      dateFilters.push({ year: { gte: startYear } })
+    } else if (startMonth) {
+      dateFilters.push({ month: { gte: startMonth } })
+    }
+
+    if (endYear && endMonth) {
+      // Filter reports up to endYear/endMonth
+      dateFilters.push({
+        OR: [
+          { year: { lt: endYear } },
+          { AND: [{ year: endYear }, { month: { lte: endMonth } }] }
+        ]
+      })
+    } else if (endYear) {
+      dateFilters.push({ year: { lte: endYear } })
+    } else if (endMonth) {
+      dateFilters.push({ month: { lte: endMonth } })
+    }
+
+    // Build where clause
+    const where: any = {
+      deletedAt: null,
+      // Filter based on role - consultants can only see their own reports
+      ...(session.user.role === "CONSULTANT" && {
+        consultantId: session.user.id,
+      }),
+      // Status filter
+      ...(status !== "ALL" && {
+        status: status,
+      }),
+      // Date range filters
+      ...(dateFilters.length > 0 && {
+        AND: dateFilters
+      }),
+      // Consultant filter
+      ...(consultantIds.length > 0 && {
+        consultantId: {
+          in: consultantIds
+        }
+      }),
+      // Client filter
+      ...(clientIds.length > 0 && {
+        clientId: {
+          in: clientIds
+        }
+      }),
+      // Project filter
+      ...(projectIds.length > 0 && {
+        projectId: {
+          in: projectIds
+        }
+      }),
+      // Search filter (search across client name, project name, consultant name)
+      ...(search && {
+        OR: [
+          {
+            client: {
+              name: {
+                contains: search,
+                mode: "insensitive" as const,
+              },
+            },
+          },
+          {
+            project: {
+              name: {
+                contains: search,
+                mode: "insensitive" as const,
+              },
+            },
+          },
+          {
+            consultant: {
+              name: {
+                contains: search,
+                mode: "insensitive" as const,
+              },
+            },
+          },
+        ],
+      }),
+    }
+
+    // Get total count for pagination
+    const totalCount = await prisma.monthlyReport.count({ where })
+
+    // Build orderBy clause based on sortField
+    let orderBy: any = [
+      { year: "desc" },
+      { month: "desc" },
+      { createdAt: "desc" },
+    ]
+
+    if (sortField === "client") {
+      orderBy = [
+        { client: { name: sortDirection } },
+        { year: "desc" },
+        { month: "desc" },
+      ]
+    } else if (sortField === "hours") {
+      orderBy = [
+        { totalHours: sortDirection },
+        { year: "desc" },
+        { month: "desc" },
+      ]
+    } else if (sortField === "status") {
+      orderBy = [
+        { status: sortDirection },
+        { year: "desc" },
+        { month: "desc" },
+      ]
+    } else if (sortField === "consultant") {
+      orderBy = [
+        { consultant: { name: sortDirection } },
+        { year: "desc" },
+        { month: "desc" },
+      ]
+    }
+    // Default is date (year/month desc) which is already set
+
+    // Get paginated reports
     const reports = await prisma.monthlyReport.findMany({
-      where: {
-        deletedAt: null,
-        // Filter based on role - consultants can only see their own reports
-        ...(session.user.role === "CONSULTANT" && {
-          consultantId: session.user.id,
-        }),
-      },
+      where,
       include: {
         client: true,
         project: true,
@@ -46,14 +192,23 @@ export async function GET() {
           },
         },
       },
-      orderBy: [
-        { year: "desc" },
-        { month: "desc" },
-        { createdAt: "desc" },
-      ],
+      orderBy,
+      skip,
+      take: limit,
     })
 
-    return NextResponse.json(reports)
+    // Calculate pagination metadata
+    const totalPages = Math.ceil(totalCount / limit)
+
+    return NextResponse.json({
+      reports,
+      pagination: {
+        page,
+        limit,
+        totalCount,
+        totalPages,
+      },
+    })
   } catch (error) {
     console.error("Error fetching reports:", error)
     return NextResponse.json(

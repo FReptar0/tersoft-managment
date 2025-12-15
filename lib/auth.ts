@@ -44,7 +44,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           email: user.email,
           name: user.name,
           role: user.role,
-          mustChangePassword: user.mustChangePassword
+          mustChangePassword: user.mustChangePassword,
+          canDeletePublishedReports: user.canDeletePublishedReports
         }
       }
     })
@@ -56,6 +57,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.role = user.role
         token.id = user.id
         token.mustChangePassword = user.mustChangePassword
+        token.canDeletePublishedReports = user.canDeletePublishedReports
       }
       return token
     },
@@ -64,6 +66,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         session.user.id = token.sub  // Use token.sub as primary ID
         session.user.role = token.role as UserRole
         session.user.mustChangePassword = token.mustChangePassword as boolean
+        session.user.canDeletePublishedReports = token.canDeletePublishedReports as boolean
       }
       return session
     }

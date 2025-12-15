@@ -4,6 +4,7 @@ declare module "next-auth" {
   interface User {
     role: UserRole
     mustChangePassword?: boolean
+    canDeletePublishedReports?: boolean
   }
 
   interface Session {
@@ -13,6 +14,7 @@ declare module "next-auth" {
       name: string
       role: string
       mustChangePassword?: boolean
+      canDeletePublishedReports?: boolean
     }
   }
 }
@@ -22,5 +24,6 @@ declare module "next-auth/jwt" {
     role: string
     id: string
     mustChangePassword?: boolean
+    canDeletePublishedReports?: boolean
   }
 }

@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Plus, Eye, ChevronDown, ChevronRight, FileText, Trash2 } from "lucide-react"
+import { Plus, Eye, ChevronDown, ChevronRight, FileText, Trash2, FileCheck, RotateCcw, ArrowUpDown, ArrowUp, ArrowDown, Download } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { LoadingSpinner } from "@/components/loading-spinner"
@@ -18,7 +18,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Label } from "@/components/ui/label"
 import { EmptyState } from "@/components/empty-state"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -29,6 +31,10 @@ import {
 } from "@/components/ui/dialog"
 import { toast } from "sonner"
 import { useSession } from "next-auth/react"
+import { Pagination } from "@/components/pagination"
+import { useDebounce } from "@/lib/hooks/use-debounce"
+import { AdvancedFilterDialog, ActiveFilterBadges, type AdvancedFilters } from "@/components/reports/advanced-filter-dialog"
+import { ReportListSkeleton } from "@/components/reports/report-list-skeleton"
 
 type Report = {
   id: string
@@ -58,25 +64,79 @@ export default function ReportsPage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
-  const [statusFilter, setStatusFilter] = useState<string>("ALL")
   const [expandedPeriods, setExpandedPeriods] = useState<Set<string>>(new Set())
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [reportToDelete, setReportToDelete] = useState<Report | null>(null)
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1)
+  const [itemsPerPage, setItemsPerPage] = useState(20)
+  const [totalCount, setTotalCount] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+
+  // Advanced filters state
+  const [advancedFilters, setAdvancedFilters] = useState<AdvancedFilters>({
+    status: "ALL"
+  })
+
+  // Bulk actions state
+  const [selectedReportIds, setSelectedReportIds] = useState<Set<string>>(new Set())
+  const [isBulkActionInProgress, setIsBulkActionInProgress] = useState(false)
+
+  // Sorting state
+  const [sortField, setSortField] = useState<string>("date")
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc")
+
+  // Debounce search term to avoid excessive API calls
+  const debouncedSearch = useDebounce(searchTerm, 500)
 
   const fetchReports = async () => {
     setIsLoading(true)
     setError(null)
     try {
-      const response = await fetch("/api/reports")
+      // Build query parameters
+      const params = new URLSearchParams({
+        page: currentPage.toString(),
+        limit: itemsPerPage.toString(),
+        search: debouncedSearch,
+        status: advancedFilters.status,
+        sortField,
+        sortDirection,
+      })
+
+      // Add advanced filter parameters if set
+      if (advancedFilters.startMonth) {
+        params.append("startMonth", advancedFilters.startMonth.toString())
+      }
+      if (advancedFilters.startYear) {
+        params.append("startYear", advancedFilters.startYear.toString())
+      }
+      if (advancedFilters.endMonth) {
+        params.append("endMonth", advancedFilters.endMonth.toString())
+      }
+      if (advancedFilters.endYear) {
+        params.append("endYear", advancedFilters.endYear.toString())
+      }
+      if (advancedFilters.consultantIds && advancedFilters.consultantIds.length > 0) {
+        params.append("consultantIds", advancedFilters.consultantIds.join(","))
+      }
+      if (advancedFilters.clientIds && advancedFilters.clientIds.length > 0) {
+        params.append("clientIds", advancedFilters.clientIds.join(","))
+      }
+
+      const response = await fetch(`/api/reports?${params.toString()}`)
       if (!response.ok) {
         throw new Error("Failed to load reports")
       }
       const data = await response.json()
-      setReports(data)
+
+      setReports(data.reports)
+      setTotalCount(data.pagination.totalCount)
+      setTotalPages(data.pagination.totalPages)
 
       // Expand all periods by default
       const allPeriodKeys = new Set<string>()
-      data.forEach((report: Report) => {
+      data.reports.forEach((report: Report) => {
         const periodKey = `${report.year}-${String(report.month).padStart(2, '0')}`
         allPeriodKeys.add(periodKey)
       })
@@ -89,26 +149,53 @@ export default function ReportsPage() {
     }
   }
 
+  // Fetch reports when pagination or filters change
   useEffect(() => {
     fetchReports()
-  }, [])
+  }, [currentPage, itemsPerPage, debouncedSearch, advancedFilters])
 
-  // Filter reports
-  const filteredReports = reports.filter(report => {
-    const matchesSearch =
-      report.client.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      report.project.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      report.consultant.name.toLowerCase().includes(searchTerm.toLowerCase())
+  // Reset to page 1 when filters change
+  useEffect(() => {
+    if (currentPage !== 1) {
+      setCurrentPage(1)
+    }
+  }, [debouncedSearch, advancedFilters])
 
-    const matchesStatus =
-      statusFilter === "ALL" ||
-      report.status === statusFilter
+  // Handler functions for advanced filters
+  const handleFiltersChange = (newFilters: AdvancedFilters) => {
+    setAdvancedFilters(newFilters)
+  }
 
-    return matchesSearch && matchesStatus
-  })
+  const handleClearAllFilters = () => {
+    setAdvancedFilters({ status: "ALL" })
+    setSearchTerm("")
+  }
 
-  // Group reports by year and month
-  const groupedReports = filteredReports.reduce((acc, report) => {
+  const handleRemoveFilter = (filterKey: keyof AdvancedFilters) => {
+    const newFilters = { ...advancedFilters }
+
+    // Remove related filters when removing date range
+    if (filterKey === "startMonth" || filterKey === "startYear") {
+      delete newFilters.startMonth
+      delete newFilters.startYear
+    } else if (filterKey === "endMonth" || filterKey === "endYear") {
+      delete newFilters.endMonth
+      delete newFilters.endYear
+    } else if (filterKey === "status") {
+      newFilters.status = "ALL"
+    } else if (filterKey === "consultantIds") {
+      delete newFilters.consultantIds
+    } else if (filterKey === "clientIds") {
+      delete newFilters.clientIds
+    } else {
+      delete newFilters[filterKey]
+    }
+
+    setAdvancedFilters(newFilters)
+  }
+
+  // Group reports by year and month (API already filtered them)
+  const groupedReports = reports.reduce((acc, report) => {
     const year = report.year.toString()
     const monthName = new Date(report.year, report.month - 1).toLocaleString('es-ES', { month: 'long' })
     const periodKey = `${year}-${String(report.month).padStart(2, '0')}`
@@ -136,6 +223,21 @@ export default function ReportsPage() {
       newSet.delete(periodKey)
     } else {
       newSet.add(periodKey)
+    }
+    setExpandedPeriods(newSet)
+  }
+
+  const toggleYear = (year: string) => {
+    const yearPeriods = Object.keys(groupedReports[year])
+    const allExpanded = yearPeriods.every(p => expandedPeriods.has(p))
+    
+    const newSet = new Set(expandedPeriods)
+    if (allExpanded) {
+      // Collapse all periods of this year
+      yearPeriods.forEach(p => newSet.delete(p))
+    } else {
+      // Expand all periods of this year
+      yearPeriods.forEach(p => newSet.add(p))
     }
     setExpandedPeriods(newSet)
   }
@@ -182,6 +284,232 @@ export default function ReportsPage() {
     return session?.user?.role === "CONSULTANT" && report.status === "DRAFT"
   }
 
+  // Sorting
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      // Toggle direction if same field
+      setSortDirection(sortDirection === "asc" ? "desc" : "asc")
+    } else {
+      // Set new field with default desc direction
+      setSortField(field)
+      setSortDirection("desc")
+    }
+  }
+
+  const SortableHeader = ({ field, children }: { field: string; children: React.ReactNode }) => {
+    const isActive = sortField === field
+    return (
+      <TableHead
+        className="cursor-pointer select-none hover:bg-accent/50 transition-colors"
+        onClick={() => handleSort(field)}
+      >
+        <div className="flex items-center gap-2">
+          {children}
+          {isActive ? (
+            sortDirection === "asc" ? (
+              <ArrowUp className="h-4 w-4" />
+            ) : (
+              <ArrowDown className="h-4 w-4" />
+            )
+          ) : (
+            <ArrowUpDown className="h-4 w-4 opacity-50" />
+          )}
+        </div>
+      </TableHead>
+    )
+  }
+
+  // Bulk actions
+  const toggleReportSelection = (reportId: string) => {
+    const newSet = new Set(selectedReportIds)
+    if (newSet.has(reportId)) {
+      newSet.delete(reportId)
+    } else {
+      newSet.add(reportId)
+    }
+    setSelectedReportIds(newSet)
+  }
+
+  const toggleSelectPeriodReports = (periodReports: Report[]) => {
+    const periodReportIds = periodReports.map(r => r.id)
+    const allSelected = periodReportIds.every(id => selectedReportIds.has(id))
+    
+    const newSet = new Set(selectedReportIds)
+    if (allSelected) {
+      // Deselect all reports from this period
+      periodReportIds.forEach(id => newSet.delete(id))
+    } else {
+      // Select all reports from this period
+      periodReportIds.forEach(id => newSet.add(id))
+    }
+    setSelectedReportIds(newSet)
+  }
+
+  const toggleSelectYearReports = (year: string) => {
+    const yearReports = Object.values(groupedReports[year]).flatMap(period => period.reports)
+    const yearReportIds = yearReports.map(r => r.id)
+    const allSelected = yearReportIds.every(id => selectedReportIds.has(id))
+    
+    const newSet = new Set(selectedReportIds)
+    if (allSelected) {
+      // Deselect all reports from this year
+      yearReportIds.forEach(id => newSet.delete(id))
+    } else {
+      // Select all reports from this year
+      yearReportIds.forEach(id => newSet.add(id))
+    }
+    setSelectedReportIds(newSet)
+  }
+
+  const handleBulkAction = async (action: "publish" | "unpublish" | "delete" | "download") => {
+    if (selectedReportIds.size === 0) return
+
+    const actionLabels = {
+      publish: "publicar",
+      unpublish: "despublicar",
+      delete: "eliminar",
+      download: "descargar"
+    }
+
+    if (action === "download") {
+      await handleBulkDownload(Array.from(selectedReportIds))
+      return
+    }
+
+    setIsBulkActionInProgress(true)
+    try {
+      const response = await fetch("/api/reports/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reportIds: Array.from(selectedReportIds),
+          action,
+        }),
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        toast.error(error.error || `Error al ${actionLabels[action]} reportes`)
+        return
+      }
+
+      const result = await response.json()
+      toast.success(result.message)
+      setSelectedReportIds(new Set())
+      fetchReports()
+    } catch (error) {
+      console.error(`Error performing bulk ${action}:`, error)
+      toast.error(`Ocurrió un error al ${actionLabels[action]} reportes`)
+    } finally {
+      setIsBulkActionInProgress(false)
+    }
+  }
+
+  const handleBulkDownload = async (reportIds: string[]) => {
+    if (reportIds.length === 0) return
+
+    setIsBulkActionInProgress(true)
+    try {
+      // Filter only published reports for download
+      const reportsToDownload = reports.filter(r => 
+        reportIds.includes(r.id) && r.status === "PUBLISHED"
+      )
+      
+      const draftReports = reportIds.length - reportsToDownload.length
+
+      if (reportsToDownload.length === 0) {
+        toast.error('Solo se pueden descargar reportes publicados')
+        setIsBulkActionInProgress(false)
+        return
+      }
+
+      if (draftReports > 0) {
+        toast.warning(`${draftReports} reporte${draftReports > 1 ? 's no publicados fueron' : ' no publicado fue'} omitido${draftReports > 1 ? 's' : ''}`)
+      }
+
+      const reportCount = reportsToDownload.length
+      toast.info(`Generando archivo ZIP con ${reportCount} reporte${reportCount > 1 ? 's' : ''}...`)
+
+      // Download all reports as a single ZIP file
+      const response = await fetch('/api/reports/bulk/download', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          reportIds: reportsToDownload.map(r => r.id)
+        }),
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || 'Error al generar la descarga')
+      }
+
+      // Download the ZIP file
+      const blob = await response.blob()
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      
+      // Get filename from Content-Disposition header
+      const contentDisposition = response.headers.get('Content-Disposition')
+      const filenameMatch = contentDisposition?.match(/filename="(.+)"/)
+      const filename = filenameMatch ? filenameMatch[1] : 'reportes.zip'
+      
+      a.download = filename
+      document.body.appendChild(a)
+      a.click()
+      window.URL.revokeObjectURL(url)
+      document.body.removeChild(a)
+
+      toast.success(`${reportCount} reporte${reportCount > 1 ? 's descargados' : ' descargado'} exitosamente`)
+      setSelectedReportIds(new Set())
+    } catch (error) {
+      console.error('Error downloading reports:', error)
+      toast.error('Ocurrió un error al descargar los reportes')
+    } finally {
+      setIsBulkActionInProgress(false)
+    }
+  }
+
+  const handleDownloadSingleReport = async (reportId: string) => {
+    try {
+      // Check if report is published
+      const report = reports.find(r => r.id === reportId)
+      if (report && report.status !== "PUBLISHED") {
+        toast.error('Solo se pueden descargar reportes publicados')
+        return
+      }
+
+      const response = await fetch(`/api/reports/${reportId}/download`)
+      if (response.ok) {
+        const blob = await response.blob()
+        const url = window.URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        
+        const contentDisposition = response.headers.get('Content-Disposition')
+        const filenameMatch = contentDisposition?.match(/filename="(.+)"/)
+        const filename = filenameMatch ? filenameMatch[1] : `reporte-${reportId}.pdf`
+        
+        a.download = filename
+        document.body.appendChild(a)
+        a.click()
+        window.URL.revokeObjectURL(url)
+        document.body.removeChild(a)
+
+        toast.success('Reporte descargado exitosamente')
+      } else {
+        const error = await response.json()
+        toast.error(error.error || 'Error al descargar el reporte')
+      }
+    } catch (error) {
+      console.error('Error downloading report:', error)
+      toast.error('Ocurrió un error al descargar el reporte')
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
@@ -204,44 +532,121 @@ export default function ReportsPage() {
         </div>
       )}
 
-      {!error && isLoading && <LoadingSpinner message="Cargando reportes..." />}
+      {!error && isLoading && <ReportListSkeleton />}
 
       {!error && !isLoading && (
         <>
           {/* Search and Filter UI */}
-          <div className="flex gap-4 mb-6">
-            <Input
-              placeholder="Buscar por cliente, proyecto o consultor..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="max-w-sm"
+          <div className="space-y-4 mb-6">
+            <div className="flex flex-col sm:flex-row gap-4">
+              <Input
+                placeholder="Buscar por cliente, proyecto o consultor..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="sm:max-w-sm"
+              />
+              <div className="flex gap-2">
+                <AdvancedFilterDialog
+                  filters={advancedFilters}
+                  onFiltersChange={handleFiltersChange}
+                  onClearFilters={handleClearAllFilters}
+                />
+                {(searchTerm || advancedFilters.status !== "ALL" || advancedFilters.startMonth || advancedFilters.startYear || advancedFilters.endMonth || advancedFilters.endYear || (advancedFilters.consultantIds && advancedFilters.consultantIds.length > 0) || (advancedFilters.clientIds && advancedFilters.clientIds.length > 0)) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleClearAllFilters}
+                  >
+                    Limpiar todo
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {/* Active Filter Badges */}
+            <ActiveFilterBadges
+              filters={advancedFilters}
+              onRemoveFilter={handleRemoveFilter}
             />
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Estado" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todos</SelectItem>
-                <SelectItem value="PUBLISHED">Publicados</SelectItem>
-                <SelectItem value="DRAFT">Borradores</SelectItem>
-              </SelectContent>
-            </Select>
-            {(searchTerm || statusFilter !== "ALL") && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setSearchTerm("")
-                  setStatusFilter("ALL")
-                }}
-              >
-                Limpiar filtros
-              </Button>
-            )}
           </div>
 
+          {/* Bulk Actions Toolbar */}
+          {selectedReportIds.size > 0 && (
+            <Card className="border-l-4 border-l-blue-500 dark:border-l-blue-400 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/30 dark:to-indigo-950/30 shadow-md">
+              <CardContent className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 py-4">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
+                  <div className="flex items-center gap-2">
+                    <div className="p-2 bg-blue-100 dark:bg-blue-900/50 rounded-md">
+                      <FileText className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-blue-900 dark:text-blue-100">
+                        {selectedReportIds.size} reporte{selectedReportIds.size > 1 ? 's' : ''} seleccionado{selectedReportIds.size > 1 ? 's' : ''}
+                      </div>
+                      <div className="text-xs text-blue-600 dark:text-blue-400">
+                        Elige una acción para aplicar
+                      </div>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSelectedReportIds(new Set())}
+                    className="bg-white dark:bg-gray-800"
+                  >
+                    Cancelar selección
+                  </Button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                  <Button
+                    variant="default"
+                    size="sm"
+                    onClick={() => handleBulkAction("publish")}
+                    disabled={isBulkActionInProgress}
+                    className="flex-1 sm:flex-none"
+                  >
+                    <FileCheck className="h-4 w-4 mr-2" />
+                    Publicar
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleBulkAction("download")}
+                    disabled={isBulkActionInProgress}
+                    className="flex-1 sm:flex-none bg-white dark:bg-gray-800"
+                  >
+                    <Download className="h-4 w-4 mr-2" />
+                    Descargar
+                  </Button>
+                  {(session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleBulkAction("unpublish")}
+                      disabled={isBulkActionInProgress}
+                      className="flex-1 sm:flex-none"
+                    >
+                      <RotateCcw className="h-4 w-4 mr-2" />
+                      Despublicar
+                    </Button>
+                  )}
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => handleBulkAction("delete")}
+                    disabled={isBulkActionInProgress}
+                    className="flex-1 sm:flex-none"
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Eliminar
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           {/* Grouped Reports View */}
-          {reports.length === 0 ? (
+          {totalCount === 0 && !searchTerm && advancedFilters.status === "ALL" && !advancedFilters.startMonth && !advancedFilters.startYear && !advancedFilters.endMonth && !advancedFilters.endYear && (!advancedFilters.consultantIds || advancedFilters.consultantIds.length === 0) && (!advancedFilters.clientIds || advancedFilters.clientIds.length === 0) ? (
             <EmptyState
               icon={FileText}
               title="No hay reportes"
@@ -251,97 +656,303 @@ export default function ReportsPage() {
                 onClick: () => router.push("/dashboard/reports/new")
               }}
             />
-          ) : filteredReports.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              No se encontraron reportes que coincidan con los filtros.
-            </div>
+          ) : totalCount === 0 ? (
+            <Card className="border-dashed">
+              <CardContent className="flex flex-col items-center justify-center py-16">
+                <div className="rounded-full bg-muted p-6 mb-4">
+                  <FileText className="h-12 w-12 text-muted-foreground" />
+                </div>
+                <h3 className="text-lg font-semibold mb-2">No se encontraron reportes</h3>
+                <p className="text-muted-foreground text-center max-w-md mb-6">
+                  No hay reportes que coincidan con los filtros aplicados. Intenta ajustar los criterios de búsqueda.
+                </p>
+                <Button variant="outline" onClick={handleClearAllFilters}>
+                  Limpiar Filtros
+                </Button>
+              </CardContent>
+            </Card>
           ) : (
             <div className="space-y-6">
-              {sortedYears.map(year => (
-                <div key={year} className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <h2 className="text-2xl font-bold">{year}</h2>
-                    <span className="text-sm text-muted-foreground">
-                      ({Object.values(groupedReports[year]).reduce((sum, period) => sum + period.reports.length, 0)} reportes)
-                    </span>
-                  </div>
+              {sortedYears.map(year => {
+                const yearPeriods = Object.keys(groupedReports[year])
+                const allExpanded = yearPeriods.every(p => expandedPeriods.has(p))
+                const yearReports = Object.values(groupedReports[year]).flatMap(period => period.reports)
+                const yearReportIds = yearReports.map(r => r.id)
+                const allYearSelected = yearReportIds.every(id => selectedReportIds.has(id))
+                
+                return (
+                  <div key={year} className="space-y-4">
+                    <div className="flex items-center gap-3 p-4 bg-gradient-to-r from-slate-50 to-slate-100 dark:from-slate-900/50 dark:to-slate-800/50 rounded-lg border border-slate-200 dark:border-slate-700">
+                      <Checkbox
+                        checked={yearReportIds.length > 0 && allYearSelected}
+                        onChange={() => toggleSelectYearReports(year)}
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={`Seleccionar todos los reportes de ${year}`}
+                      />
+                      <div 
+                        className="flex items-center gap-3 flex-1 cursor-pointer hover:opacity-80 transition-opacity"
+                        onClick={() => toggleYear(year)}
+                      >
+                        <div className="p-2 bg-white dark:bg-slate-800 rounded-md shadow-sm">
+                          {allExpanded ? (
+                            <ChevronDown className="h-5 w-5 text-slate-600 dark:text-slate-400" />
+                          ) : (
+                            <ChevronRight className="h-5 w-5 text-slate-600 dark:text-slate-400" />
+                          )}
+                        </div>
+                        <div className="p-2 bg-white dark:bg-slate-800 rounded-md shadow-sm">
+                          <FileText className="h-5 w-5 text-slate-600 dark:text-slate-400" />
+                        </div>
+                        <div>
+                          <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{year}</h2>
+                          <span className="text-sm text-slate-600 dark:text-slate-400">
+                            {yearReports.length} reportes en total
+                          </span>
+                        </div>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleBulkDownload(yearReportIds)
+                        }}
+                        title="Descargar todos los reportes del año"
+                      >
+                        <Download className="h-4 w-4 mr-2" />
+                        Descargar Año
+                      </Button>
+                    </div>
 
                   {Object.entries(groupedReports[year])
                     .sort((a, b) => b[0].localeCompare(a[0])) // Sort months descending
-                    .map(([periodKey, { label, reports: periodReports }]) => (
-                      <Card key={periodKey}>
-                        <CardHeader
-                          className="cursor-pointer hover:bg-accent transition-colors"
-                          onClick={() => togglePeriod(periodKey)}
-                        >
-                          <CardTitle className="text-lg flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              {expandedPeriods.has(periodKey) ? (
-                                <ChevronDown className="h-5 w-5" />
-                              ) : (
-                                <ChevronRight className="h-5 w-5" />
-                              )}
-                              <span>{label}</span>
-                            </div>
-                            <Badge variant="default">{periodReports.length} reportes</Badge>
-                          </CardTitle>
-                        </CardHeader>
+                    .map(([periodKey, { label, reports: periodReports }]) => {
+                      const periodReportIds = periodReports.map(r => r.id)
+                      const allPeriodSelected = periodReportIds.every(id => selectedReportIds.has(id))
+                      
+                      return (
+                        <Card key={periodKey} className="transition-all duration-200 hover:shadow-lg border-l-4 border-l-blue-500 dark:border-l-blue-400">
+                          <CardHeader className="hover:bg-accent/50 transition-all duration-200">
+                            <CardTitle className="text-lg flex items-center justify-between">
+                              <div className="flex items-center gap-3">
+                                <Checkbox
+                                  checked={periodReportIds.length > 0 && allPeriodSelected}
+                                  onChange={() => toggleSelectPeriodReports(periodReports)}
+                                  onClick={(e) => e.stopPropagation()}
+                                  aria-label={`Seleccionar todos los reportes de ${label}`}
+                                />
+                                <div 
+                                  className="flex items-center gap-3 cursor-pointer flex-1"
+                                  onClick={() => togglePeriod(periodKey)}
+                                >
+                                  <div className="p-1.5 rounded-md bg-blue-50 dark:bg-blue-900/30">
+                                    {expandedPeriods.has(periodKey) ? (
+                                      <ChevronDown className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                                    ) : (
+                                      <ChevronRight className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                                    )}
+                                  </div>
+                                  <span className="font-semibold">{label}</span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    handleBulkDownload(periodReportIds)
+                                  }}
+                                  title="Descargar reportes del mes"
+                                >
+                                  <Download className="h-4 w-4" />
+                                </Button>
+                                <Badge variant="info" className="px-3 py-1">
+                                  {periodReports.length} reporte{periodReports.length !== 1 ? 's' : ''}
+                                </Badge>
+                              </div>
+                            </CardTitle>
+                          </CardHeader>
                         {expandedPeriods.has(periodKey) && (
                           <CardContent>
-                            <Table>
-                              <TableHeader>
-                                <TableRow>
-                                  <TableHead>Cliente</TableHead>
-                                  <TableHead>Proyecto</TableHead>
-                                  <TableHead>Consultor</TableHead>
-                                  <TableHead>Actividades</TableHead>
-                                  <TableHead>Horas</TableHead>
-                                  <TableHead>Estado</TableHead>
-                                  <TableHead className="text-right">Acciones</TableHead>
-                                </TableRow>
-                              </TableHeader>
-                              <TableBody>
-                                {periodReports.map((report) => (
-                                  <TableRow key={report.id}>
-                                    <TableCell>{report.client.name}</TableCell>
-                                    <TableCell>{report.project.name}</TableCell>
-                                    <TableCell>{report.consultant.name}</TableCell>
-                                    <TableCell>{report._count.activities}</TableCell>
-                                    <TableCell>{report.totalHours.toFixed(2)}</TableCell>
-                                    <TableCell>
-                                      <Badge variant={report.status === "PUBLISHED" ? "success" : "warning"}>
-                                        {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
-                                      </Badge>
-                                    </TableCell>
-                                    <TableCell className="text-right">
-                                      <div className="flex justify-end gap-2">
-                                        <Link href={`/dashboard/reports/${report.id}`}>
-                                          <Button variant="ghost" size="sm" title="Ver reporte">
-                                            <Eye className="h-4 w-4 text-blue-600" />
+                            {/* Desktop Table View */}
+                            <div className="hidden md:block">
+                              <Table>
+                                <TableHeader>
+                                  <TableRow>
+                                    <TableHead className="w-12">
+                                      <Checkbox
+                                        checked={periodReportIds.length > 0 && allPeriodSelected}
+                                        onChange={() => toggleSelectPeriodReports(periodReports)}
+                                        aria-label={`Seleccionar todos los reportes de ${label}`}
+                                      />
+                                    </TableHead>
+                                    <SortableHeader field="client">Cliente</SortableHeader>
+                                    <TableHead>Proyecto</TableHead>
+                                    <SortableHeader field="consultant">Consultor</SortableHeader>
+                                    <TableHead>Actividades</TableHead>
+                                    <SortableHeader field="hours">Horas</SortableHeader>
+                                    <SortableHeader field="status">Estado</SortableHeader>
+                                    <TableHead className="text-right">Acciones</TableHead>
+                                  </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                  {periodReports.map((report) => (
+                                    <TableRow 
+                                      key={report.id} 
+                                      className="cursor-pointer transition-colors hover:bg-accent/50"
+                                      onClick={() => router.push(`/dashboard/reports/${report.id}`)}
+                                    >
+                                      <TableCell onClick={(e) => e.stopPropagation()}>
+                                        <Checkbox
+                                          checked={selectedReportIds.has(report.id)}
+                                          onChange={() => toggleReportSelection(report.id)}
+                                          aria-label={`Seleccionar reporte de ${report.client.name}`}
+                                        />
+                                      </TableCell>
+                                      <TableCell>{report.client.name}</TableCell>
+                                      <TableCell>{report.project.name}</TableCell>
+                                      <TableCell>{report.consultant.name}</TableCell>
+                                      <TableCell>{report._count.activities}</TableCell>
+                                      <TableCell>{report.totalHours.toFixed(2)}</TableCell>
+                                      <TableCell>
+                                        <Badge role="status" variant={report.status === "PUBLISHED" ? "success" : "warning"}>
+                                          {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
+                                        </Badge>
+                                      </TableCell>
+                                      <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                                        <div className="flex justify-end gap-2">
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => handleDownloadSingleReport(report.id)}
+                                            aria-label="Descargar reporte"
+                                            title="Descargar reporte"
+                                          >
+                                            <Download className="h-4 w-4 text-green-600" />
                                           </Button>
-                                        </Link>
+                                          {canDeleteReport(report) && (
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              onClick={() => openDeleteDialog(report)}
+                                              aria-label="Eliminar reporte"
+                                              title="Eliminar reporte"
+                                            >
+                                              <Trash2 className="h-4 w-4 text-red-600" />
+                                            </Button>
+                                          )}
+                                        </div>
+                                      </TableCell>
+                                    </TableRow>
+                                  ))}
+                                </TableBody>
+                              </Table>
+                            </div>
+
+                            {/* Mobile Card View */}
+                            <div className="md:hidden space-y-3">
+                              {periodReports.map((report) => (
+                                <Card 
+                                  key={report.id} 
+                                  className="border-l-4 border-l-blue-400 transition-all hover:shadow-lg hover:border-l-blue-600 overflow-hidden cursor-pointer"
+                                  onClick={() => router.push(`/dashboard/reports/${report.id}`)}
+                                >
+                                  <CardContent className="p-4">
+                                      <div className="flex items-start justify-between mb-4">
+                                      <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                                        <Checkbox
+                                          checked={selectedReportIds.has(report.id)}
+                                          onChange={() => toggleReportSelection(report.id)}
+                                          aria-label={`Seleccionar reporte de ${report.client.name}`}
+                                        />
+                                        <Badge role="status" variant={report.status === "PUBLISHED" ? "success" : "warning"} className="shadow-sm">
+                                          {report.status === "PUBLISHED" ? (
+                                            <>
+                                              <FileCheck className="h-3 w-3 mr-1" />
+                                              Publicado
+                                            </>
+                                          ) : (
+                                            "Borrador"
+                                          )}
+                                        </Badge>
+                                      </div>
+                                      <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          className="h-8 w-8 p-0"
+                                          onClick={() => handleDownloadSingleReport(report.id)}
+                                          aria-label="Descargar reporte"
+                                          title="Descargar reporte"
+                                        >
+                                          <Download className="h-4 w-4 text-green-600 dark:text-green-400" />
+                                        </Button>
                                         {canDeleteReport(report) && (
                                           <Button
                                             variant="ghost"
                                             size="sm"
+                                            className="h-8 w-8 p-0"
                                             onClick={() => openDeleteDialog(report)}
+                                            aria-label="Eliminar reporte"
                                             title="Eliminar reporte"
                                           >
-                                            <Trash2 className="h-4 w-4 text-red-600" />
+                                            <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
                                           </Button>
                                         )}
                                       </div>
-                                    </TableCell>
-                                  </TableRow>
-                                ))}
-                              </TableBody>
-                            </Table>
+                                    </div>
+                                    <div className="space-y-3">
+                                      <div className="bg-gradient-to-r from-blue-50/50 to-transparent dark:from-blue-950/20 p-3 rounded-md border border-blue-100 dark:border-blue-900/30">
+                                        <div className="text-xs text-blue-600 dark:text-blue-400 font-medium mb-1">Cliente</div>
+                                        <div className="font-semibold text-sm">{report.client.name}</div>
+                                      </div>
+                                      <div className="grid grid-cols-2 gap-3">
+                                        <div className="bg-slate-50 dark:bg-slate-900/30 p-2.5 rounded-md">
+                                          <div className="text-xs text-muted-foreground mb-1">Proyecto</div>
+                                          <div className="font-medium text-sm line-clamp-1">{report.project.name}</div>
+                                        </div>
+                                        <div className="bg-slate-50 dark:bg-slate-900/30 p-2.5 rounded-md">
+                                          <div className="text-xs text-muted-foreground mb-1">Consultor</div>
+                                          <div className="font-medium text-sm line-clamp-1">{report.consultant.name}</div>
+                                        </div>
+                                      </div>
+                                      <div className="flex gap-3 pt-2 border-t border-dashed">
+                                        <div className="flex-1 text-center p-2 bg-green-50 dark:bg-green-950/20 rounded-md border border-green-200 dark:border-green-900/30">
+                                          <div className="text-xs text-green-600 dark:text-green-400 mb-0.5">Actividades</div>
+                                          <div className="font-bold text-lg text-green-700 dark:text-green-300">{report._count.activities}</div>
+                                        </div>
+                                        <div className="flex-1 text-center p-2 bg-purple-50 dark:bg-purple-950/20 rounded-md border border-purple-200 dark:border-purple-900/30">
+                                          <div className="text-xs text-purple-600 dark:text-purple-400 mb-0.5">Horas</div>
+                                          <div className="font-bold text-lg text-purple-700 dark:text-purple-300">{report.totalHours.toFixed(2)}</div>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </CardContent>
+                                </Card>
+                              ))}
+                            </div>
                           </CardContent>
                         )}
                       </Card>
-                    ))}
+                    )}
+                  )}
                 </div>
-              ))}
+                )
+              })}
+
+              {/* Pagination */}
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={totalCount}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                onItemsPerPageChange={(newLimit) => {
+                  setItemsPerPage(newLimit)
+                  setCurrentPage(1) // Reset to page 1 when changing items per page
+                }}
+              />
             </div>
           )}
         </>
