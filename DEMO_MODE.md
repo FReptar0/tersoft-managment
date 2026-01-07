@@ -23,7 +23,6 @@ DATABASE_URL="postgresql://postgres:YOUR_PASSWORD_HERE@YOUR_HOST_HERE:5432/postg
 DEMO_MODE="true"
 ```
 
-
 **For Production Mode:**
 ```env
 DATABASE_URL="postgresql://postgres:YOUR_PASSWORD_HERE@YOUR_HOST_HERE:5432/postgres?sslmode=require&schema=public"
