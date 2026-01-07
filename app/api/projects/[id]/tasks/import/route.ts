@@ -51,6 +51,7 @@ export async function POST(
     const parseResult = await parseCSV(csvContent)
 
     if (!parseResult.success) {
+      console.error("CSV parsing failed:", parseResult.errors)
       return NextResponse.json(
         {
           error: "Failed to parse CSV",
@@ -74,17 +75,24 @@ export async function POST(
 
     // Sort tasks hierarchically (parents before children)
     const sortedTasks = sortTasksHierarchically(parseResult.tasks)
+    console.log(`Importing ${sortedTasks.length} tasks...`)
 
     // Create tasks in order (using transaction)
     const createdTasks: any[] = []
     const wbsCodeToIdMap = new Map<string, string>()
 
+    // Increase transaction timeout for large imports (default is 5s, we set to 60s)
     await prisma.$transaction(async (tx) => {
-      for (const parsedTask of sortedTasks) {
+      for (let i = 0; i < sortedTasks.length; i++) {
+        const parsedTask = sortedTasks[i]
+
         // Find parent task ID if parent code exists
         let parentTaskId: string | null = null
         if (parsedTask.parentCode) {
           parentTaskId = wbsCodeToIdMap.get(parsedTask.parentCode) || null
+          if (!parentTaskId) {
+            throw new Error(`Parent task with WBS code "${parsedTask.parentCode}" not found in map`)
+          }
         }
 
         // Create task
@@ -116,11 +124,16 @@ export async function POST(
         wbsCodeToIdMap.set(parsedTask.wbsCode, task.id)
         createdTasks.push(task)
       }
+    }, {
+      maxWait: 60000, // 60 seconds max wait time
+      timeout: 60000, // 60 seconds timeout
     })
 
     // Count statistics
     const rootTasks = createdTasks.filter((t) => !t.parentTaskId)
     const subtasks = createdTasks.filter((t) => t.parentTaskId)
+
+    console.log(`Successfully imported ${createdTasks.length} tasks (${rootTasks.length} root, ${subtasks.length} subtasks)`)
 
     return NextResponse.json({
       success: true,
@@ -134,7 +147,10 @@ export async function POST(
   } catch (error) {
     console.error("Error importing tasks:", error)
     return NextResponse.json(
-      { error: "Failed to import tasks" },
+      {
+        error: "Failed to import tasks",
+        details: error instanceof Error ? error.message : "Unknown error"
+      },
       { status: 500 }
     )
   }

@@ -1,0 +1,22 @@
+Code,Name,Description
+1,Fase de Planificacion,Planificacion inicial del proyecto
+1.1,Analisis de Requisitos,Recopilacion y analisis de requisitos del cliente
+1.2,Diseno de Arquitectura,Definicion de la arquitectura del sistema
+1.3,Plan de Proyecto,Creacion del plan detallado del proyecto
+2,Fase de Desarrollo,Desarrollo de la solucion
+2.1,Configuracion del Entorno,Preparacion del entorno de desarrollo
+2.2,Desarrollo Backend,Implementacion de la logica del servidor
+2.2.1,API REST,Desarrollo de endpoints de la API
+2.2.2,Base de Datos,Diseno e implementacion de la base de datos
+2.3,Desarrollo Frontend,Implementacion de la interfaz de usuario
+2.3.1,Componentes UI,Desarrollo de componentes reutilizables
+2.3.2,Integracion API,Conexion con el backend
+3,Fase de Pruebas,Validacion y aseguramiento de calidad
+3.1,Pruebas Unitarias,Pruebas de componentes individuales
+3.2,Pruebas de Integracion,Pruebas de integracion entre modulos
+3.3,Pruebas de Usuario,Validacion con usuarios finales
+4,Fase de Despliegue,Puesta en produccion
+4.1,Preparacion de Produccion,Configuracion del entorno de produccion
+4.2,Migracion de Datos,Transferencia de datos al nuevo sistema
+4.3,Capacitacion,Entrenamiento de usuarios finales
+4.4,Go-Live,Lanzamiento oficial del sistema

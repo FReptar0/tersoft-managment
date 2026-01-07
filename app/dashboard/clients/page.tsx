@@ -70,11 +70,16 @@ export default function ClientsPage() {
   const [itemsPerPage, setItemsPerPage] = useState(20)
   const [sortField, setSortField] = useState<string | null>(null)
   const [sortDirection, setSortDirection] = useState<"asc" | "desc" | null>(null)
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{
+    name: string
+    type: string
+    email: string | null
+    phone: string | null
+  }>({
     name: "",
     type: "INDIVIDUAL",
-    email: "",
-    phone: "",
+    email: null,
+    phone: null,
   })
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
 
@@ -319,7 +324,7 @@ export default function ClientsPage() {
                     onValueChange={(value) => {
                       // Clear email and phone when switching to COMPANY
                       if (value === "COMPANY") {
-                        setFormData({ ...formData, type: value, email: "", phone: "" })
+                        setFormData({ ...formData, type: value, email: null, phone: null })
                       } else {
                         setFormData({ ...formData, type: value })
                       }
@@ -359,9 +364,10 @@ export default function ClientsPage() {
                       <Input
                         id="email"
                         type="email"
-                        value={formData.email}
+                        value={formData.email || ""}
                         onChange={(e) => {
-                          setFormData({ ...formData, email: e.target.value })
+                          const value = e.target.value || null
+                          setFormData({ ...formData, email: value })
                           setValidationErrors({
                             ...validationErrors,
                             email: validateEmail(e.target.value)
@@ -370,7 +376,7 @@ export default function ClientsPage() {
                         onBlur={() => {
                           setValidationErrors({
                             ...validationErrors,
-                            email: validateEmail(formData.email)
+                            email: validateEmail(formData.email || "")
                           })
                         }}
                         className={validationErrors.email ? "border-destructive" : ""}
@@ -381,9 +387,10 @@ export default function ClientsPage() {
                       <Label htmlFor="phone">Teléfono</Label>
                       <Input
                         id="phone"
-                        value={formData.phone}
+                        value={formData.phone || ""}
                         onChange={(e) => {
-                          setFormData({ ...formData, phone: e.target.value })
+                          const value = e.target.value || null
+                          setFormData({ ...formData, phone: value })
                           setValidationErrors({ ...validationErrors, phone: "" })
                         }}
                         className={validationErrors.phone ? "border-destructive" : ""}

@@ -1,0 +1,72 @@
+Code,Name,Description
+1,Sistema de Gestion de Proyectos,Desarrollo completo del sistema de gestion
+1.1,Investigacion y Analisis,Fase de investigacion inicial
+1.1.1,Analisis de Mercado,Estudio de soluciones competidoras
+1.1.2,Entrevistas con Stakeholders,Recopilacion de requisitos mediante entrevistas
+1.1.3,Definicion de Alcance,Documentacion del alcance del proyecto
+1.2,Diseno del Sistema,Fase de diseno arquitectonico
+1.2.1,Arquitectura de Software,Definicion de patrones y estructura
+1.2.2,Diseno de Base de Datos,Modelado de entidades y relaciones
+1.2.3,Diseno de UI/UX,Wireframes y prototipos de interfaz
+1.2.4,Diseno de API,Especificacion de endpoints y contratos
+2,Infraestructura y DevOps,Configuracion de infraestructura
+2.1,Configuracion de Servidores,Setup de servidores y hosting
+2.1.1,Servidor de Desarrollo,Ambiente para desarrollo
+2.1.2,Servidor de Staging,Ambiente de pre-produccion
+2.1.3,Servidor de Produccion,Ambiente productivo
+2.2,CI/CD Pipeline,Automatizacion de despliegues
+2.2.1,GitHub Actions Setup,Configuracion de workflows
+2.2.2,Tests Automatizados,Integracion de suite de pruebas
+2.2.3,Deploy Automatizado,Scripts de despliegue automatico
+3,Desarrollo Backend,Implementacion del servidor
+3.1,Autenticacion y Autorizacion,Sistema de seguridad
+3.1.1,Login y Registro,Endpoints de autenticacion
+3.1.2,Gestion de Roles,Sistema RBAC
+3.1.3,Tokens JWT,Implementacion de tokens
+3.2,Modulo de Proyectos,Gestion de proyectos
+3.2.1,CRUD de Proyectos,Operaciones basicas
+3.2.2,Asignacion de Tareas,Funcionalidad de asignacion
+3.2.3,Tracking de Progreso,Seguimiento de avance
+3.3,Modulo de Reportes,Sistema de reporteria
+3.3.1,Generacion de Reportes,Motor de generacion
+3.3.2,Exportacion PDF,Funcionalidad de exportacion
+3.3.3,Dashboard Analytics,Panel de metricas
+4,Desarrollo Frontend,Implementacion de interfaz
+4.1,Componentes Base,Libreria de componentes
+4.1.1,Sistema de Diseno,Tokens y variables de diseno
+4.1.2,Componentes UI,Botones inputs cards etc
+4.1.3,Layouts,Estructuras de pagina
+4.2,Vistas de Aplicacion,Paginas principales
+4.2.1,Vista de Dashboard,Pagina principal
+4.2.2,Vista de Proyectos,Listado y detalle de proyectos
+4.2.3,Vista de Tareas,Gestion de tareas Kanban y Gantt
+4.2.4,Vista de Reportes,Visualizacion de informes
+4.3,Estado Global,Gestion de estado
+4.3.1,Context API Setup,Configuracion de contextos
+4.3.2,Hooks Personalizados,Custom hooks reutilizables
+5,Testing y QA,Aseguramiento de calidad
+5.1,Pruebas Unitarias,Tests de componentes
+5.1.1,Tests Backend,Tests de API y servicios
+5.1.2,Tests Frontend,Tests de componentes React
+5.2,Pruebas de Integracion,Tests end-to-end
+5.2.1,Playwright Setup,Configuracion de E2E
+5.2.2,Flujos Criticos,Tests de flujos principales
+5.3,Pruebas de Performance,Optimizacion
+5.3.1,Lighthouse Audit,Auditoria de rendimiento
+5.3.2,Load Testing,Pruebas de carga
+6,Documentacion,Documentacion del proyecto
+6.1,Documentacion Tecnica,Docs para desarrolladores
+6.1.1,README,Documentacion principal
+6.1.2,API Docs,Documentacion de API
+6.1.3,Guia de Contribucion,Guidelines para colaboradores
+6.2,Documentacion de Usuario,Manuales para usuarios
+6.2.1,Manual de Usuario,Guia de uso del sistema
+6.2.2,Video Tutoriales,Material audiovisual
+7,Despliegue y Lanzamiento,Puesta en produccion
+7.1,Preparacion Final,Ultimos ajustes
+7.1.1,Migracion de Datos,Transferencia de datos reales
+7.1.2,Configuracion de Produccion,Setup de variables de entorno
+7.2,Lanzamiento,Go-live del sistema
+7.2.1,Deploy a Produccion,Despliegue final
+7.2.2,Monitoreo Post-Launch,Vigilancia de metricas
+7.2.3,Soporte Inmediato,Atencion a incidencias iniciales

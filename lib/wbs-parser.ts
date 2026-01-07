@@ -51,13 +51,18 @@ export function parseCSV(csvContent: string): Promise<WBSParseResult> {
         const rows = results.data.filter((row, index) => {
           // Skip if row is empty or appears to be a header
           if (!row || row.length < 2) return false
-          if (
-            index === 0 &&
-            (row[0]?.toLowerCase() === "id" ||
-              row[0]?.toLowerCase() === "wbs" ||
-              row[0]?.toLowerCase() === "código")
-          ) {
-            return false
+          if (index === 0) {
+            const firstCell = row[0]?.toLowerCase() || ""
+            // Check if it looks like a header
+            if (
+              firstCell.includes("code") ||
+              firstCell.includes("id") ||
+              firstCell.includes("wbs") ||
+              firstCell.includes("código") ||
+              firstCell.includes("codigo")
+            ) {
+              return false
+            }
           }
           return true
         })

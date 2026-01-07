@@ -12,8 +12,9 @@ import {
 } from "@/components/ui/dialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { toast } from "sonner"
-import { Upload, FileText, Loader2, CheckCircle, AlertCircle } from "lucide-react"
+import { Upload, FileText, Loader2, CheckCircle, AlertCircle, Download } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
+import Link from "next/link"
 
 type WBSImportDialogProps = {
   projectId: string
@@ -140,7 +141,7 @@ export function WBSImportDialog({
         <DialogHeader>
           <DialogTitle>Importar WBS desde CSV</DialogTitle>
           <DialogDescription>
-            Sube un archivo CSV con las columnas: ID (Código WBS), Entregable, Descripción
+            Sube un archivo CSV con las columnas: Code, Name, Description
           </DialogDescription>
         </DialogHeader>
 
@@ -194,13 +195,37 @@ export function WBSImportDialog({
             <AlertDescription className="text-sm">
               <strong>Formato CSV:</strong>
               <ul className="mt-2 space-y-1 list-disc list-inside">
-                <li>Columna 1: Código WBS (e.g., 1.1, 1.1.1, 1.1.2)</li>
-                <li>Columna 2: Nombre de la tarea / Entregable</li>
-                <li>Columna 3: Descripción (opcional)</li>
+                <li>Columna 1: Code - Código WBS (ej: 1.1, 1.1.1, 1.1.2)</li>
+                <li>Columna 2: Name - Nombre de la tarea</li>
+                <li>Columna 3: Description - Descripción (opcional)</li>
               </ul>
               <p className="mt-2 text-muted-foreground">
-                La estructura jerárquica se detectará automáticamente a partir de los códigos WBS.
+                La estructura jerárquica se detectará automáticamente a partir de los códigos.
               </p>
+
+              {/* Download Template Links */}
+              <div className="mt-4 flex flex-col sm:flex-row gap-2">
+                <Link
+                  href="/templates/wbs-template.csv"
+                  download="plantilla-wbs.csv"
+                  className="inline-flex"
+                >
+                  <Button variant="outline" size="sm" className="w-full sm:w-auto">
+                    <Download className="mr-2 h-4 w-4" />
+                    Descargar Plantilla
+                  </Button>
+                </Link>
+                <Link
+                  href="/templates/wbs-test-example.csv"
+                  download="ejemplo-wbs-completo.csv"
+                  className="inline-flex"
+                >
+                  <Button variant="outline" size="sm" className="w-full sm:w-auto">
+                    <FileText className="mr-2 h-4 w-4" />
+                    Ejemplo Completo
+                  </Button>
+                </Link>
+              </div>
             </AlertDescription>
           </Alert>
 

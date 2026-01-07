@@ -41,15 +41,31 @@ export const updateActivitySchema = z.object({
 export const createClientSchema = z.object({
   name: z.string().min(1, "Name is required").max(255, "Name must be less than 255 characters"),
   type: z.nativeEnum(ClientType),
-  email: z.string().email("Invalid email format").optional().nullable(),
-  phone: z.string().min(1).max(50).optional().nullable(),
+  email: z.union([
+    z.string().email("Invalid email format"),
+    z.literal(""),
+    z.null(),
+  ]).optional(),
+  phone: z.union([
+    z.string().min(1).max(50),
+    z.literal(""),
+    z.null(),
+  ]).optional(),
 })
 
 export const updateClientSchema = z.object({
   name: z.string().min(1).max(255).optional(),
   type: z.nativeEnum(ClientType).optional(),
-  email: z.string().email().optional().nullable(),
-  phone: z.string().min(1).max(50).optional().nullable(),
+  email: z.union([
+    z.string().email("Invalid email format"),
+    z.literal(""),
+    z.null(),
+  ]).optional(),
+  phone: z.union([
+    z.string().min(1).max(50),
+    z.literal(""),
+    z.null(),
+  ]).optional(),
 })
 
 // Contact validation schemas
