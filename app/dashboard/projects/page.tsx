@@ -573,10 +573,10 @@ export default function ProjectsPage() {
                   </TableRow>
                 ) : (
                   paginatedProjects.map((project) => (
-                  <TableRow 
+                  <TableRow
                     key={project.id}
                     className="cursor-pointer hover:bg-muted/50"
-                    onClick={() => router.push(`/dashboard/projects/${project.id}/reports`)}
+                    onClick={() => router.push(`/dashboard/projects/${project.id}`)}
                   >
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <Checkbox

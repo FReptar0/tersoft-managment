@@ -1,0 +1,845 @@
+"use client"
+
+import React, { useState, useEffect } from "react"
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Progress } from "@/components/ui/progress"
+import { TaskStatusBadge } from "./task-status-badge"
+import { TaskPriorityBadge } from "./task-priority-badge"
+import { Separator } from "@/components/ui/separator"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
+  Save,
+  X,
+  Send,
+  User,
+  Calendar,
+  Clock,
+  FileText,
+  Hash,
+  Trash2,
+} from "lucide-react"
+import { format } from "date-fns"
+import { toast } from "sonner"
+
+type TaskStatus = "TODO" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "DONE" | "CANCELLED"
+type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT"
+
+type Task = {
+  id: string
+  name: string
+  description: string | null
+  wbsCode: string | null
+  status: TaskStatus
+  priority: TaskPriority
+  progress: number
+  startDate: string | null
+  endDate: string | null
+  parentTaskId: string | null
+  assignee: {
+    id: string
+    name: string
+    email: string
+  } | null
+  creator: {
+    id: string
+    name: string
+    email: string
+  }
+  parentTask: {
+    id: string
+    name: string
+    wbsCode: string | null
+  } | null
+  _count: {
+    subtasks: number
+  }
+  createdAt?: string
+  updatedAt?: string
+}
+
+type Comment = {
+  id: string
+  content: string
+  createdAt: string
+  user: {
+    id: string
+    name: string
+    email: string
+  }
+}
+
+type TaskDetailPanelProps = {
+  task: Task | null
+  tasks: Task[]
+  isOpen: boolean
+  onClose: () => void
+  onUpdate: () => void
+  onDelete?: (taskId: string) => void
+  projectId: string
+  onTaskNavigate: (task: Task) => void
+}
+
+export function TaskDetailPanel({
+  task,
+  tasks,
+  isOpen,
+  onClose,
+  onUpdate,
+  onDelete,
+  projectId,
+  onTaskNavigate,
+}: TaskDetailPanelProps) {
+  const [isEditing, setIsEditing] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [comments, setComments] = useState<Comment[]>([])
+  const [newComment, setNewComment] = useState("")
+  const [isLoadingComments, setIsLoadingComments] = useState(false)
+  const [users, setUsers] = useState<Array<{ id: string; name: string; email: string }>>([])
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+
+  const [formData, setFormData] = useState({
+    name: "",
+    description: "",
+    wbsCode: "",
+    status: "TODO" as TaskStatus,
+    priority: "MEDIUM" as TaskPriority,
+    startDate: "",
+    endDate: "",
+    progress: 0,
+    assigneeId: "",
+  })
+
+  // Fetch users for assignment
+  useEffect(() => {
+    const fetchUsers = async () => {
+      try {
+        const response = await fetch("/api/users")
+        if (response.ok) {
+          const data = await response.json()
+          setUsers(Array.isArray(data) ? data : [])
+        }
+      } catch (error) {
+        console.error("Error fetching users:", error)
+      }
+    }
+    if (isOpen) {
+      fetchUsers()
+    }
+  }, [isOpen])
+
+  // Load task data when task changes
+  useEffect(() => {
+    if (task) {
+      setFormData({
+        name: task.name,
+        description: task.description || "",
+        wbsCode: task.wbsCode || "",
+        status: task.status,
+        priority: task.priority,
+        startDate: task.startDate ? task.startDate.split("T")[0] : "",
+        endDate: task.endDate ? task.endDate.split("T")[0] : "",
+        progress: task.progress,
+        assigneeId: task.assignee?.id || "",
+      })
+      // Reset edit mode when task changes
+      setIsEditing(false)
+      // Load comments
+      loadComments()
+    }
+  }, [task])
+
+  // Reset edit mode when panel closes
+  useEffect(() => {
+    if (!isOpen) {
+      setIsEditing(false)
+    }
+  }, [isOpen])
+
+  const loadComments = async () => {
+    if (!task) return
+    setIsLoadingComments(true)
+    try {
+      const response = await fetch(`/api/projects/${projectId}/tasks/${task.id}/comments`)
+      if (response.ok) {
+        const data = await response.json()
+        setComments(data.comments || [])
+      }
+    } catch (error) {
+      console.error("Error loading comments:", error)
+    } finally {
+      setIsLoadingComments(false)
+    }
+  }
+
+  const handleSave = async () => {
+    if (!task) return
+
+    const hasChildren = subtasks.length > 0
+
+    // If task has children and status is being changed to DONE or BLOCKED, cascade to children
+    if (hasChildren && formData.status !== task.status) {
+      if (formData.status === "DONE") {
+        if (!confirm("Al marcar esta tarea como completada, todas las subtareas también se marcarán como completadas. ¿Continuar?")) {
+          return
+        }
+      } else if (formData.status === "BLOCKED") {
+        if (!confirm("Al marcar esta tarea como bloqueada, todas las subtareas también se marcarán como bloqueadas. ¿Continuar?")) {
+          return
+        }
+      }
+    }
+
+    setIsSaving(true)
+    try {
+      // Build update payload - exclude progress if task has children (auto-calculated)
+      const dataToSend: any = {
+        taskId: task.id,
+        ...formData,
+        assigneeId: formData.assigneeId || null,
+        startDate: formData.startDate || null,
+        endDate: formData.endDate || null,
+      }
+
+      // Remove progress if task has children (it will be auto-calculated)
+      if (hasChildren) {
+        delete dataToSend.progress
+      }
+
+      const response = await fetch(`/api/projects/${projectId}/tasks`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(dataToSend),
+      })
+
+      if (!response.ok) {
+        throw new Error("Failed to update task")
+      }
+
+      toast.success("Tarea actualizada exitosamente")
+      setIsEditing(false)
+      onUpdate()
+    } catch (error) {
+      console.error("Error updating task:", error)
+      toast.error("Error al actualizar la tarea")
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  const handleAddComment = async () => {
+    if (!task || !newComment.trim()) return
+
+    try {
+      const response = await fetch(`/api/projects/${projectId}/tasks/${task.id}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: newComment }),
+      })
+
+      if (!response.ok) {
+        throw new Error("Failed to add comment")
+      }
+
+      setNewComment("")
+      loadComments()
+      toast.success("Comment added")
+    } catch (error) {
+      console.error("Error adding comment:", error)
+      toast.error("Failed to add comment")
+    }
+  }
+
+  const getInitials = (name: string) => {
+    return name
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .toUpperCase()
+      .substring(0, 2)
+  }
+
+  const getSubtasks = () => {
+    if (!task) return []
+    return tasks.filter((t) => t.parentTaskId === task.id)
+  }
+
+  if (!task) return null
+
+  const subtasks = getSubtasks()
+
+  return (
+    <>
+    <Sheet open={isOpen} onOpenChange={onClose}>
+      <SheetContent side="right" className="w-full sm:max-w-4xl p-0 overflow-hidden">
+        <div className="flex h-full">
+          {/* Activity Log - Left Side */}
+          <div className="w-2/5 border-r flex flex-col bg-muted/30">
+            <div className="p-6 border-b bg-background">
+              <h3 className="font-semibold text-lg">Activity Log</h3>
+              <p className="text-sm text-muted-foreground">Task comments and updates</p>
+            </div>
+
+            <ScrollArea className="flex-1 p-4">
+              {isLoadingComments ? (
+                <div className="text-center text-sm text-muted-foreground py-8">
+                  Loading activity...
+                </div>
+              ) : comments.length === 0 ? (
+                <div className="text-center text-sm text-muted-foreground py-8">
+                  No activity yet. Add the first comment!
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {comments.map((comment) => (
+                    <div key={comment.id} className="flex gap-3">
+                      <Avatar className="h-8 w-8 flex-shrink-0">
+                        <AvatarFallback className="text-xs">
+                          {getInitials(comment.user.name)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 space-y-1">
+                        <div className="flex items-baseline gap-2">
+                          <span className="font-medium text-sm">{comment.user.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {format(new Date(comment.createdAt), "MMM d, h:mm a")}
+                          </span>
+                        </div>
+                        <p className="text-sm text-foreground bg-background rounded-lg p-3 border">
+                          {comment.content}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </ScrollArea>
+
+            {/* Comment Input */}
+            <div className="p-4 border-t bg-background">
+              <div className="flex gap-2">
+                <Textarea
+                  placeholder="Add a comment..."
+                  value={newComment}
+                  onChange={(e) => setNewComment(e.target.value)}
+                  rows={2}
+                  className="resize-none"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                      handleAddComment()
+                    }
+                  }}
+                />
+                <Button
+                  size="icon"
+                  onClick={handleAddComment}
+                  disabled={!newComment.trim()}
+                  className="flex-shrink-0"
+                >
+                  <Send className="h-4 w-4" />
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">
+                Press Cmd/Ctrl + Enter to send
+              </p>
+            </div>
+          </div>
+
+          {/* Task Details - Right Side */}
+          <div className="flex-1 flex flex-col">
+            <SheetHeader className="p-6 border-b pr-16">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex-1 space-y-2">
+                  {isEditing ? (
+                    <Input
+                      value={formData.name}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      className="text-lg font-semibold"
+                      placeholder="Task name"
+                    />
+                  ) : (
+                    <SheetTitle className="text-xl">{task.name}</SheetTitle>
+                  )}
+                  <div className="flex items-center gap-2">
+                    {task.wbsCode && (
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Hash className="h-3 w-3" />
+                        {task.wbsCode}
+                      </div>
+                    )}
+                    <TaskStatusBadge status={task.status} />
+                    <TaskPriorityBadge priority={task.priority} />
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  {isEditing ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setIsEditing(false)
+                          // Reset form data
+                          if (task) {
+                            setFormData({
+                              name: task.name,
+                              description: task.description || "",
+                              wbsCode: task.wbsCode || "",
+                              status: task.status,
+                              priority: task.priority,
+                              startDate: task.startDate ? task.startDate.split("T")[0] : "",
+                              endDate: task.endDate ? task.endDate.split("T")[0] : "",
+                              progress: task.progress,
+                              assigneeId: task.assignee?.id || "",
+                            })
+                          }
+                        }}
+                        disabled={isSaving}
+                      >
+                        <X className="mr-1 h-4 w-4" />
+                        Cancelar
+                      </Button>
+                      <Button size="sm" onClick={handleSave} disabled={isSaving}>
+                        <Save className="mr-1 h-4 w-4" />
+                        {isSaving ? "Guardar" : "Guardar"}
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <Button size="sm" onClick={() => setIsEditing(true)}>
+                        Editar Tarea
+                      </Button>
+                      {onDelete && (
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => setIsDeleteDialogOpen(true)}
+                        >
+                          <Trash2 className="mr-1 h-4 w-4" />
+                          Eliminar
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </SheetHeader>
+
+            <ScrollArea className="flex-1">
+              <div className="p-6 space-y-6">
+                {/* Description */}
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-2">
+                    <FileText className="h-4 w-4" />
+                    Descripción
+                  </Label>
+                  {isEditing ? (
+                    <Textarea
+                      value={formData.description}
+                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                      placeholder="Agregar una descripción..."
+                      rows={4}
+                    />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      {task.description || "No se proporcionó descripción"}
+                    </p>
+                  )}
+                </div>
+
+                <Separator />
+
+                {/* Status and Priority */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Estado</Label>
+                    {isEditing ? (
+                      <Select
+                        value={formData.status}
+                        onValueChange={(value) => {
+                          const newStatus = value as TaskStatus
+                          // If changing to TODO, reset progress to 0
+                          if (newStatus === "TODO" && formData.status !== "TODO") {
+                            setFormData({ ...formData, status: newStatus, progress: 0 })
+                          } else {
+                            setFormData({ ...formData, status: newStatus })
+                          }
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="TODO">Por Hacer</SelectItem>
+                          <SelectItem value="IN_PROGRESS">En Progreso</SelectItem>
+                          <SelectItem value="BLOCKED">Bloqueado</SelectItem>
+                          <SelectItem value="REVIEW">Revisión</SelectItem>
+                          <SelectItem value="DONE">Hecho</SelectItem>
+                          <SelectItem value="CANCELLED">Cancelado</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <div>
+                        <TaskStatusBadge status={task.status} />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Prioridad</Label>
+                    {isEditing ? (
+                      <Select
+                        value={formData.priority}
+                        onValueChange={(value) =>
+                          setFormData({ ...formData, priority: value as TaskPriority })
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="LOW">Baja</SelectItem>
+                          <SelectItem value="MEDIUM">Media</SelectItem>
+                          <SelectItem value="HIGH">Alta</SelectItem>
+                          <SelectItem value="URGENT">Urgente</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <div>
+                        <TaskPriorityBadge priority={task.priority} />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Assignee */}
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-2">
+                    <User className="h-4 w-4" />
+                    Asignado a
+                  </Label>
+                  {isEditing ? (
+                    <Select
+                      value={formData.assigneeId || "UNASSIGNED"}
+                      onValueChange={(value) =>
+                        setFormData({
+                          ...formData,
+                          assigneeId: value === "UNASSIGNED" ? "" : value,
+                        })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Seleccionar asignado" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="UNASSIGNED">Sin asignar</SelectItem>
+                        {users.map((user) => (
+                          <SelectItem key={user.id} value={user.id}>
+                            {user.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <Avatar className="h-8 w-8">
+                        <AvatarFallback className="text-xs">
+                          {task.assignee ? getInitials(task.assignee.name) : "UN"}
+                        </AvatarFallback>
+                      </Avatar>
+                      <span className="text-sm">
+                        {task.assignee?.name || "Sin asignar"}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Dates */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="flex items-center gap-2">
+                      <Calendar className="h-4 w-4" />
+                      Fecha de inicio
+                    </Label>
+                    {isEditing ? (
+                      <Input
+                        type="date"
+                        value={formData.startDate}
+                        lang="es"
+                        onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                      />
+                    ) : (
+                      <p className="text-sm">
+                        {task.startDate
+                          ? format(new Date(task.startDate), "MMM d, yyyy")
+                          : "Sin definir"}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="flex items-center gap-2">
+                      <Calendar className="h-4 w-4" />
+                      Fecha de cierre
+                    </Label>
+                    {isEditing ? (
+                      <Input
+                        type="date"
+                        value={formData.endDate}
+                        lang="es"
+                        onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+                      />
+                    ) : (
+                      <p className="text-sm">
+                        {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "Sin definir"}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Progress */}
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-2">
+                    <Clock className="h-4 w-4" />
+                    Progreso
+                  </Label>
+                  {isEditing ? (
+                    <div className="space-y-2">
+                      <Input
+                        type="number"
+                        min="0"
+                        max="100"
+                        value={formData.progress === 0 ? "" : formData.progress}
+                        placeholder="0"
+                        onChange={(e) => {
+                          const value = e.target.value === "" ? 0 : parseInt(e.target.value)
+                          const newProgress = Math.min(100, Math.max(0, value || 0))
+
+                          // If setting progress to 100, auto-change status to DONE
+                          if (newProgress === 100 && formData.status !== "DONE") {
+                            setFormData({ ...formData, progress: newProgress, status: "DONE" })
+                          } else {
+                            setFormData({ ...formData, progress: newProgress })
+                          }
+                        }}
+                        disabled={subtasks.length > 0}
+                        className={subtasks.length > 0 ? "bg-muted cursor-not-allowed" : ""}
+                      />
+                      <Progress value={formData.progress} className="h-2" />
+                      {subtasks.length > 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          El progreso se calcula automáticamente basado en las subtareas
+                        </p>
+                      )}
+                      {formData.progress === 100 && formData.status === "TODO" && (
+                        <p className="text-xs text-amber-600">
+                          El estado se cambiará automáticamente a "Done" al guardar
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      <Progress value={task.progress} className="h-2" />
+                      <p className="text-sm text-muted-foreground">
+                        {task.progress}% completado
+                        {subtasks.length > 0 && " (calculado de subtareas)"}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Parent Task */}
+                {task.parentTask && (
+                  <div className="space-y-2">
+                    <Label>Tarea Principal</Label>
+                    <button
+                      onClick={() => {
+                        const parentTask = tasks.find((t) => t.id === task.parentTask?.id)
+                        if (parentTask) {
+                          onTaskNavigate(parentTask)
+                        }
+                      }}
+                      className="w-full rounded-lg bg-muted p-3 hover:bg-muted/80 transition-colors text-left"
+                    >
+                      <p className="text-sm font-medium">{task.parentTask.name}</p>
+                      {task.parentTask.wbsCode && (
+                        <p className="text-xs text-muted-foreground">
+                          WBS: {task.parentTask.wbsCode}
+                        </p>
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                {/* Subtasks */}
+                {subtasks.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-base">Subtareas</Label>
+                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                          <span>{subtasks.filter(s => s.status === "DONE").length} / {subtasks.length} completadas</span>
+                          <span className="font-medium">{Math.round((subtasks.reduce((sum, s) => sum + s.progress, 0) / subtasks.length))}%</span>
+                        </div>
+                      </div>
+                      <Progress
+                        value={Math.round((subtasks.reduce((sum, s) => sum + s.progress, 0) / subtasks.length))}
+                        className="h-2"
+                      />
+                    </div>
+
+                    <div className="grid gap-2">
+                      {subtasks
+                        .sort((a, b) => {
+                          // Sort by status priority: TODO, IN_PROGRESS, BLOCKED, REVIEW, DONE, CANCELLED
+                          const statusOrder = { TODO: 0, IN_PROGRESS: 1, BLOCKED: 2, REVIEW: 3, DONE: 4, CANCELLED: 5 }
+                          const statusDiff = statusOrder[a.status] - statusOrder[b.status]
+                          if (statusDiff !== 0) return statusDiff
+                          // Then sort by WBS code
+                          return (a.wbsCode || "").localeCompare(b.wbsCode || "")
+                        })
+                        .map((subtask, index, array) => {
+                          const prevSubtask = index > 0 ? array[index - 1] : null
+                          const showStatusDivider = prevSubtask && prevSubtask.status !== subtask.status
+
+                          return (
+                            <div key={subtask.id}>
+                              {showStatusDivider && (
+                                <div className="flex items-center gap-2 py-2">
+                                  <div className="h-px flex-1 bg-border" />
+                                  <span className="text-xs font-medium text-muted-foreground">
+                                    {subtask.status === "IN_PROGRESS" && "En Progreso"}
+                                    {subtask.status === "BLOCKED" && "Bloqueadas"}
+                                    {subtask.status === "REVIEW" && "En Revisión"}
+                                    {subtask.status === "DONE" && "Completadas"}
+                                    {subtask.status === "CANCELLED" && "Canceladas"}
+                                  </span>
+                                  <div className="h-px flex-1 bg-border" />
+                                </div>
+                              )}
+                              <button
+                                onClick={() => onTaskNavigate(subtask)}
+                                className="w-full rounded-lg border bg-card p-3 hover:bg-accent/50 transition-colors text-left group"
+                              >
+                                <div className="flex items-start gap-3">
+                                  <div className="flex-1 min-w-0 space-y-1">
+                                    <div className="flex items-center gap-2">
+                                      {subtask.wbsCode && (
+                                        <span className="text-xs font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                                          {subtask.wbsCode}
+                                        </span>
+                                      )}
+                                      <TaskStatusBadge status={subtask.status} />
+                                    </div>
+                                    <p className="text-sm font-medium group-hover:text-primary transition-colors">
+                                      {subtask.name}
+                                    </p>
+                                    <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                                      {subtask.assignee && (
+                                        <div className="flex items-center gap-1.5">
+                                          <Avatar className="h-5 w-5">
+                                            <AvatarFallback className="text-[10px]">
+                                              {getInitials(subtask.assignee.name)}
+                                            </AvatarFallback>
+                                          </Avatar>
+                                          <span>{subtask.assignee.name}</span>
+                                        </div>
+                                      )}
+                                      {subtask.endDate && (
+                                        <span className="flex items-center gap-1">
+                                          <Calendar className="h-3 w-3" />
+                                          {format(new Date(subtask.endDate), "MMM d")}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-col items-end gap-1">
+                                    <div className="text-sm font-medium">{subtask.progress}%</div>
+                                    <Progress value={subtask.progress} className="h-1 w-16" />
+                                  </div>
+                                </div>
+                              </button>
+                            </div>
+                          )
+                        })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Metadata */}
+                <Separator />
+                <div className="text-xs text-muted-foreground space-y-1">
+                  <p>Creado por: {task.creator.name}</p>
+                  {task.createdAt && (
+                    <p>Creado: {format(new Date(task.createdAt), "MMM d, yyyy 'at' h:mm a")}</p>
+                  )}
+                  {task.updatedAt && (
+                    <p>Actualizado: {format(new Date(task.updatedAt), "MMM d, yyyy 'at' h:mm a")}</p>
+                  )}
+                </div>
+              </div>
+            </ScrollArea>
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+
+    {/* Delete Confirmation Dialog */}
+    <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Eliminar Tarea</AlertDialogTitle>
+          <AlertDialogDescription>
+            ¿Estás seguro de que deseas eliminar esta tarea?
+            {task && task._count.subtasks > 0 && (
+              <span className="font-semibold"> Esto también eliminará todas las {task._count.subtasks} subtarea(s).</span>
+            )}
+            {" "}Esta acción no se puede deshacer.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              if (task && onDelete) {
+                onDelete(task.id)
+                setIsDeleteDialogOpen(false)
+                onClose()
+              }
+            }}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            Eliminar
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </>
+  )
+}

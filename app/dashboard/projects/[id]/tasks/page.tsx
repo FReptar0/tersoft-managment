@@ -1,0 +1,397 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { useParams, useRouter, useSearchParams } from "next/navigation"
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { LoadingSpinner } from "@/components/loading-spinner"
+import { Breadcrumb } from "@/components/breadcrumb"
+import { TaskDialog } from "@/components/tasks/task-dialog"
+import { WBSImportDialog } from "@/components/tasks/wbs-import-dialog"
+import { TaskListView } from "@/components/tasks/task-list-view"
+import { TaskKanbanView } from "@/components/tasks/task-kanban-view"
+import { TaskGanttView } from "@/components/tasks/task-gantt-view"
+import {
+  ArrowLeft,
+  Plus,
+  Upload,
+  List,
+  Columns,
+  BarChart3,
+} from "lucide-react"
+import { toast } from "sonner"
+
+type TaskStatus = "TODO" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "DONE" | "CANCELLED"
+type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT"
+
+type Task = {
+  id: string
+  name: string
+  description: string | null
+  wbsCode: string | null
+  status: TaskStatus
+  priority: TaskPriority
+  progress: number
+  startDate: string | null
+  endDate: string | null
+  parentTaskId: string | null
+  assignee: {
+    id: string
+    name: string
+    email: string
+  } | null
+  creator: {
+    id: string
+    name: string
+    email: string
+  }
+  parentTask: {
+    id: string
+    name: string
+    wbsCode: string | null
+  } | null
+  _count: {
+    subtasks: number
+  }
+}
+
+type Project = {
+  id: string
+  name: string
+  client: {
+    id: string
+    name: string
+  }
+}
+
+export default function TasksPage() {
+  const params = useParams()
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const projectId = params.id as string
+
+  const [project, setProject] = useState<Project | null>(null)
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [currentView, setCurrentView] = useState<"list" | "kanban" | "gantt">(
+    (searchParams.get("view") as "list" | "kanban" | "gantt") || "list"
+  )
+
+  // Dialog states
+  const [isTaskDialogOpen, setIsTaskDialogOpen] = useState(false)
+  const [isWBSImportDialogOpen, setIsWBSImportDialogOpen] = useState(false)
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null)
+  const [parentTaskForNew, setParentTaskForNew] = useState<{
+    id: string
+    name: string
+    wbsCode?: string | null
+    startDate?: string | null
+    endDate?: string | null
+  } | null>(null)
+
+  // Fetch project details
+  useEffect(() => {
+    const fetchProject = async () => {
+      try {
+        const response = await fetch(`/api/projects/${projectId}`)
+        if (!response.ok) throw new Error("Failed to fetch project")
+        const data = await response.json()
+        setProject(data)
+      } catch (error) {
+        console.error("Error fetching project:", error)
+        toast.error("Failed to load project details")
+      }
+    }
+
+    fetchProject()
+  }, [projectId])
+
+  // Fetch tasks
+  const fetchTasks = async (silent = false) => {
+    try {
+      if (!silent) {
+        setIsLoading(true)
+      }
+      const response = await fetch(`/api/projects/${projectId}/tasks`)
+      if (!response.ok) throw new Error("Failed to fetch tasks")
+      const data = await response.json()
+      setTasks(data.tasks)
+    } catch (error) {
+      console.error("Error fetching tasks:", error)
+      if (!silent) {
+        toast.error("Failed to load tasks")
+      }
+    } finally {
+      if (!silent) {
+        setIsLoading(false)
+      }
+    }
+  }
+
+  useEffect(() => {
+    fetchTasks()
+  }, [projectId])
+
+  // Update URL when view changes
+  useEffect(() => {
+    const url = new URL(window.location.href)
+    url.searchParams.set("view", currentView)
+    window.history.replaceState({}, "", url.toString())
+  }, [currentView])
+
+  const handleCreateTask = () => {
+    setSelectedTask(null)
+    setParentTaskForNew(null)
+    setIsTaskDialogOpen(true)
+  }
+
+  const handleEditTask = (task: Task) => {
+    setSelectedTask(task)
+    setParentTaskForNew(null)
+    setIsTaskDialogOpen(true)
+  }
+
+  const handleCreateSubtask = (parentTask: Task) => {
+    setSelectedTask(null)
+    setParentTaskForNew({
+      id: parentTask.id,
+      name: parentTask.name,
+      wbsCode: parentTask.wbsCode,
+      startDate: parentTask.startDate,
+      endDate: parentTask.endDate,
+    })
+    setIsTaskDialogOpen(true)
+  }
+
+  // Optimistic task operations
+  const handleTaskCreate = async (newTask: Task) => {
+    // Add to local state immediately
+    setTasks((prevTasks) => [...prevTasks, newTask])
+  }
+
+  const handleTaskUpdate = async (updatedTask: Task) => {
+    // Update in local state immediately
+    setTasks((prevTasks) =>
+      prevTasks.map((t) => (t.id === updatedTask.id ? updatedTask : t))
+    )
+  }
+
+  const handleTaskStatusUpdate = async (taskId: string, newStatus: Task["status"]) => {
+    // Store original tasks for revert on error
+    const originalTasks = tasks
+
+    // Update in local state immediately
+    setTasks((prevTasks) =>
+      prevTasks.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t))
+    )
+
+    // Update server in background
+    try {
+      const response = await fetch(`/api/projects/${projectId}/tasks`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId, status: newStatus }),
+      })
+
+      if (!response.ok) {
+        setTasks(originalTasks)
+        throw new Error("Failed to update task status")
+      }
+
+      // Silently fetch fresh data to get cascading updates (parent progress, children status changes, etc.)
+      // Use silent mode to avoid interrupting workflow with loading states
+      fetchTasks(true)
+    } catch (error) {
+      console.error("Error updating task:", error)
+      toast.error("Error al actualizar el estado de la tarea")
+    }
+  }
+
+  const handleDeleteTask = async (taskId: string) => {
+    // Store original tasks for revert on error
+    const originalTasks = tasks
+
+    // Remove from local state immediately (including descendants)
+    setTasks((prevTasks) => {
+      const tasksToRemove = new Set<string>()
+
+      const collectDescendants = (id: string) => {
+        tasksToRemove.add(id)
+        prevTasks
+          .filter((t) => t.parentTaskId === id)
+          .forEach((child) => collectDescendants(child.id))
+      }
+
+      collectDescendants(taskId)
+      return prevTasks.filter((t) => !tasksToRemove.has(t.id))
+    })
+
+    // Delete on server in background
+    try {
+      const response = await fetch(`/api/projects/${projectId}/tasks?taskId=${taskId}`, {
+        method: "DELETE",
+      })
+
+      if (!response.ok) {
+        setTasks(originalTasks)
+        throw new Error("Failed to delete task")
+      }
+
+      toast.success("Tarea eliminada exitosamente")
+    } catch (error) {
+      console.error("Error deleting task:", error)
+      toast.error("Error al eliminar la tarea")
+    }
+  }
+
+  const handleTaskSuccess = () => {
+    fetchTasks()
+  }
+
+  const handleTaskSilentRefresh = async () => {
+    await fetchTasks(true)
+  }
+
+  if (!project) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <LoadingSpinner />
+      </div>
+    )
+  }
+
+  const breadcrumbItems = [
+    { label: "Projects", href: "/dashboard/projects" },
+    { label: project.client.name, href: `/dashboard/projects?clientId=${project.client.id}` },
+    { label: project.name, href: `/dashboard/projects/${projectId}` },
+    { label: "Tasks" },
+  ]
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="space-y-1">
+          <Breadcrumb items={breadcrumbItems} />
+          <div className="flex items-center gap-4">
+            <Link href={`/dashboard/projects/${projectId}`}>
+              <Button variant="ghost" size="sm">
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Volver al proyecto
+              </Button>
+            </Link>
+          </div>
+          <h1 className="text-3xl font-bold tracking-tight">Gestión de Tareas</h1>
+          <p className="text-muted-foreground">{project.name}</p>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setIsWBSImportDialogOpen(true)}>
+            <Upload className="mr-2 h-4 w-4" />
+            Importar WBS
+          </Button>
+          <Button onClick={handleCreateTask}>
+            <Plus className="mr-2 h-4 w-4" />
+            Nueva Tarea
+          </Button>
+        </div>
+      </div>
+
+      {/* Cambiador de vista */}
+      <div className="flex items-center gap-4">
+        <Tabs value={currentView} onValueChange={(v) => setCurrentView(v as any)}>
+          <TabsList>
+            <TabsTrigger value="list">
+              <List className="mr-2 h-4 w-4" />
+              Lista
+            </TabsTrigger>
+            <TabsTrigger value="kanban">
+              <Columns className="mr-2 h-4 w-4" />
+              Kanban
+            </TabsTrigger>
+            <TabsTrigger value="gantt">
+              <BarChart3 className="mr-2 h-4 w-4" />
+              Gantt
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        <div className="text-sm text-muted-foreground">
+          {tasks.length} {tasks.length === 1 ? "tarea" : "tareas"}
+        </div>
+      </div>
+
+      {/* Content */}
+      {isLoading ? (
+        <Card>
+          <CardContent className="py-12">
+            <div className="flex items-center justify-center">
+              <LoadingSpinner />
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {currentView === "list" && (
+            <TaskListView
+              tasks={tasks}
+              projectId={projectId}
+              onEditTask={handleEditTask}
+              onDeleteTask={handleDeleteTask}
+              onCreateSubtask={handleCreateSubtask}
+              onTaskUpdate={handleTaskSilentRefresh}
+              onTaskStatusUpdate={handleTaskStatusUpdate}
+            />
+          )}
+
+          {currentView === "kanban" && (
+            <TaskKanbanView
+              tasks={tasks}
+              projectId={projectId}
+              onEditTask={handleEditTask}
+              onDeleteTask={handleDeleteTask}
+              onTaskUpdate={handleTaskSilentRefresh}
+              onTaskStatusUpdate={handleTaskStatusUpdate}
+            />
+          )}
+
+          {currentView === "gantt" && (
+            <TaskGanttView
+              tasks={tasks}
+              setTasks={setTasks}
+              projectId={projectId}
+              onTaskUpdate={handleTaskSilentRefresh}
+            />
+          )}
+        </>
+      )}
+
+      {/* Task Dialog */}
+      <TaskDialog
+        projectId={projectId}
+        task={selectedTask}
+        parentTask={parentTaskForNew}
+        isOpen={isTaskDialogOpen}
+        onClose={() => {
+          setIsTaskDialogOpen(false)
+          setSelectedTask(null)
+          setParentTaskForNew(null)
+        }}
+        onSuccess={handleTaskSuccess}
+        hasChildren={selectedTask ? (selectedTask._count?.subtasks || 0) > 0 : false}
+      />
+
+      {/* WBS Import Dialog */}
+      <WBSImportDialog
+        projectId={projectId}
+        isOpen={isWBSImportDialogOpen}
+        onClose={() => setIsWBSImportDialogOpen(false)}
+        onSuccess={handleTaskSuccess}
+      />
+
+    </div>
+  )
+}

@@ -264,8 +264,8 @@ export default function ProjectReportsPage() {
       }
 
       const reportCount = reportsToDownload.length
-      toast.info(`Generando archivo ZIP con ${reportCount} reporte${reportCount > 1 ? 's' : ''}...`)
 
+      // Download reports (single PDF or ZIP depending on client/month groups)
       const response = await fetch('/api/reports/bulk/download', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -277,15 +277,28 @@ export default function ProjectReportsPage() {
         throw new Error(error.error || 'Error al generar la descarga')
       }
 
+      // Check if response is PDF or ZIP based on Content-Type
+      const contentType = response.headers.get('Content-Type')
+      const isPDF = contentType === 'application/pdf'
+
+      // Show appropriate loading message
+      if (isPDF) {
+        toast.info(`Generando PDF combinado con ${reportCount} reporte${reportCount > 1 ? 's' : ''}...`)
+      } else {
+        toast.info(`Generando archivo ZIP...`)
+      }
+
+      // Download the file (PDF or ZIP)
       const blob = await response.blob()
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      
+
+      // Get filename from Content-Disposition header
       const contentDisposition = response.headers.get('Content-Disposition')
       const filenameMatch = contentDisposition?.match(/filename="(.+)"/)
-      const filename = filenameMatch ? filenameMatch[1] : 'reportes.zip'
-      
+      const filename = filenameMatch ? filenameMatch[1] : (isPDF ? 'reporte.pdf' : 'reportes.zip')
+
       a.download = filename
       document.body.appendChild(a)
       a.click()

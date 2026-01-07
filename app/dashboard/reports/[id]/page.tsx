@@ -709,6 +709,7 @@ export default function ReportDetailPage() {
                       const info = getSupportTypeInfo(type)
                       if (!info) return null
                       const isSelected = report.supportTypes.includes(type)
+                      const Icon = info.icon
 
                       return (
                         <Tooltip key={type}>
@@ -723,7 +724,7 @@ export default function ReportDetailPage() {
                                   : "border-border bg-background"
                               } ${isDraft ? "hover:border-muted-foreground" : "cursor-default opacity-75"}`}
                             >
-                              <span className="text-lg">{info.icon}</span>
+                              <Icon className="h-4 w-4" aria-hidden="true" />
                               {info.label}
                             </button>
                           </TooltipTrigger>

@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { auth } from "@/lib/auth"
-import archiver from "archiver"
-import { generateReportPDF } from "@/lib/pdf-generator"
-import { PassThrough } from "stream"
+import { generateGroupedReportPDF } from "@/lib/pdf-generator"
 
 export async function GET(
   request: NextRequest,
@@ -57,17 +55,35 @@ export async function GET(
         deletedAt: null,
       },
       include: {
-        client: true,
-        project: true,
         consultant: {
+          select: {
+            name: true,
+            email: true,
+          },
+        },
+        client: {
+          select: {
+            name: true,
+            type: true,
+            contacts: {
+              where: { deletedAt: null },
+              select: {
+                name: true,
+                email: true,
+                phone: true,
+                isPrimary: true,
+              },
+            },
+          },
+        },
+        project: {
           select: {
             name: true,
           },
         },
         activities: {
-          orderBy: {
-            day: "asc",
-          },
+          where: { deletedAt: null },
+          orderBy: { day: "asc" },
         },
       },
     })
@@ -79,38 +95,14 @@ export async function GET(
       )
     }
 
-    const zipFileName = `${project.client.name}_${project.name}_${month}-${year}.zip`.replace(/\s+/g, "_")
+    // Generate combined PDF with all consultant reports (multi-page)
+    const { buffer, fileName } = await generateGroupedReportPDF(reports)
 
-    // Create zip archive in memory
-    const archive = archiver("zip", { zlib: { level: 9 } })
-    const chunks: Buffer[] = []
-
-    // Collect chunks from the archive stream
-    archive.on("data", (chunk: Buffer) => chunks.push(chunk))
-
-    // Generate and add each PDF to the zip (all in memory)
-    for (const report of reports) {
-      const { buffer, fileName } = await generateReportPDF(report as any)
-      // Add consultant name to filename to differentiate reports
-      const consultantName = report.consultant.name.replace(/\s+/g, "_")
-      const uniqueFileName = `${consultantName}_${fileName}`
-      archive.append(buffer, { name: uniqueFileName })
-    }
-
-    await archive.finalize()
-
-    // Wait for archive to finish and combine all chunks
-    await new Promise<void>((resolve, reject) => {
-      archive.on("end", resolve)
-      archive.on("error", reject)
-    })
-
-    const zipBuffer = Buffer.concat(chunks)
-
-    return new NextResponse(zipBuffer, {
+    return new NextResponse(new Uint8Array(buffer), {
       headers: {
-        "Content-Type": "application/zip",
-        "Content-Disposition": `attachment; filename="${zipFileName}"`,
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="${fileName}"`,
+        "Content-Length": buffer.length.toString(),
       },
     })
   } catch (error) {

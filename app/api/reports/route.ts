@@ -258,10 +258,12 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Check if report already exists for this client/month/year (only among non-deleted reports)
+    // Check if report already exists for this consultant/client/project/month/year
     const existing = await prisma.monthlyReport.findFirst({
       where: {
+        consultantId: session.user.id,
         clientId,
+        projectId,
         month,
         year,
         deletedAt: null,
@@ -270,7 +272,7 @@ export async function POST(request: NextRequest) {
 
     if (existing) {
       return NextResponse.json(
-        { error: "A report already exists for this client and month" },
+        { error: "You already have a report for this client, project, and month" },
         { status: 409 }
       )
     }
@@ -304,8 +306,17 @@ export async function POST(request: NextRequest) {
     })
 
     return NextResponse.json(report, { status: 201 })
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error creating report:", error)
+
+    // Handle unique constraint violation (Prisma error code P2002)
+    if (error.code === 'P2002') {
+      return NextResponse.json(
+        { error: "A report already exists for this consultant, client, project, and month." },
+        { status: 409 }
+      )
+    }
+
     return NextResponse.json(
       { error: "Failed to create report" },
       { status: 500 }

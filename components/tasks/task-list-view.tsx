@@ -1,0 +1,614 @@
+"use client"
+
+import React, { useState } from "react"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Button } from "@/components/ui/button"
+import { Progress } from "@/components/ui/progress"
+import { TaskStatusBadge } from "./task-status-badge"
+import { TaskPriorityBadge } from "./task-priority-badge"
+import { TaskDetailPanel } from "./task-detail-panel"
+import {
+  ChevronRight,
+  ChevronDown,
+  MoreVertical,
+  Edit,
+  Trash2,
+  Plus,
+  GripVertical,
+} from "lucide-react"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu"
+import { format } from "date-fns"
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from "@dnd-kit/core"
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
+import { toast } from "sonner"
+
+type TaskStatus = "TODO" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "DONE" | "CANCELLED"
+type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT"
+
+type Task = {
+  id: string
+  name: string
+  description: string | null
+  wbsCode: string | null
+  status: TaskStatus
+  priority: TaskPriority
+  progress: number
+  startDate: string | null
+  endDate: string | null
+  parentTaskId: string | null
+  order?: number
+  assignee: {
+    id: string
+    name: string
+    email: string
+  } | null
+  creator: {
+    id: string
+    name: string
+    email: string
+  }
+  parentTask: {
+    id: string
+    name: string
+    wbsCode: string | null
+  } | null
+  _count: {
+    subtasks: number
+  }
+}
+
+type TaskListViewProps = {
+  tasks: Task[]
+  projectId: string
+  onEditTask: (task: Task) => void
+  onDeleteTask: (taskId: string) => Promise<void>
+  onCreateSubtask: (parentTask: Task) => void
+  onTaskUpdate: () => void
+  onTaskStatusUpdate: (taskId: string, newStatus: TaskStatus) => Promise<void>
+}
+
+export function TaskListView({
+  tasks,
+  projectId,
+  onEditTask,
+  onDeleteTask,
+  onCreateSubtask,
+  onTaskUpdate,
+  onTaskStatusUpdate,
+}: TaskListViewProps) {
+  const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set())
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null)
+
+  const handleDeleteTaskClick = async (taskId: string) => {
+    // Close detail panel if the deleted task is selected
+    if (selectedTask?.id === taskId) {
+      setSelectedTask(null)
+    }
+
+    // Call parent's delete handler (handles optimistic update)
+    await onDeleteTask(taskId)
+  }
+
+  // Sensors for drag and drop
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  )
+
+  // Handle drag end
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event
+
+    if (!over || active.id === over.id) {
+      return
+    }
+
+    // Find the tasks being dragged
+    const activeTask = tasks.find((t) => t.id === active.id)
+    const overTask = tasks.find((t) => t.id === over.id)
+
+    if (!activeTask || !overTask) {
+      return
+    }
+
+    // Only allow reordering within same parent
+    if (activeTask.parentTaskId !== overTask.parentTaskId) {
+      toast.error("No se pueden mover tareas entre diferentes niveles padre")
+      return
+    }
+
+    // Get all tasks at this level
+    const parentId = activeTask.parentTaskId
+    const siblingTasks = tasks.filter((t) => t.parentTaskId === parentId)
+    const siblingIds = siblingTasks.map((t) => t.id)
+
+    const oldIndex = siblingIds.indexOf(active.id as string)
+    const newIndex = siblingIds.indexOf(over.id as string)
+
+    // Reorder siblings
+    const reorderedIds = arrayMove(siblingIds, oldIndex, newIndex)
+
+    // Calculate new WBS codes based on parent
+    const parentTask = parentId ? tasks.find((t) => t.id === parentId) : null
+    const parentWbs = parentTask?.wbsCode || ""
+
+    // Build a map of old WBS codes to new WBS codes for updating children
+    const wbsCodeMap = new Map<string, string>()
+    reorderedIds.forEach((id, index) => {
+      const task = tasks.find((t) => t.id === id)
+      if (task?.wbsCode) {
+        const newWbsNumber = index + 1
+        const newWbsCode = parentWbs ? `${parentWbs}.${newWbsNumber}` : `${newWbsNumber}`
+        wbsCodeMap.set(task.wbsCode, newWbsCode)
+      }
+    })
+
+    // Function to update WBS code recursively for all descendants
+    const updateDescendantWbsCodes = (taskId: string, newParentWbs: string) => {
+      const children = tasks.filter((t) => t.parentTaskId === taskId)
+      const updates: Array<{ id: string; wbsCode: string }> = []
+
+      children.forEach((child, index) => {
+        const newWbsCode = `${newParentWbs}.${index + 1}`
+        updates.push({ id: child.id, wbsCode: newWbsCode })
+        // Recursively update descendants
+        updates.push(...updateDescendantWbsCodes(child.id, newWbsCode))
+      })
+
+      return updates
+    }
+
+    // Collect all updates (siblings + their descendants)
+    const allUpdates: Array<{ id: string; order: number; wbsCode: string }> = []
+
+    reorderedIds.forEach((id, index) => {
+      const newWbsNumber = index + 1
+      const newWbsCode = parentWbs ? `${parentWbs}.${newWbsNumber}` : `${newWbsNumber}`
+
+      // Update the task itself
+      allUpdates.push({
+        id,
+        order: index,
+        wbsCode: newWbsCode,
+      })
+
+      // Update all its descendants
+      const descendantUpdates = updateDescendantWbsCodes(id, newWbsCode)
+      descendantUpdates.forEach((desc) => {
+        const task = tasks.find((t) => t.id === desc.id)
+        allUpdates.push({
+          id: desc.id,
+          order: task?.order || 0,
+          wbsCode: desc.wbsCode,
+        })
+      })
+    })
+
+    // Update order and WBS codes in database
+    try {
+      const orderUpdates = allUpdates
+
+      const response = await fetch(`/api/projects/${projectId}/tasks/reorder`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ updates: orderUpdates }),
+      })
+
+      if (!response.ok) {
+        throw new Error("Failed to reorder tasks")
+      }
+
+      toast.success("Tareas reordenadas exitosamente")
+      // Refresh tasks from server to get updated order and WBS codes
+      onTaskUpdate()
+    } catch (error) {
+      console.error("Error reordering tasks:", error)
+      toast.error("Error al reordenar tareas")
+    }
+  }
+
+  /**
+   * Sorts WBS codes in hierarchical order (1, 1.1, 1.1.1, 1.2, 2, 2.1, etc.)
+   */
+  const compareWbsCodes = (a: string | null, b: string | null): number => {
+    if (!a && !b) return 0
+    if (!a) return 1
+    if (!b) return -1
+
+    const aParts = a.split(".").map(Number)
+    const bParts = b.split(".").map(Number)
+
+    const maxLength = Math.max(aParts.length, bParts.length)
+
+    for (let i = 0; i < maxLength; i++) {
+      const aVal = aParts[i] || 0
+      const bVal = bParts[i] || 0
+
+      if (aVal !== bVal) {
+        return aVal - bVal
+      }
+    }
+
+    return 0
+  }
+
+  // Organize tasks into hierarchy
+  const rootTasks = tasks.filter((t) => !t.parentTaskId)
+  const taskMap = new Map(tasks.map((t) => [t.id, t]))
+
+  const toggleExpand = (taskId: string) => {
+    const newExpanded = new Set(expandedTasks)
+    if (newExpanded.has(taskId)) {
+      newExpanded.delete(taskId)
+    } else {
+      newExpanded.add(taskId)
+    }
+    setExpandedTasks(newExpanded)
+  }
+
+  const getTaskChildren = (parentId: string): Task[] => {
+    return tasks.filter((t) => t.parentTaskId === parentId)
+  }
+
+  // Sortable Row Component with nested children support
+  const SortableTaskRow = ({ task, level }: { task: Task; level: number }) => {
+    const {
+      attributes,
+      listeners,
+      setNodeRef,
+      transform,
+      transition,
+      isDragging,
+    } = useSortable({ id: task.id })
+
+    const style = {
+      transform: CSS.Transform.toString(transform),
+      transition,
+      opacity: isDragging ? 0.5 : 1,
+    }
+
+    const hasChildren = task._count.subtasks > 0
+    const isExpanded = expandedTasks.has(task.id)
+    const children = isExpanded ? getTaskChildren(task.id).sort((a, b) => compareWbsCodes(a.wbsCode, b.wbsCode)) : []
+    const childrenIds = children.map((c) => c.id)
+
+    return (
+      <React.Fragment key={task.id}>
+        <TableRow
+          ref={setNodeRef}
+          style={style}
+          className="hover:bg-muted/50 cursor-pointer"
+          onClick={() => setSelectedTask(task)}
+        >
+          {/* Drag Handle + WBS Code + Task Name with Expand/Collapse */}
+          <TableCell className="font-medium">
+            <div className="flex items-center gap-2" style={{ paddingLeft: `${level * 24}px` }}>
+              {/* Drag Handle */}
+              <div
+                {...attributes}
+                {...listeners}
+                onClick={(e) => e.stopPropagation()}
+                className="cursor-grab active:cursor-grabbing"
+              >
+                <GripVertical className="h-4 w-4 text-muted-foreground" />
+              </div>
+
+              {hasChildren ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 w-6 p-0"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    toggleExpand(task.id)
+                  }}
+                >
+                  {isExpanded ? (
+                    <ChevronDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4" />
+                  )}
+                </Button>
+              ) : (
+                <div className="w-6" />
+              )}
+              <div className="flex items-center gap-2">
+                {task.wbsCode && (
+                  <span className="text-xs text-muted-foreground">
+                    {task.wbsCode}
+                  </span>
+                )}
+                <span>{task.name}</span>
+              </div>
+            </div>
+          </TableCell>
+
+          {/* Assignee */}
+          <TableCell>
+            {task.assignee ? (
+              <span className="text-sm">{task.assignee.name}</span>
+            ) : (
+              <span className="text-sm text-muted-foreground">Sin asignar</span>
+            )}
+          </TableCell>
+
+          {/* Status */}
+          <TableCell>
+            <TaskStatusBadge status={task.status} />
+          </TableCell>
+
+          {/* Priority */}
+          <TableCell>
+            <TaskPriorityBadge priority={task.priority} />
+          </TableCell>
+
+          {/* Progress */}
+          <TableCell>
+            <div className="flex items-center gap-2">
+              <Progress value={task.progress} className="w-20 h-2" />
+              <span className="text-xs text-muted-foreground w-8">
+                {task.progress}%
+              </span>
+            </div>
+          </TableCell>
+
+          {/* Fecha de inicio */}
+          <TableCell className="text-sm text-muted-foreground">
+            {task.startDate ? format(new Date(task.startDate), "MMM d, yyyy") : "-"}
+          </TableCell>
+
+          {/* Fecha de cierre */}
+          <TableCell className="text-sm text-muted-foreground">
+            {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "-"}
+          </TableCell>
+
+          {/* Actions */}
+          <TableCell onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEditTask(task); }}>
+                  <Edit className="mr-2 h-4 w-4" />
+                  Editar
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onCreateSubtask(task); }}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  Agregar Subtarea
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={(e) => { e.stopPropagation(); handleDeleteTaskClick(task.id); }}
+                  className="text-destructive"
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Eliminar
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </TableCell>
+        </TableRow>
+
+        {/* Render children recursively with their own SortableContext */}
+        {isExpanded && children.length > 0 && (
+          <SortableContext items={childrenIds} strategy={verticalListSortingStrategy}>
+            {children.map((child) => (
+              <SortableTaskRow key={child.id} task={child} level={level + 1} />
+            ))}
+          </SortableContext>
+        )}
+      </React.Fragment>
+    )
+  }
+
+  const renderTask = (task: Task, level: number = 0): React.ReactElement => {
+    const hasChildren = task._count.subtasks > 0
+    const isExpanded = expandedTasks.has(task.id)
+    const children = isExpanded ? getTaskChildren(task.id) : []
+
+    return (
+      <React.Fragment key={task.id}>
+        <TableRow
+          className="hover:bg-muted/50 cursor-pointer"
+          onClick={() => setSelectedTask(task)}
+        >
+          {/* WBS Code + Task Name with Expand/Collapse */}
+          <TableCell className="font-medium">
+            <div className="flex items-center gap-2" style={{ paddingLeft: `${level * 24}px` }}>
+              {hasChildren ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 w-6 p-0"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    toggleExpand(task.id)
+                  }}
+                >
+                  {isExpanded ? (
+                    <ChevronDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4" />
+                  )}
+                </Button>
+              ) : (
+                <div className="w-6" />
+              )}
+              <div className="flex items-center gap-2">
+                {task.wbsCode && (
+                  <span className="text-xs text-muted-foreground">
+                    {task.wbsCode}
+                  </span>
+                )}
+                <span>{task.name}</span>
+              </div>
+            </div>
+          </TableCell>
+
+          {/* Assignee */}
+          <TableCell>
+            {task.assignee ? (
+              <span className="text-sm">{task.assignee.name}</span>
+            ) : (
+              <span className="text-sm text-muted-foreground">Unassigned</span>
+            )}
+          </TableCell>
+
+          {/* Status */}
+          <TableCell>
+            <TaskStatusBadge status={task.status} />
+          </TableCell>
+
+          {/* Priority */}
+          <TableCell>
+            <TaskPriorityBadge priority={task.priority} />
+          </TableCell>
+
+          {/* Progress */}
+          <TableCell>
+            <div className="flex items-center gap-2">
+              <Progress value={task.progress} className="w-20 h-2" />
+              <span className="text-xs text-muted-foreground w-8">
+                {task.progress}%
+              </span>
+            </div>
+          </TableCell>
+
+          {/* Fecha de inicio */}
+          <TableCell className="text-sm text-muted-foreground">
+            {task.startDate ? format(new Date(task.startDate), "MMM d, yyyy") : "-"}
+          </TableCell>
+
+          {/* Fecha de cierre */}
+          <TableCell className="text-sm text-muted-foreground">
+            {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "-"}
+          </TableCell>
+
+          {/* Actions */}
+          <TableCell onClick={(e) => e.stopPropagation()}>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEditTask(task); }}>
+                  <Edit className="mr-2 h-4 w-4" />
+                  Edit
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onCreateSubtask(task); }}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Subtask
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={(e) => { e.stopPropagation(); handleDeleteTaskClick(task.id); }}
+                  className="text-destructive"
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </TableCell>
+        </TableRow>
+
+        {/* Render children recursively */}
+        {isExpanded && children.map((child) => renderTask(child, level + 1))}
+      </React.Fragment>
+    )
+  }
+
+  if (tasks.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 text-center">
+        <p className="text-muted-foreground">No hay tareas aún</p>
+        <p className="text-sm text-muted-foreground mt-1">
+          Crea una nueva tarea o importa desde un archivo CSV de WBS
+        </p>
+      </div>
+    )
+  }
+
+  // Sort root tasks by WBS code for hierarchical ordering (1, 2, 3, etc.)
+  const sortedRootTasks = rootTasks.sort((a, b) => compareWbsCodes(a.wbsCode, b.wbsCode))
+  const rootTaskIds = sortedRootTasks.map((t) => t.id)
+
+  return (
+    <div className="border rounded-lg">
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={handleDragEnd}
+      >
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Tarea</TableHead>
+              <TableHead>Asignado</TableHead>
+              <TableHead>Estado</TableHead>
+              <TableHead>Prioridad</TableHead>
+              <TableHead>Progreso</TableHead>
+              <TableHead>Fecha Inicio</TableHead>
+              <TableHead>Fecha Fin</TableHead>
+              <TableHead className="w-12"></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <SortableContext items={rootTaskIds} strategy={verticalListSortingStrategy}>
+              {sortedRootTasks.map((task) => (
+                <SortableTaskRow key={task.id} task={task} level={0} />
+              ))}
+            </SortableContext>
+          </TableBody>
+        </Table>
+      </DndContext>
+
+      {/* Task Detail Panel */}
+      <TaskDetailPanel
+        task={selectedTask}
+        tasks={tasks}
+        isOpen={selectedTask !== null}
+        onClose={() => setSelectedTask(null)}
+        onUpdate={onTaskUpdate}
+        onDelete={handleDeleteTaskClick}
+        projectId={projectId}
+        onTaskNavigate={(task) => setSelectedTask(task)}
+      />
+    </div>
+  )
+}

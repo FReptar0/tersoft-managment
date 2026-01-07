@@ -193,6 +193,7 @@ export default function NewReportPage() {
                     const info = getSupportTypeInfo(type)
                     if (!info) return null
                     const isSelected = formData.supportTypes.includes(type)
+                    const Icon = info.icon
 
                     return (
                       <Tooltip key={type}>
@@ -206,7 +207,7 @@ export default function NewReportPage() {
                                 : "border-border bg-background hover:border-muted-foreground"
                             }`}
                           >
-                            <span className="text-lg">{info.icon}</span>
+                            <Icon className="h-4 w-4" aria-hidden="true" />
                             {info.label}
                           </button>
                         </TooltipTrigger>

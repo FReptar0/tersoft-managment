@@ -132,7 +132,7 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
           )}
         </Button>
       </DialogTrigger>
-      <DialogContent className="w-[95vw] sm:max-w-[500px]">
+      <DialogContent className="w-[95vw] max-h-[85vh] overflow-hidden sm:max-w-[700px] md:max-w-[900px]">
         <DialogHeader>
           <DialogTitle>Filtros Avanzados</DialogTitle>
           <DialogDescription>
@@ -140,9 +140,10 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-6 py-4">
+        <ScrollArea className="max-h-[calc(85vh-11rem)] pr-4">
+          <div className="grid gap-6 py-4 md:grid-cols-2">
           {/* Date Range - Start */}
-          <div className="space-y-3">
+            <div className="space-y-3">
             <Label className="text-base font-semibold">Fecha desde</Label>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -184,10 +185,10 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
                 </Select>
               </div>
             </div>
-          </div>
+            </div>
 
           {/* Date Range - End */}
-          <div className="space-y-3">
+            <div className="space-y-3">
             <Label className="text-base font-semibold">Fecha hasta</Label>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -229,10 +230,10 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
                 </Select>
               </div>
             </div>
-          </div>
+            </div>
 
           {/* Status Filter */}
-          <div className="space-y-3">
+            <div className="space-y-3 md:col-span-2">
             <Label className="text-base font-semibold">Estado</Label>
             <Select
               value={localFilters.status}
@@ -247,10 +248,10 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
                 <SelectItem value="DRAFT">Borradores</SelectItem>
               </SelectContent>
             </Select>
-          </div>
+            </div>
 
           {/* Consultant Multi-select */}
-          <div className="space-y-3 border-t pt-4">
+            <div className="space-y-3 border-t pt-4">
             <div className="flex items-center justify-between">
               <Label className="text-base font-semibold">Consultores</Label>
               {localFilters.consultantIds && localFilters.consultantIds.length > 0 && (
@@ -284,10 +285,10 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
                 </div>
               )}
             </ScrollArea>
-          </div>
+            </div>
 
           {/* Client Multi-select */}
-          <div className="space-y-3">
+            <div className="space-y-3 border-t pt-4">
             <div className="flex items-center justify-between">
               <Label className="text-base font-semibold">Clientes</Label>
               {localFilters.clientIds && localFilters.clientIds.length > 0 && (
@@ -321,8 +322,9 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
                 </div>
               )}
             </ScrollArea>
+            </div>
           </div>
-        </div>
+        </ScrollArea>
 
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={handleClear}>
