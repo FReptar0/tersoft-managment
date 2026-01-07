@@ -18,6 +18,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { Calendar as CalendarComponent } from "@/components/ui/calendar"
 import { Progress } from "@/components/ui/progress"
 import { TaskStatusBadge } from "./task-status-badge"
 import { TaskPriorityBadge } from "./task-priority-badge"
@@ -47,6 +53,7 @@ import {
 } from "lucide-react"
 import { format } from "date-fns"
 import { toast } from "sonner"
+import { cn } from "@/lib/utils"
 
 type TaskStatus = "TODO" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "DONE" | "CANCELLED"
 type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT"
@@ -588,12 +595,37 @@ export function TaskDetailPanel({
                       Fecha de inicio
                     </Label>
                     {isEditing ? (
-                      <Input
-                        type="date"
-                        value={formData.startDate}
-                        lang="es"
-                        onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
-                      />
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className={cn(
+                              "w-full justify-start text-left font-normal",
+                              !formData.startDate && "text-muted-foreground"
+                            )}
+                          >
+                            <Calendar className="mr-2 h-4 w-4" />
+                            {formData.startDate ? (
+                              format(new Date(formData.startDate), "PPP")
+                            ) : (
+                              <span>Seleccionar fecha</span>
+                            )}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <CalendarComponent
+                            mode="single"
+                            selected={formData.startDate ? new Date(formData.startDate) : undefined}
+                            onSelect={(date) => {
+                              setFormData({
+                                ...formData,
+                                startDate: date ? format(date, "yyyy-MM-dd") : ""
+                              })
+                            }}
+                            initialFocus
+                          />
+                        </PopoverContent>
+                      </Popover>
                     ) : (
                       <p className="text-sm">
                         {task.startDate
@@ -609,12 +641,37 @@ export function TaskDetailPanel({
                       Fecha de cierre
                     </Label>
                     {isEditing ? (
-                      <Input
-                        type="date"
-                        value={formData.endDate}
-                        lang="es"
-                        onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
-                      />
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className={cn(
+                              "w-full justify-start text-left font-normal",
+                              !formData.endDate && "text-muted-foreground"
+                            )}
+                          >
+                            <Calendar className="mr-2 h-4 w-4" />
+                            {formData.endDate ? (
+                              format(new Date(formData.endDate), "PPP")
+                            ) : (
+                              <span>Seleccionar fecha</span>
+                            )}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                          <CalendarComponent
+                            mode="single"
+                            selected={formData.endDate ? new Date(formData.endDate) : undefined}
+                            onSelect={(date) => {
+                              setFormData({
+                                ...formData,
+                                endDate: date ? format(date, "yyyy-MM-dd") : ""
+                              })
+                            }}
+                            initialFocus
+                          />
+                        </PopoverContent>
+                      </Popover>
                     ) : (
                       <p className="text-sm">
                         {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "Sin definir"}
