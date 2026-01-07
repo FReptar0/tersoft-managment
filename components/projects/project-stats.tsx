@@ -85,117 +85,121 @@ export function ProjectStats({ stats }: ProjectStatsProps) {
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-      {/* Total Tasks */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Total Tasks</CardTitle>
-          <CheckSquare className="h-4 w-4 text-muted-foreground" />
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold">{summary.totalTasks}</div>
-          <p className="text-xs text-muted-foreground">
-            {summary.completedTasks} completed ({summary.completionPercentage}%)
-          </p>
-          <Progress value={summary.completionPercentage} className="mt-2" />
-        </CardContent>
-      </Card>
-
-      {/* Progress */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Overall Progress</CardTitle>
-          <Target className="h-4 w-4 text-muted-foreground" />
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold">{summary.averageProgress}%</div>
-          <p className="text-xs text-muted-foreground">
-            Average task completion
-          </p>
-          <Progress value={summary.averageProgress} className="mt-2" />
-        </CardContent>
-      </Card>
-
-      {/* Timeline Status */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Timeline</CardTitle>
-          <Clock className="h-4 w-4 text-muted-foreground" />
-        </CardHeader>
-        <CardContent>
-          <div className={`text-2xl font-bold ${getTimelineColor()}`}>
-            {getTimelineLabel()}
-          </div>
-          {timeline.details && (
+    <>
+      {/* Top Row: 4 Metric Cards */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {/* Total Tasks */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Tasks</CardTitle>
+            <CheckSquare className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{summary.totalTasks}</div>
             <p className="text-xs text-muted-foreground">
-              Expected: {timeline.details.expectedProgress}% | Actual:{" "}
-              {timeline.details.actualProgress}%
+              {summary.completedTasks} completed ({summary.completionPercentage}%)
             </p>
-          )}
-          <Badge variant={getTimelineBadgeVariant()} className="mt-2">
-            {timeline.status.replace("_", " ").toUpperCase()}
-          </Badge>
-        </CardContent>
-      </Card>
+            <Progress value={summary.completionPercentage} className="mt-2" />
+          </CardContent>
+        </Card>
 
-      {/* Active Tasks */}
+        {/* Overall Progress */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Overall Progress</CardTitle>
+            <Target className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{summary.averageProgress}%</div>
+            <p className="text-xs text-muted-foreground">
+              Average task completion
+            </p>
+            <Progress value={summary.averageProgress} className="mt-2" />
+          </CardContent>
+        </Card>
+
+        {/* Timeline Status */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Timeline</CardTitle>
+            <Clock className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className={`text-2xl font-bold ${getTimelineColor()}`}>
+              {getTimelineLabel()}
+            </div>
+            {timeline.details ? (
+              <p className="text-xs text-muted-foreground">
+                Expected: {timeline.details.expectedProgress}% | Actual:{" "}
+                {timeline.details.actualProgress}%
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground uppercase">
+                NO TIMELINE
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Active Tasks */}
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Active Tasks</CardTitle>
+            <TrendingUp className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{summary.inProgressTasks}</div>
+            <div className="flex items-center gap-4 text-xs text-muted-foreground mt-2">
+              <span className="flex items-center gap-1">
+                <AlertCircle className="h-3 w-3 text-red-500" />
+                {summary.blockedTasks} blocked
+              </span>
+              <span className="flex items-center gap-1">
+                <Users className="h-3 w-3 text-yellow-500" />
+                {summary.unassignedTasks} unassigned
+              </span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Second Row: Status Breakdown (Full Width) */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Active Tasks</CardTitle>
-          <TrendingUp className="h-4 w-4 text-muted-foreground" />
-        </CardHeader>
-        <CardContent>
-          <div className="text-2xl font-bold">{summary.inProgressTasks}</div>
-          <div className="flex items-center gap-4 text-xs text-muted-foreground mt-2">
-            <span className="flex items-center gap-1">
-              <AlertCircle className="h-3 w-3 text-red-500" />
-              {summary.blockedTasks} blocked
-            </span>
-            <span className="flex items-center gap-1">
-              <Users className="h-3 w-3 text-yellow-500" />
-              {summary.unassignedTasks} unassigned
-            </span>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Status Breakdown (spans 2 columns on larger screens) */}
-      <Card className="md:col-span-2">
         <CardHeader>
           <CardTitle className="text-sm font-medium">Task Status Breakdown</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-3 gap-8 md:grid-cols-6">
             <div>
-              <div className="text-xs font-medium text-muted-foreground">To Do</div>
+              <div className="text-xs font-medium text-muted-foreground mb-1">To Do</div>
               <div className="text-2xl font-bold">{statusBreakdown.TODO}</div>
             </div>
             <div>
-              <div className="text-xs font-medium text-muted-foreground">In Progress</div>
+              <div className="text-xs font-medium text-muted-foreground mb-1">In Progress</div>
               <div className="text-2xl font-bold text-blue-500">
                 {statusBreakdown.IN_PROGRESS}
               </div>
             </div>
             <div>
-              <div className="text-xs font-medium text-muted-foreground">Review</div>
+              <div className="text-xs font-medium text-muted-foreground mb-1">Review</div>
               <div className="text-2xl font-bold text-yellow-500">
                 {statusBreakdown.REVIEW}
               </div>
             </div>
             <div>
-              <div className="text-xs font-medium text-muted-foreground">Done</div>
+              <div className="text-xs font-medium text-muted-foreground mb-1">Done</div>
               <div className="text-2xl font-bold text-green-500">
                 {statusBreakdown.DONE}
               </div>
             </div>
             <div>
-              <div className="text-xs font-medium text-muted-foreground">Blocked</div>
+              <div className="text-xs font-medium text-muted-foreground mb-1">Blocked</div>
               <div className="text-2xl font-bold text-red-500">
                 {statusBreakdown.BLOCKED}
               </div>
             </div>
             <div>
-              <div className="text-xs font-medium text-muted-foreground">Cancelled</div>
+              <div className="text-xs font-medium text-muted-foreground mb-1">Cancelled</div>
               <div className="text-2xl font-bold text-gray-500">
                 {statusBreakdown.CANCELLED}
               </div>
@@ -203,6 +207,6 @@ export function ProjectStats({ stats }: ProjectStatsProps) {
           </div>
         </CardContent>
       </Card>
-    </div>
+    </>
   )
 }
