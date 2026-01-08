@@ -64,6 +64,20 @@ export async function GET(
             email: true,
           },
         },
+        client: {
+          select: {
+            id: true,
+            name: true,
+            type: true,
+          },
+        },
+        contact: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
         creator: {
           select: {
             id: true,
@@ -158,6 +172,8 @@ export async function POST(
       startDate,
       endDate,
       assigneeId,
+      clientId,
+      contactId,
       progress,
       order,
     } = body
@@ -237,12 +253,28 @@ export async function POST(
         startDate: startDate ? new Date(startDate) : null,
         endDate: endDate ? new Date(endDate) : null,
         assigneeId,
+        clientId,
+        contactId,
         progress: progress || 0,
         order: order || 0,
         createdBy: session.user.id,
       },
       include: {
         assignee: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
+        client: {
+          select: {
+            id: true,
+            name: true,
+            type: true,
+          },
+        },
+        contact: {
           select: {
             id: true,
             name: true,
@@ -356,6 +388,10 @@ export async function PUT(
       updateData.endDate = updates.endDate ? new Date(updates.endDate) : null
     if (updates.assigneeId !== undefined)
       updateData.assigneeId = updates.assigneeId
+    if (updates.clientId !== undefined)
+      updateData.clientId = updates.clientId
+    if (updates.contactId !== undefined)
+      updateData.contactId = updates.contactId
     // Only allow manual progress update if task has no children
     if (updates.progress !== undefined && !hasChildren) {
       updateData.progress = updates.progress

@@ -20,8 +20,19 @@ import {
   List,
   Columns,
   BarChart3,
+  Download,
+  FileText,
+  FileSpreadsheet,
+  FileDown,
 } from "lucide-react"
 import { toast } from "sonner"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { exportToCSV, exportToXLSX, exportToPDF } from "@/lib/task-export"
 
 type TaskStatus = "TODO" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "DONE" | "CANCELLED"
 type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT"
@@ -254,6 +265,36 @@ export default function TasksPage() {
     await fetchTasks(true)
   }
 
+  const handleExport = async (format: "csv" | "xlsx" | "pdf") => {
+    if (tasks.length === 0) {
+      toast.error("No hay tareas para exportar")
+      return
+    }
+
+    try {
+      const projectName = project?.name || "Proyecto"
+      const clientName = project?.client.name || "Cliente"
+
+      switch (format) {
+        case "csv":
+          exportToCSV(tasks, projectName)
+          toast.success("Plan de trabajo exportado como CSV")
+          break
+        case "xlsx":
+          exportToXLSX(tasks, projectName, clientName)
+          toast.success("Plan de trabajo exportado como Excel")
+          break
+        case "pdf":
+          await exportToPDF(tasks, projectName, clientName)
+          toast.success("Plan de trabajo exportado como PDF")
+          break
+      }
+    } catch (error) {
+      console.error("Error exporting tasks:", error)
+      toast.error("Error al exportar el plan de trabajo")
+    }
+  }
+
   if (!project) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -289,6 +330,28 @@ export default function TasksPage() {
 
         {/* Action Buttons */}
         <div className="flex items-center gap-2">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline">
+                <Download className="mr-2 h-4 w-4" />
+                Exportar
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => handleExport("pdf")}>
+                <FileText className="mr-2 h-4 w-4" />
+                Exportar como PDF
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExport("xlsx")}>
+                <FileSpreadsheet className="mr-2 h-4 w-4" />
+                Exportar como Excel
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => handleExport("csv")}>
+                <FileDown className="mr-2 h-4 w-4" />
+                Exportar como CSV
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button variant="outline" onClick={() => setIsWBSImportDialogOpen(true)}>
             <Upload className="mr-2 h-4 w-4" />
             Importar WBS

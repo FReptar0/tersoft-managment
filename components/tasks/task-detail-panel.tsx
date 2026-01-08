@@ -40,6 +40,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Switch } from "@/components/ui/switch"
 import {
   Save,
   X,
@@ -50,6 +51,7 @@ import {
   FileText,
   Hash,
   Trash2,
+  Building2,
 } from "lucide-react"
 import { format } from "date-fns"
 import { toast } from "sonner"
@@ -73,6 +75,16 @@ type Task = {
     id: string
     name: string
     email: string
+  } | null
+  client: {
+    id: string
+    name: string
+    type: string
+  } | null
+  contact: {
+    id: string
+    name: string
+    email: string | null
   } | null
   creator: {
     id: string
@@ -130,6 +142,9 @@ export function TaskDetailPanel({
   const [isLoadingComments, setIsLoadingComments] = useState(false)
   const [users, setUsers] = useState<Array<{ id: string; name: string; email: string }>>([])
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
+  const [assignmentMode, setAssignmentMode] = useState<"consultant" | "client">("consultant")
+  const [projectClient, setProjectClient] = useState<{ id: string; name: string; type: string } | null>(null)
+  const [clientContacts, setClientContacts] = useState<Array<{ id: string; name: string; email: string | null }>>([])
 
   const [formData, setFormData] = useState({
     name: "",
@@ -141,6 +156,8 @@ export function TaskDetailPanel({
     endDate: "",
     progress: 0,
     assigneeId: "",
+    clientId: "",
+    contactId: "",
   })
 
   // Fetch users for assignment
@@ -161,6 +178,33 @@ export function TaskDetailPanel({
     }
   }, [isOpen])
 
+  // Fetch project client and contacts
+  useEffect(() => {
+    const fetchProjectClient = async () => {
+      try {
+        const response = await fetch(`/api/projects/${projectId}`)
+        if (response.ok) {
+          const data = await response.json()
+          setProjectClient(data.client)
+
+          // If client is a company, fetch contacts
+          if (data.client && data.client.type === "COMPANY") {
+            const contactsResponse = await fetch(`/api/clients/${data.client.id}/contacts`)
+            if (contactsResponse.ok) {
+              const contactsData = await contactsResponse.json()
+              setClientContacts(contactsData.contacts || [])
+            }
+          }
+        }
+      } catch (error) {
+        console.error("Error fetching project client:", error)
+      }
+    }
+    if (isOpen && projectId) {
+      fetchProjectClient()
+    }
+  }, [isOpen, projectId])
+
   // Load task data when task changes
   useEffect(() => {
     if (task) {
@@ -174,7 +218,15 @@ export function TaskDetailPanel({
         endDate: task.endDate ? task.endDate.split("T")[0] : "",
         progress: task.progress,
         assigneeId: task.assignee?.id || "",
+        clientId: task.client?.id || "",
+        contactId: task.contact?.id || "",
       })
+      // Set assignment mode based on existing data
+      if (task.client || task.contact) {
+        setAssignmentMode("client")
+      } else {
+        setAssignmentMode("consultant")
+      }
       // Reset edit mode when task changes
       setIsEditing(false)
       // Load comments
@@ -229,7 +281,9 @@ export function TaskDetailPanel({
       const dataToSend: any = {
         taskId: task.id,
         ...formData,
-        assigneeId: formData.assigneeId || null,
+        assigneeId: assignmentMode === "consultant" ? (formData.assigneeId || null) : null,
+        clientId: assignmentMode === "client" ? (formData.clientId || null) : null,
+        contactId: assignmentMode === "client" ? (formData.contactId || null) : null,
         startDate: formData.startDate || null,
         endDate: formData.endDate || null,
       }
@@ -545,44 +599,138 @@ export function TaskDetailPanel({
                   </div>
                 </div>
 
-                {/* Assignee */}
-                <div className="space-y-2">
-                  <Label className="flex items-center gap-2">
-                    <User className="h-4 w-4" />
-                    Asignado a
-                  </Label>
-                  {isEditing ? (
-                    <Select
-                      value={formData.assigneeId || "UNASSIGNED"}
-                      onValueChange={(value) =>
-                        setFormData({
-                          ...formData,
-                          assigneeId: value === "UNASSIGNED" ? "" : value,
-                        })
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Seleccionar asignado" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="UNASSIGNED">Sin asignar</SelectItem>
-                        {users.map((user) => (
-                          <SelectItem key={user.id} value={user.id}>
-                            {user.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <Avatar className="h-8 w-8">
-                        <AvatarFallback className="text-xs">
-                          {task.assignee ? getInitials(task.assignee.name) : "UN"}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="text-sm">
-                        {task.assignee?.name || "Sin asignar"}
-                      </span>
+                {/* Assignment Section */}
+                <div className="space-y-4">
+                  {/* Assignment Mode Toggle */}
+                  {isEditing && (
+                    <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                      <div className="flex items-center gap-2">
+                        <User className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm font-medium">Consultor</span>
+                      </div>
+                      <Switch
+                        checked={assignmentMode === "client"}
+                        onCheckedChange={(checked) => {
+                          setAssignmentMode(checked ? "client" : "consultant")
+                          // Clear both assignments when switching
+                          setFormData({
+                            ...formData,
+                            assigneeId: "",
+                            clientId: checked ? (projectClient?.id || "") : "",
+                            contactId: "",
+                          })
+                        }}
+                      />
+                      <div className="flex items-center gap-2">
+                        <Building2 className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm font-medium">Cliente</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Consultant Assignment */}
+                  {assignmentMode === "consultant" && (
+                    <div className="space-y-2">
+                      <Label className="flex items-center gap-2">
+                        <User className="h-4 w-4" />
+                        Asignado a (Consultor)
+                      </Label>
+                      {isEditing ? (
+                        <Select
+                          value={formData.assigneeId || "UNASSIGNED"}
+                          onValueChange={(value) =>
+                            setFormData({
+                              ...formData,
+                              assigneeId: value === "UNASSIGNED" ? "" : value,
+                            })
+                          }
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Seleccionar consultor" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="UNASSIGNED">Sin asignar</SelectItem>
+                            {users.map((user) => (
+                              <SelectItem key={user.id} value={user.id}>
+                                {user.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <Avatar className="h-8 w-8">
+                            <AvatarFallback className="text-xs">
+                              {task.assignee ? getInitials(task.assignee.name) : "UN"}
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="text-sm">
+                            {task.assignee?.name || "Sin asignar"}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Client Assignment */}
+                  {assignmentMode === "client" && (
+                    <div className="space-y-2">
+                      <Label className="flex items-center gap-2">
+                        <Building2 className="h-4 w-4" />
+                        Asignado a (Cliente)
+                      </Label>
+                      {isEditing ? (
+                        <>
+                          {projectClient?.type === "INDIVIDUAL" ? (
+                            <Input
+                              value={projectClient.name}
+                              disabled
+                              className="bg-muted cursor-not-allowed"
+                            />
+                          ) : projectClient?.type === "COMPANY" ? (
+                            <Select
+                              value={formData.contactId || "COMPANY_ONLY"}
+                              onValueChange={(value) =>
+                                setFormData({
+                                  ...formData,
+                                  contactId: value === "COMPANY_ONLY" ? "" : value,
+                                })
+                              }
+                            >
+                              <SelectTrigger>
+                                <SelectValue placeholder="Seleccionar contacto" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="COMPANY_ONLY">
+                                  {projectClient.name} (Empresa)
+                                </SelectItem>
+                                {clientContacts.map((contact) => (
+                                  <SelectItem key={contact.id} value={contact.id}>
+                                    {projectClient.name} - {contact.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <p className="text-sm text-muted-foreground">
+                              No hay información del cliente disponible
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <Avatar className="h-8 w-8">
+                            <AvatarFallback className="text-xs">
+                              <Building2 className="h-4 w-4" />
+                            </AvatarFallback>
+                          </Avatar>
+                          <span className="text-sm">
+                            {task.contact
+                              ? `${task.client?.name || "Cliente"} - ${task.contact.name}`
+                              : task.client?.name || "Sin asignar"}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
