@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { Building2, FolderOpen, FileText, Users, LogOut, UserCircle } from "lucide-react"
+import { Building2, FolderOpen, FileText, Users, LogOut, UserCircle, X } from "lucide-react"
 import { signOut, useSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -16,7 +16,7 @@ const navigation = [
   { name: "Mi Perfil", href: "/dashboard/profile", icon: UserCircle, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
 ]
 
-export function DashboardNav() {
+export function DashboardNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname()
   const { data: session } = useSession()
 
@@ -27,9 +27,20 @@ export function DashboardNav() {
 
   return (
     <div className="flex h-full flex-col border-r bg-card">
-      <div className="p-6 border-b">
-        <h1 className="text-2xl font-bold text-blue-600 dark:text-blue-400">TERP</h1>
-        <p className="text-sm text-muted-foreground">Gestión de Actividades</p>
+      {/* Header with close button on mobile */}
+      <div className="flex items-center justify-between p-6 border-b">
+        <div>
+          <h1 className="text-2xl font-bold text-blue-600 dark:text-blue-400">TERP</h1>
+          <p className="text-sm text-muted-foreground">Gestión de Actividades</p>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onNavigate}
+          className="md:hidden"
+        >
+          <X className="h-5 w-5" />
+        </Button>
       </div>
       <nav className="flex-1 space-y-1 px-3 py-4">
         {filteredNavigation.map((item) => {
@@ -38,6 +49,7 @@ export function DashboardNav() {
             <Link
               key={item.name}
               href={item.href}
+              onClick={onNavigate}
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                 isActive

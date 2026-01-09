@@ -349,7 +349,7 @@ export default function TasksPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4">
         <div className="space-y-1">
           <Breadcrumb items={breadcrumbItems} />
           <div className="flex items-center gap-4">
@@ -360,15 +360,15 @@ export default function TasksPage() {
               </Button>
             </Link>
           </div>
-          <h1 className="text-3xl font-bold tracking-tight">Gestión de Tareas</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Gestión de Tareas</h1>
           <p className="text-muted-foreground">{project.name}</p>
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline">
+              <Button variant="outline" className="w-full sm:w-auto">
                 <Download className="mr-2 h-4 w-4" />
                 Exportar
               </Button>
@@ -388,11 +388,11 @@ export default function TasksPage() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button variant="outline" onClick={() => setIsWBSImportDialogOpen(true)}>
+          <Button variant="outline" onClick={() => setIsWBSImportDialogOpen(true)} className="w-full sm:w-auto">
             <Upload className="mr-2 h-4 w-4" />
             Importar WBS
           </Button>
-          <Button onClick={handleCreateTask}>
+          <Button onClick={handleCreateTask} className="w-full sm:w-auto">
             <Plus className="mr-2 h-4 w-4" />
             Nueva Tarea
           </Button>
@@ -400,7 +400,7 @@ export default function TasksPage() {
       </div>
 
       {/* Cambiador de vista */}
-      <div className="flex items-center gap-4">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
         <Tabs value={currentView} onValueChange={(v) => setCurrentView(v as any)}>
           <TabsList>
             <TabsTrigger value="list">

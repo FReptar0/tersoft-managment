@@ -388,13 +388,13 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Usuarios</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold">Usuarios</h1>
           <p className="text-muted-foreground mt-2">Administrar usuarios del sistema y consultores</p>
         </div>
         {canCreateUsers && (
-          <Button onClick={() => setIsDialogOpen(true)}>
+          <Button onClick={() => setIsDialogOpen(true)} className="w-full sm:w-auto">
             <Plus className="mr-2 h-4 w-4" />
             Crear Usuario
           </Button>
