@@ -781,7 +781,7 @@ export default function UsersPage() {
                 />
                 <FormError message={editValidationErrors.email} />
               </div>
-              {session?.user?.role === "ADMIN" && (
+              {(session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN") && (
                 <div className="space-y-2">
                   <Label htmlFor="edit-role">Rol *</Label>
                   <Select
@@ -824,8 +824,8 @@ export default function UsersPage() {
                   <p className="text-xs text-muted-foreground">Mínimo 6 caracteres si se cambia</p>
                 )}
               </div>
-              {/* Permission checkbox - only for SUPERADMIN/ADMIN editing SUPERVISOR users */}
-              {(session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN") && selectedUser?.role === "SUPERVISOR" && (
+              {/* Permission checkbox - only for SUPERADMIN/ADMIN */}
+              {(session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN") && (
                 <div className="flex items-start space-x-3 py-3 px-4 bg-accent rounded-md border">
                   <Checkbox
                     id="canDeletePublishedReports"

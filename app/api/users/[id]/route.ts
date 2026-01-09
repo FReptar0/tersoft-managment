@@ -135,8 +135,8 @@ export async function PATCH(
       }
       updateData.password = await bcrypt.hash(password, 10)
     }
-    // Only SUPERADMIN and ADMIN can change this permission, and only for SUPERVISOR users
-    if (typeof canDeletePublishedReports === "boolean" && (session.user.role === "SUPERADMIN" || session.user.role === "ADMIN") && userToUpdate.role === "SUPERVISOR") {
+    // Only SUPERADMIN and ADMIN can change this permission
+    if (typeof canDeletePublishedReports === "boolean" && (session.user.role === "SUPERADMIN" || session.user.role === "ADMIN")) {
       updateData.canDeletePublishedReports = canDeletePublishedReports
     }
 
