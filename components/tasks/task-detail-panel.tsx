@@ -113,6 +113,8 @@ type Task = {
       id: string
       name: string
       wbsCode: string | null
+      startDate: string | null
+      endDate: string | null
     }
   }>
   dependents?: Array<{
@@ -124,6 +126,8 @@ type Task = {
       id: string
       name: string
       wbsCode: string | null
+      startDate: string | null
+      endDate: string | null
     }
   }>
   createdAt?: string
@@ -1035,7 +1039,7 @@ export function TaskDetailPanel({
                               {dep.predecessor.wbsCode ? `${dep.predecessor.wbsCode} - ` : ""}
                               {dep.predecessor.name}
                             </span>
-                            <Badge variant="outline" className="text-xs">
+                            <Badge variant="info" className="text-xs">
                               {formatDependencyType(dep.dependencyType)}
                             </Badge>
                             {dep.lagDays > 0 && (
@@ -1076,7 +1080,7 @@ export function TaskDetailPanel({
                               {dep.dependent.wbsCode ? `${dep.dependent.wbsCode} - ` : ""}
                               {dep.dependent.name}
                             </span>
-                            <Badge variant="outline" className="text-xs">
+                            <Badge variant="info" className="text-xs">
                               {formatDependencyType(dep.dependencyType)}
                             </Badge>
                             {dep.lagDays > 0 && (

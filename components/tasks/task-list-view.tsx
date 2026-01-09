@@ -104,6 +104,8 @@ type Task = {
       id: string
       name: string
       wbsCode: string | null
+      startDate: string | null
+      endDate: string | null
     }
   }>
 }
@@ -439,7 +441,7 @@ export function TaskListView({
             <div className="flex items-center gap-2">
               <TaskStatusBadge status={task.status} />
               {criticalPathData?.taskMetrics[task.id]?.isCritical && (
-                <Badge variant="destructive" className="text-xs">
+                <Badge variant="error" className="text-xs">
                   <AlertTriangle className="h-3 w-3 mr-1" />
                   Crítica
                 </Badge>
@@ -602,7 +604,7 @@ export function TaskListView({
             <div className="flex items-center gap-2">
               <TaskStatusBadge status={task.status} />
               {criticalPathData?.taskMetrics[task.id]?.isCritical && (
-                <Badge variant="destructive" className="text-xs">
+                <Badge variant="error" className="text-xs">
                   <AlertTriangle className="h-3 w-3 mr-1" />
                   Crítica
                 </Badge>
