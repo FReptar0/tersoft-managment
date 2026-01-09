@@ -478,6 +478,8 @@ export function TaskDetailPanel({
                               endDate: task.endDate ? task.endDate.split("T")[0] : "",
                               progress: task.progress,
                               assigneeId: task.assignee?.id || "",
+                              clientId: task.client?.id || "",
+                              contactId: task.contact?.id || "",
                             })
                           }
                         }}

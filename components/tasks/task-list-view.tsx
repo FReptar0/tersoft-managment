@@ -70,6 +70,16 @@ type Task = {
     name: string
     email: string
   } | null
+  client: {
+    id: string
+    name: string
+    type: string
+  } | null
+  contact: {
+    id: string
+    name: string
+    email: string | null
+  } | null
   creator: {
     id: string
     name: string

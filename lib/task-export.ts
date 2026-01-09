@@ -430,13 +430,13 @@ export async function exportToPDF(tasks: TaskForExport[], projectName: string, c
     doc.setTextColor(...COLORS.secondary)
     doc.setFontSize(7)
     doc.setFont("helvetica", "normal")
-    doc.text(data[0], x + cardWidth / 2, yPos + 6, { align: "center" })
+    doc.text(data[0] as string, x + cardWidth / 2, yPos + 6, { align: "center" })
 
     // Value
     doc.setTextColor(...(data[2] as [number, number, number]))
     doc.setFontSize(14)
     doc.setFont("helvetica", "bold")
-    doc.text(data[1], x + cardWidth / 2, yPos + 14, { align: "center" })
+    doc.text(data[1] as string, x + cardWidth / 2, yPos + 14, { align: "center" })
   })
 
   // ===== TASKS TABLE =====
