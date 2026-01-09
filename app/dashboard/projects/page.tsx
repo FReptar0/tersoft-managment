@@ -40,6 +40,8 @@ import { Pagination } from "@/components/pagination"
 import { Alert } from "@/components/ui/alert"
 import { SortableTableHead } from "@/components/sortable-table-head"
 import { EmptyState } from "@/components/empty-state"
+import { Card } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
 
 type Project = {
   id: string
@@ -346,14 +348,14 @@ export default function ProjectsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Proyectos</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold">Proyectos</h1>
           <p className="text-muted-foreground mt-2">Administrar proyectos de clientes</p>
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button>
+            <Button className="w-full sm:w-auto">
               <Plus className="mr-2 h-4 w-4" />
               Agregar Proyecto
             </Button>
@@ -522,7 +524,8 @@ export default function ProjectsPage() {
             </div>
           )}
 
-          <div className="bg-card rounded-lg border">
+          {/* Desktop Table View */}
+          <div className="hidden md:block bg-card rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -642,6 +645,99 @@ export default function ProjectsPage() {
             />
           )}
         </div>
+
+          {/* Mobile Card View */}
+          <div className="md:hidden space-y-3">
+            {paginatedProjects.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                {filteredProjects.length === 0 ? (
+                  "No se encontraron proyectos que coincidan con los filtros"
+                ) : (
+                  "No hay proyectos en esta página"
+                )}
+              </div>
+            ) : (
+              paginatedProjects.map((project) => (
+                <Card
+                  key={project.id}
+                  className="p-4 cursor-pointer hover:bg-muted/50 active:bg-muted"
+                  onClick={() => router.push(`/dashboard/projects/${project.id}`)}
+                >
+                  <div className="space-y-3">
+                    {/* Header with name and checkbox */}
+                    <div className="flex items-start gap-3">
+                      <div onClick={(e) => e.stopPropagation()} className="pt-1">
+                        <Checkbox
+                          checked={selectedIds.has(project.id)}
+                          onChange={(e) => {
+                            const newSet = new Set(selectedIds)
+                            if (e.target.checked) {
+                              newSet.add(project.id)
+                            } else {
+                              newSet.delete(project.id)
+                            }
+                            setSelectedIds(newSet)
+                          }}
+                          aria-label={`Seleccionar ${project.name}`}
+                        />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-semibold text-base">{project.name}</h3>
+                        <div className="flex items-center gap-2 mt-1">
+                          <Building2 className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                          <span className="text-sm text-muted-foreground">{project.client.name}</span>
+                        </div>
+                      </div>
+                      <Badge variant="info" className="text-xs">
+                        {project._count.monthlyReports} {project._count.monthlyReports === 1 ? 'reporte' : 'reportes'}
+                      </Badge>
+                    </div>
+
+                    {/* Description */}
+                    {project.description && (
+                      <p className="text-sm text-muted-foreground line-clamp-2">
+                        {project.description}
+                      </p>
+                    )}
+
+                    {/* Actions */}
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t" onClick={(e) => e.stopPropagation()}>
+                      {canDownloadBulk && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openDownloadDialog(project)}
+                          className="h-8"
+                        >
+                          <Download className="h-4 w-4 mr-1 text-blue-600 dark:text-blue-400" />
+                          <span className="text-xs">Descargar</span>
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openDeleteDialog(project)}
+                        className="h-8"
+                      >
+                        <Trash2 className="h-4 w-4 mr-1 text-red-600 dark:text-red-400" />
+                        <span className="text-xs">Eliminar</span>
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              ))
+            )}
+            {filteredProjects.length > 0 && (
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={filteredProjects.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                onItemsPerPageChange={handleItemsPerPageChange}
+              />
+            )}
+          </div>
         </>
       )}
 
