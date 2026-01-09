@@ -95,6 +95,17 @@ type Task = {
   _count: {
     subtasks: number
   }
+  dependencies?: Array<{
+    id: string
+    predecessorId: string
+    dependencyType: string
+    lagDays: number
+    predecessor: {
+      id: string
+      name: string
+      wbsCode: string | null
+    }
+  }>
 }
 
 type CriticalPathData = {
@@ -312,6 +323,29 @@ export function TaskListView({
     return tasks.filter((t) => t.parentTaskId === parentId)
   }
 
+  // Format dependencies for display (e.g., "1.1 (FS), 1.2 (SS)")
+  const formatDependencies = (task: Task): string => {
+    if (!task.dependencies || task.dependencies.length === 0) {
+      return "-"
+    }
+
+    const dependencyTypeAbbr: Record<string, string> = {
+      FINISH_TO_START: "FS",
+      START_TO_START: "SS",
+      FINISH_TO_FINISH: "FF",
+      START_TO_FINISH: "SF",
+    }
+
+    return task.dependencies
+      .map((dep: any) => {
+        const wbs = dep.predecessor?.wbsCode || dep.predecessor?.name || dep.predecessorId
+        const type = dependencyTypeAbbr[dep.dependencyType] || dep.dependencyType
+        const lag = dep.lagDays > 0 ? `+${dep.lagDays}d` : ""
+        return `${wbs} (${type}${lag})`
+      })
+      .join(", ")
+  }
+
   // Sortable Row Component with nested children support
   const SortableTaskRow = ({ task, level }: { task: Task; level: number }) => {
     const {
@@ -455,6 +489,13 @@ export function TaskListView({
             )}
           </TableCell>
 
+          {/* Predecessors/Dependencies */}
+          <TableCell className="text-sm text-muted-foreground max-w-[200px]">
+            <div className="truncate" title={formatDependencies(task)}>
+              {formatDependencies(task)}
+            </div>
+          </TableCell>
+
           {/* Actions */}
           <TableCell onClick={(e) => e.stopPropagation()}>
             <DropdownMenu>
@@ -500,7 +541,7 @@ export function TaskListView({
   const renderTask = (task: Task, level: number = 0): React.ReactElement => {
     const hasChildren = task._count.subtasks > 0
     const isExpanded = expandedTasks.has(task.id)
-    const children = isExpanded ? getTaskChildren(task.id) : []
+    const children = isExpanded ? getTaskChildren(task.id).sort((a, b) => compareWbsCodes(a.wbsCode, b.wbsCode)) : []
 
     return (
       <React.Fragment key={task.id}>
@@ -611,6 +652,13 @@ export function TaskListView({
             )}
           </TableCell>
 
+          {/* Predecessors/Dependencies */}
+          <TableCell className="text-sm text-muted-foreground max-w-[200px]">
+            <div className="truncate" title={formatDependencies(task)}>
+              {formatDependencies(task)}
+            </div>
+          </TableCell>
+
           {/* Actions */}
           <TableCell onClick={(e) => e.stopPropagation()}>
             <DropdownMenu>
@@ -680,6 +728,7 @@ export function TaskListView({
               <TableHead>Fecha Inicio</TableHead>
               <TableHead>Fecha Fin</TableHead>
               <TableHead>Holgura</TableHead>
+              <TableHead>Predecesoras</TableHead>
               <TableHead className="w-12"></TableHead>
             </TableRow>
           </TableHeader>

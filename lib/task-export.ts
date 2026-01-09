@@ -17,6 +17,17 @@ type TaskForExport = {
   assignee: {
     name: string
   } | null
+  dependencies?: Array<{
+    id: string
+    predecessorId: string
+    dependencyType: string
+    lagDays: number
+    predecessor: {
+      id: string
+      name: string
+      wbsCode: string | null
+    }
+  }>
 }
 
 // Spanish translations for status and priority
@@ -34,6 +45,56 @@ const priorityTranslations: Record<string, string> = {
   MEDIUM: "Media",
   HIGH: "Alta",
   URGENT: "Urgente",
+}
+
+const dependencyTypeAbbreviations: Record<string, string> = {
+  FINISH_TO_START: "FS",
+  START_TO_START: "SS",
+  FINISH_TO_FINISH: "FF",
+  START_TO_FINISH: "SF",
+}
+
+/**
+ * Sorts WBS codes in hierarchical order (1, 1.1, 1.1.1, 1.2, 2, 2.1, etc.)
+ */
+function compareWbsCodes(a: string | null, b: string | null): number {
+  if (!a && !b) return 0
+  if (!a) return 1
+  if (!b) return -1
+
+  const aParts = a.split(".").map(Number)
+  const bParts = b.split(".").map(Number)
+
+  const maxLength = Math.max(aParts.length, bParts.length)
+
+  for (let i = 0; i < maxLength; i++) {
+    const aVal = aParts[i] || 0
+    const bVal = bParts[i] || 0
+
+    if (aVal !== bVal) {
+      return aVal - bVal
+    }
+  }
+
+  return 0
+}
+
+/**
+ * Format dependencies for export (e.g., "1.1 (FS), 1.2 (SS+2d)")
+ */
+function formatDependencies(task: TaskForExport): string {
+  if (!task.dependencies || task.dependencies.length === 0) {
+    return "-"
+  }
+
+  return task.dependencies
+    .map((dep) => {
+      const wbs = dep.predecessor.wbsCode || dep.predecessor.name
+      const type = dependencyTypeAbbreviations[dep.dependencyType] || dep.dependencyType
+      const lag = dep.lagDays > 0 ? `+${dep.lagDays}d` : ""
+      return `${wbs} (${type}${lag})`
+    })
+    .join(", ")
 }
 
 // Professional color palette - matching reports design
@@ -61,6 +122,9 @@ const COMPANY_INFO = {
  * Export tasks to CSV format
  */
 export function exportToCSV(tasks: TaskForExport[], projectName: string) {
+  // Sort tasks by WBS code before exporting
+  const sortedTasks = [...tasks].sort((a, b) => compareWbsCodes(a.wbsCode, b.wbsCode))
+
   const headers = [
     "ID",
     "Nombre de la Tarea",
@@ -71,9 +135,10 @@ export function exportToCSV(tasks: TaskForExport[], projectName: string) {
     "Fecha de Inicio",
     "Fecha de Cierre",
     "Asignado a",
+    "Predecesoras",
   ]
 
-  const rows = tasks.map((task) => [
+  const rows = sortedTasks.map((task) => [
     task.wbsCode || "",
     task.name,
     task.description || "",
@@ -83,6 +148,7 @@ export function exportToCSV(tasks: TaskForExport[], projectName: string) {
     task.startDate ? format(new Date(task.startDate), "dd/MM/yyyy") : "",
     task.endDate ? format(new Date(task.endDate), "dd/MM/yyyy") : "",
     task.assignee?.name || "Sin asignar",
+    formatDependencies(task),
   ])
 
   const csvContent = [
@@ -114,6 +180,9 @@ export function exportToCSV(tasks: TaskForExport[], projectName: string) {
  * Export tasks to XLSX format with professional styling
  */
 export function exportToXLSX(tasks: TaskForExport[], projectName: string, clientName: string) {
+  // Sort tasks by WBS code before exporting
+  const sortedTasks = [...tasks].sort((a, b) => compareWbsCodes(a.wbsCode, b.wbsCode))
+
   // Create workbook
   const workbook = XLSX.utils.book_new()
 
@@ -134,11 +203,11 @@ export function exportToXLSX(tasks: TaskForExport[], projectName: string, client
       "Progreso Promedio"
     ],
     [
-      tasks.length,
-      tasks.filter(t => t.status === "TODO").length,
-      tasks.filter(t => t.status === "IN_PROGRESS").length,
-      tasks.filter(t => t.status === "DONE").length,
-      `${tasks.length > 0 ? Math.round(tasks.reduce((sum, t) => sum + t.progress, 0) / tasks.length) : 0}%`
+      sortedTasks.length,
+      sortedTasks.filter(t => t.status === "TODO").length,
+      sortedTasks.filter(t => t.status === "IN_PROGRESS").length,
+      sortedTasks.filter(t => t.status === "DONE").length,
+      `${sortedTasks.length > 0 ? Math.round(sortedTasks.reduce((sum, t) => sum + t.progress, 0) / sortedTasks.length) : 0}%`
     ],
     [], // Empty row
     ["DETALLE DE TAREAS"], // Section header
@@ -155,10 +224,11 @@ export function exportToXLSX(tasks: TaskForExport[], projectName: string, client
     "Fecha de Inicio",
     "Fecha de Cierre",
     "Asignado a",
+    "Predecesoras",
   ]
 
   // Data rows
-  const rows = tasks.map((task) => [
+  const rows = sortedTasks.map((task) => [
     task.wbsCode || "",
     task.name,
     task.description || "",
@@ -168,6 +238,7 @@ export function exportToXLSX(tasks: TaskForExport[], projectName: string, client
     task.startDate ? format(new Date(task.startDate), "dd/MM/yyyy") : "",
     task.endDate ? format(new Date(task.endDate), "dd/MM/yyyy") : "",
     task.assignee?.name || "Sin asignar",
+    formatDependencies(task),
   ])
 
   // Combine all data
@@ -185,6 +256,7 @@ export function exportToXLSX(tasks: TaskForExport[], projectName: string, client
     { wch: 15 }, // Start Date
     { wch: 15 }, // End Date
     { wch: 25 }, // Assignee
+    { wch: 30 }, // Predecessors
   ]
 
   // Apply styles (note: basic XLSX doesn't support full styling, but we can use cell formatting)
@@ -250,7 +322,7 @@ export function exportToXLSX(tasks: TaskForExport[], projectName: string, client
 
   // Style table headers (row 11)
   const headerRow = 10
-  for (let col = 0; col <= 8; col++) {
+  for (let col = 0; col <= 9; col++) {
     const cellRef = XLSX.utils.encode_cell({ r: headerRow, c: col })
     if (worksheet[cellRef]) {
       worksheet[cellRef].s = {
@@ -270,7 +342,7 @@ export function exportToXLSX(tasks: TaskForExport[], projectName: string, client
   // Style data rows with alternating colors
   for (let row = headerRow + 1; row <= range.e.r; row++) {
     const isEvenRow = (row - headerRow) % 2 === 0
-    for (let col = 0; col <= 8; col++) {
+    for (let col = 0; col <= 9; col++) {
       const cellRef = XLSX.utils.encode_cell({ r: row, c: col })
       if (worksheet[cellRef]) {
         worksheet[cellRef].s = {
@@ -294,9 +366,9 @@ export function exportToXLSX(tasks: TaskForExport[], projectName: string, client
 
   // Merge cells for title
   worksheet["!merges"] = [
-    { s: { r: 0, c: 0 }, e: { r: 0, c: 8 } }, // Title
-    { s: { r: 5, c: 0 }, e: { r: 5, c: 8 } }, // "RESUMEN DEL PROYECTO"
-    { s: { r: 9, c: 0 }, e: { r: 9, c: 8 } }, // "DETALLE DE TAREAS"
+    { s: { r: 0, c: 0 }, e: { r: 0, c: 9 } }, // Title
+    { s: { r: 5, c: 0 }, e: { r: 5, c: 9 } }, // "RESUMEN DEL PROYECTO"
+    { s: { r: 9, c: 0 }, e: { r: 9, c: 9 } }, // "DETALLE DE TAREAS"
   ]
 
   // Add worksheet to workbook
@@ -310,6 +382,9 @@ export function exportToXLSX(tasks: TaskForExport[], projectName: string, client
  * Export tasks to PDF format with professional design matching reports
  */
 export async function exportToPDF(tasks: TaskForExport[], projectName: string, clientName: string) {
+  // Sort tasks by WBS code before exporting
+  const sortedTasks = [...tasks].sort((a, b) => compareWbsCodes(a.wbsCode, b.wbsCode))
+
   const doc = new jsPDF({
     orientation: "portrait",
     unit: "mm",
@@ -395,16 +470,16 @@ export async function exportToPDF(tasks: TaskForExport[], projectName: string, c
   // ===== SUMMARY SECTION =====
   yPos = 100
 
-  const todoCount = tasks.filter(t => t.status === "TODO").length
-  const inProgressCount = tasks.filter(t => t.status === "IN_PROGRESS").length
-  const doneCount = tasks.filter(t => t.status === "DONE").length
-  const avgProgress = tasks.length > 0
-    ? Math.round(tasks.reduce((sum, t) => sum + t.progress, 0) / tasks.length)
+  const todoCount = sortedTasks.filter(t => t.status === "TODO").length
+  const inProgressCount = sortedTasks.filter(t => t.status === "IN_PROGRESS").length
+  const doneCount = sortedTasks.filter(t => t.status === "DONE").length
+  const avgProgress = sortedTasks.length > 0
+    ? Math.round(sortedTasks.reduce((sum, t) => sum + t.progress, 0) / sortedTasks.length)
     : 0
 
   // Summary cards
   const summaryData = [
-    ["Total de Tareas", tasks.length.toString(), COLORS.primary],
+    ["Total de Tareas", sortedTasks.length.toString(), COLORS.primary],
     ["Por Hacer", todoCount.toString(), COLORS.secondary],
     ["En Progreso", inProgressCount.toString(), COLORS.accent],
     ["Completadas", doneCount.toString(), [34, 139, 34] as [number, number, number]],
@@ -456,25 +531,30 @@ export async function exportToPDF(tasks: TaskForExport[], projectName: string, c
   yPos += 8
 
   // Prepare table data with better formatting
-  const tableData = tasks.map((task) => [
+  const tableData = sortedTasks.map((task) => [
     task.wbsCode || "-",
-    task.name.length > 45 ? task.name.substring(0, 42) + "..." : task.name,
+    task.name.length > 35 ? task.name.substring(0, 32) + "..." : task.name,
     statusTranslations[task.status] || task.status,
     priorityTranslations[task.priority] || task.priority,
     `${task.progress}%`,
     task.startDate ? format(new Date(task.startDate), "dd/MM/yy") : "-",
     task.endDate ? format(new Date(task.endDate), "dd/MM/yy") : "-",
-    task.assignee?.name || "Sin asignar",
+    (task.assignee?.name || "Sin asignar").length > 18
+      ? (task.assignee?.name || "Sin asignar").substring(0, 15) + "..."
+      : (task.assignee?.name || "Sin asignar"),
+    formatDependencies(task).length > 25
+      ? formatDependencies(task).substring(0, 22) + "..."
+      : formatDependencies(task),
   ])
 
   autoTable(doc, {
     startY: yPos,
-    head: [["ID", "Tarea", "Estado", "Prioridad", "%", "Inicio", "Fin", "Asignado"]],
+    head: [["ID", "Tarea", "Estado", "Prior.", "%", "Inicio", "Fin", "Asignado", "Predec."]],
     body: tableData,
     theme: "grid",
     styles: {
-      fontSize: 8,
-      cellPadding: 2.5,
+      fontSize: 7,
+      cellPadding: 2,
       textColor: COLORS.darkText,
       lineColor: COLORS.mediumGray,
       lineWidth: 0.2,
@@ -483,17 +563,18 @@ export async function exportToPDF(tasks: TaskForExport[], projectName: string, c
       fillColor: COLORS.primary,
       textColor: COLORS.white,
       fontStyle: "bold",
-      fontSize: 8,
+      fontSize: 7,
     },
     columnStyles: {
-      0: { cellWidth: 15, halign: "center" },  // ID
-      1: { cellWidth: 50 },                     // Task name
-      2: { cellWidth: 20, halign: "center" },  // Status
-      3: { cellWidth: 18, halign: "center" },  // Priority
-      4: { cellWidth: 12, halign: "center" },  // Progress (shortened header to %)
-      5: { cellWidth: 16, halign: "center" },  // Start
-      6: { cellWidth: 16, halign: "center" },  // End
-      7: { cellWidth: 28 },                     // Assignee
+      0: { cellWidth: 12, halign: "center" },  // ID
+      1: { cellWidth: 42 },                     // Task name
+      2: { cellWidth: 18, halign: "center" },  // Status
+      3: { cellWidth: 14, halign: "center" },  // Priority
+      4: { cellWidth: 10, halign: "center" },  // Progress
+      5: { cellWidth: 14, halign: "center" },  // Start
+      6: { cellWidth: 14, halign: "center" },  // End
+      7: { cellWidth: 22 },                     // Assignee
+      8: { cellWidth: 28 },                     // Predecessors
     },
     alternateRowStyles: {
       fillColor: COLORS.lightGray,
