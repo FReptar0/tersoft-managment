@@ -367,6 +367,12 @@ export function TaskListView({
           <TableCell>
             {task.assignee ? (
               <span className="text-sm">{task.assignee.name}</span>
+            ) : task.client ? (
+              <span className="text-sm">
+                {task.contact
+                  ? `${task.client.name} - ${task.contact.name}`
+                  : task.client.name}
+              </span>
             ) : (
               <span className="text-sm text-muted-foreground">Sin asignar</span>
             )}
@@ -492,8 +498,14 @@ export function TaskListView({
           <TableCell>
             {task.assignee ? (
               <span className="text-sm">{task.assignee.name}</span>
+            ) : task.client ? (
+              <span className="text-sm">
+                {task.contact
+                  ? `${task.client.name} - ${task.contact.name}`
+                  : task.client.name}
+              </span>
             ) : (
-              <span className="text-sm text-muted-foreground">Unassigned</span>
+              <span className="text-sm text-muted-foreground">Sin asignar</span>
             )}
           </TableCell>
 

@@ -164,7 +164,7 @@ export function TaskDetailPanel({
   useEffect(() => {
     const fetchUsers = async () => {
       try {
-        const response = await fetch("/api/users")
+        const response = await fetch("/api/users/assignable")
         if (response.ok) {
           const data = await response.json()
           setUsers(Array.isArray(data) ? data : [])

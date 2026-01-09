@@ -108,7 +108,7 @@ export function TaskDialog({
   useEffect(() => {
     const fetchUsers = async () => {
       try {
-        const response = await fetch("/api/users")
+        const response = await fetch("/api/users/assignable")
         if (response.ok) {
           const data = await response.json()
           // API returns array directly, not wrapped in object

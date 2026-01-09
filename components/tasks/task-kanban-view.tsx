@@ -154,8 +154,17 @@ function TaskCard({
                 <User className="h-3 w-3" />
                 <span className="truncate">{task.assignee.name}</span>
               </div>
+            ) : task.client ? (
+              <div className="flex items-center gap-1">
+                <User className="h-3 w-3" />
+                <span className="truncate">
+                  {task.contact
+                    ? `${task.client.name} - ${task.contact.name}`
+                    : task.client.name}
+                </span>
+              </div>
             ) : (
-              <span>Unassigned</span>
+              <span>Sin asignar</span>
             )}
             {task.endDate && (
               <div className="flex items-center gap-1">
