@@ -52,10 +52,15 @@ import {
   Hash,
   Trash2,
   Building2,
+  Plus,
+  ArrowRight,
+  Link2,
 } from "lucide-react"
 import { format } from "date-fns"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { Badge } from "@/components/ui/badge"
+import { AddDependencyDialog } from "./add-dependency-dialog"
 
 type TaskStatus = "TODO" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "DONE" | "CANCELLED"
 type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT"
@@ -99,6 +104,28 @@ type Task = {
   _count: {
     subtasks: number
   }
+  dependencies?: Array<{
+    id: string
+    predecessorId: string
+    dependencyType: string
+    lagDays: number
+    predecessor: {
+      id: string
+      name: string
+      wbsCode: string | null
+    }
+  }>
+  dependents?: Array<{
+    id: string
+    dependentId: string
+    dependencyType: string
+    lagDays: number
+    dependent: {
+      id: string
+      name: string
+      wbsCode: string | null
+    }
+  }>
   createdAt?: string
   updatedAt?: string
 }
@@ -145,6 +172,7 @@ export function TaskDetailPanel({
   const [assignmentMode, setAssignmentMode] = useState<"consultant" | "client">("consultant")
   const [projectClient, setProjectClient] = useState<{ id: string; name: string; type: string } | null>(null)
   const [clientContacts, setClientContacts] = useState<Array<{ id: string; name: string; email: string | null }>>([])
+  const [isAddDependencyDialogOpen, setIsAddDependencyDialogOpen] = useState(false)
 
   const [formData, setFormData] = useState({
     name: "",
@@ -334,6 +362,98 @@ export function TaskDetailPanel({
     } catch (error) {
       console.error("Error adding comment:", error)
       toast.error("Failed to add comment")
+    }
+  }
+
+  const handleAddDependency = async (dependencyData: {
+    predecessorId: string
+    dependentId: string
+    dependencyType: string
+    lagDays: number
+  }) => {
+    if (!task) return
+
+    try {
+      const response = await fetch(`/api/projects/${projectId}/tasks/${task.id}/dependencies`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(dependencyData),
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.error || "Failed to add dependency")
+      }
+
+      toast.success("Dependencia agregada exitosamente")
+
+      // Close panel, refresh data, then reopen with updated task
+      const taskId = task.id
+      onClose()
+      await onUpdate()
+
+      // Small delay to ensure data is refreshed
+      setTimeout(() => {
+        // Find and reopen the updated task
+        const updatedTask = tasks.find(t => t.id === taskId)
+        if (updatedTask) {
+          onTaskNavigate(updatedTask)
+        }
+      }, 100)
+    } catch (error: any) {
+      console.error("Error adding dependency:", error)
+      toast.error(error.message || "Error al agregar dependencia")
+    }
+  }
+
+  const handleRemoveDependency = async (dependencyId: string) => {
+    if (!task) return
+
+    try {
+      const response = await fetch(
+        `/api/projects/${projectId}/tasks/${task.id}/dependencies?dependencyId=${dependencyId}`,
+        {
+          method: "DELETE",
+        }
+      )
+
+      if (!response.ok) {
+        throw new Error("Failed to remove dependency")
+      }
+
+      toast.success("Dependencia eliminada")
+
+      // Close panel, refresh data, then reopen with updated task
+      const taskId = task.id
+      onClose()
+      await onUpdate()
+
+      // Small delay to ensure data is refreshed
+      setTimeout(() => {
+        // Find and reopen the updated task
+        const updatedTask = tasks.find(t => t.id === taskId)
+        if (updatedTask) {
+          onTaskNavigate(updatedTask)
+        }
+      }, 100)
+    } catch (error) {
+      console.error("Error removing dependency:", error)
+      toast.error("Error al eliminar dependencia")
+    }
+  }
+
+  const formatDependencyType = (type: string) => {
+    switch (type) {
+      case "FINISH_TO_START":
+        return "FS"
+      case "START_TO_START":
+        return "SS"
+      case "FINISH_TO_FINISH":
+        return "FF"
+      case "START_TO_FINISH":
+        return "SF"
+      default:
+        return type
     }
   }
 
@@ -881,6 +1001,114 @@ export function TaskDetailPanel({
                   )}
                 </div>
 
+                {/* Dependencies Section */}
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold flex items-center gap-2">
+                      <Link2 className="h-4 w-4" />
+                      Dependencias
+                    </h3>
+                    {isEditing && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setIsAddDependencyDialogOpen(true)}
+                      >
+                        <Plus className="h-3 w-3 mr-1" />
+                        Agregar
+                      </Button>
+                    )}
+                  </div>
+
+                  {/* Predecessors */}
+                  {task.dependencies && task.dependencies.length > 0 && (
+                    <div className="space-y-2">
+                      <Label className="text-xs text-muted-foreground">Predecesoras</Label>
+                      {task.dependencies.map((dep) => (
+                        <div
+                          key={dep.id}
+                          className="flex items-center justify-between p-2 rounded bg-muted/50"
+                        >
+                          <div className="flex items-center gap-2">
+                            <ArrowRight className="h-3 w-3 text-muted-foreground" />
+                            <span className="text-sm">
+                              {dep.predecessor.wbsCode ? `${dep.predecessor.wbsCode} - ` : ""}
+                              {dep.predecessor.name}
+                            </span>
+                            <Badge variant="outline" className="text-xs">
+                              {formatDependencyType(dep.dependencyType)}
+                            </Badge>
+                            {dep.lagDays > 0 && (
+                              <span className="text-xs text-muted-foreground">
+                                +{dep.lagDays}d
+                              </span>
+                            )}
+                          </div>
+                          {isEditing && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleRemoveDependency(dep.id)
+                              }}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Successors */}
+                  {task.dependents && task.dependents.length > 0 && (
+                    <div className="space-y-2">
+                      <Label className="text-xs text-muted-foreground">Sucesoras</Label>
+                      {task.dependents.map((dep) => (
+                        <div
+                          key={dep.id}
+                          className="flex items-center justify-between p-2 rounded bg-muted/50"
+                        >
+                          <div className="flex items-center gap-2">
+                            <ArrowRight className="h-3 w-3 text-muted-foreground rotate-180" />
+                            <span className="text-sm">
+                              {dep.dependent.wbsCode ? `${dep.dependent.wbsCode} - ` : ""}
+                              {dep.dependent.name}
+                            </span>
+                            <Badge variant="outline" className="text-xs">
+                              {formatDependencyType(dep.dependencyType)}
+                            </Badge>
+                            {dep.lagDays > 0 && (
+                              <span className="text-xs text-muted-foreground">+{dep.lagDays}d</span>
+                            )}
+                          </div>
+                          {isEditing && (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                handleRemoveDependency(dep.id)
+                              }}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* No dependencies message */}
+                  {(!task.dependencies || task.dependencies.length === 0) &&
+                    (!task.dependents || task.dependents.length === 0) && (
+                      <p className="text-sm text-muted-foreground text-center py-4">
+                        No hay dependencias configuradas
+                      </p>
+                    )}
+                </div>
+
                 {/* Parent Task */}
                 {task.parentTask && (
                   <div className="space-y-2">
@@ -1047,6 +1275,17 @@ export function TaskDetailPanel({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+
+    {/* Add Dependency Dialog */}
+    {task && (
+      <AddDependencyDialog
+        task={task}
+        allTasks={tasks}
+        isOpen={isAddDependencyDialogOpen}
+        onClose={() => setIsAddDependencyDialogOpen(false)}
+        onAdd={handleAddDependency}
+      />
+    )}
   </>
   )
 }

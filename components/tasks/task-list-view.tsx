@@ -14,6 +14,7 @@ import { Progress } from "@/components/ui/progress"
 import { TaskStatusBadge } from "./task-status-badge"
 import { TaskPriorityBadge } from "./task-priority-badge"
 import { TaskDetailPanel } from "./task-detail-panel"
+import { Badge } from "@/components/ui/badge"
 import {
   ChevronRight,
   ChevronDown,
@@ -22,6 +23,7 @@ import {
   Trash2,
   Plus,
   GripVertical,
+  AlertTriangle,
 } from "lucide-react"
 import {
   DropdownMenu,
@@ -95,6 +97,24 @@ type Task = {
   }
 }
 
+type CriticalPathData = {
+  criticalPath: string[]
+  taskMetrics: Record<
+    string,
+    {
+      earlyStart: string
+      earlyFinish: string
+      lateStart: string
+      lateFinish: string
+      slack: number
+      isCritical: boolean
+    }
+  >
+  projectDuration: number
+  projectStartDate: string
+  projectEndDate: string
+}
+
 type TaskListViewProps = {
   tasks: Task[]
   projectId: string
@@ -103,6 +123,7 @@ type TaskListViewProps = {
   onCreateSubtask: (parentTask: Task) => void
   onTaskUpdate: () => void
   onTaskStatusUpdate: (taskId: string, newStatus: TaskStatus) => Promise<void>
+  criticalPathData?: CriticalPathData | null
 }
 
 export function TaskListView({
@@ -113,6 +134,7 @@ export function TaskListView({
   onCreateSubtask,
   onTaskUpdate,
   onTaskStatusUpdate,
+  criticalPathData,
 }: TaskListViewProps) {
   const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set())
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
@@ -380,7 +402,15 @@ export function TaskListView({
 
           {/* Status */}
           <TableCell>
-            <TaskStatusBadge status={task.status} />
+            <div className="flex items-center gap-2">
+              <TaskStatusBadge status={task.status} />
+              {criticalPathData?.taskMetrics[task.id]?.isCritical && (
+                <Badge variant="destructive" className="text-xs">
+                  <AlertTriangle className="h-3 w-3 mr-1" />
+                  Crítica
+                </Badge>
+              )}
+            </div>
           </TableCell>
 
           {/* Priority */}
@@ -406,6 +436,23 @@ export function TaskListView({
           {/* Fecha de cierre */}
           <TableCell className="text-sm text-muted-foreground">
             {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "-"}
+          </TableCell>
+
+          {/* Slack/Float */}
+          <TableCell>
+            {criticalPathData?.taskMetrics[task.id] ? (
+              <span
+                className={
+                  criticalPathData.taskMetrics[task.id].slack === 0
+                    ? "text-sm font-semibold text-destructive"
+                    : "text-sm text-muted-foreground"
+                }
+              >
+                {criticalPathData.taskMetrics[task.id].slack} días
+              </span>
+            ) : (
+              <span className="text-sm text-muted-foreground">-</span>
+            )}
           </TableCell>
 
           {/* Actions */}
@@ -511,7 +558,15 @@ export function TaskListView({
 
           {/* Status */}
           <TableCell>
-            <TaskStatusBadge status={task.status} />
+            <div className="flex items-center gap-2">
+              <TaskStatusBadge status={task.status} />
+              {criticalPathData?.taskMetrics[task.id]?.isCritical && (
+                <Badge variant="destructive" className="text-xs">
+                  <AlertTriangle className="h-3 w-3 mr-1" />
+                  Crítica
+                </Badge>
+              )}
+            </div>
           </TableCell>
 
           {/* Priority */}
@@ -537,6 +592,23 @@ export function TaskListView({
           {/* Fecha de cierre */}
           <TableCell className="text-sm text-muted-foreground">
             {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "-"}
+          </TableCell>
+
+          {/* Slack/Float */}
+          <TableCell>
+            {criticalPathData?.taskMetrics[task.id] ? (
+              <span
+                className={
+                  criticalPathData.taskMetrics[task.id].slack === 0
+                    ? "text-sm font-semibold text-destructive"
+                    : "text-sm text-muted-foreground"
+                }
+              >
+                {criticalPathData.taskMetrics[task.id].slack} días
+              </span>
+            ) : (
+              <span className="text-sm text-muted-foreground">-</span>
+            )}
           </TableCell>
 
           {/* Actions */}
@@ -607,6 +679,7 @@ export function TaskListView({
               <TableHead>Progreso</TableHead>
               <TableHead>Fecha Inicio</TableHead>
               <TableHead>Fecha Fin</TableHead>
+              <TableHead>Holgura</TableHead>
               <TableHead className="w-12"></TableHead>
             </TableRow>
           </TableHeader>

@@ -99,6 +99,7 @@ export default function TasksPage() {
   const [currentView, setCurrentView] = useState<"list" | "kanban" | "gantt">(
     (searchParams.get("view") as "list" | "kanban" | "gantt") || "list"
   )
+  const [criticalPathData, setCriticalPathData] = useState<any | null>(null)
 
   // Dialog states
   const [isTaskDialogOpen, setIsTaskDialogOpen] = useState(false)
@@ -151,9 +152,34 @@ export default function TasksPage() {
     }
   }
 
+  // Fetch critical path
+  const fetchCriticalPath = async () => {
+    try {
+      const response = await fetch(`/api/projects/${projectId}/critical-path`)
+      if (response.ok) {
+        const data = await response.json()
+        setCriticalPathData(data)
+      } else {
+        // If critical path calculation fails, just don't show it
+        setCriticalPathData(null)
+      }
+    } catch (error) {
+      console.error("Error fetching critical path:", error)
+      // Silently fail - critical path is optional enhancement
+      setCriticalPathData(null)
+    }
+  }
+
   useEffect(() => {
     fetchTasks()
   }, [projectId])
+
+  // Fetch critical path when tasks change
+  useEffect(() => {
+    if (tasks.length > 0) {
+      fetchCriticalPath()
+    }
+  }, [tasks, projectId])
 
   // Update URL when view changes
   useEffect(() => {
@@ -417,6 +443,7 @@ export default function TasksPage() {
               onCreateSubtask={handleCreateSubtask}
               onTaskUpdate={handleTaskSilentRefresh}
               onTaskStatusUpdate={handleTaskStatusUpdate}
+              criticalPathData={criticalPathData}
             />
           )}
 
@@ -437,6 +464,7 @@ export default function TasksPage() {
               setTasks={setTasks}
               projectId={projectId}
               onTaskUpdate={handleTaskSilentRefresh}
+              criticalPathData={criticalPathData}
             />
           )}
         </>

@@ -70,6 +70,50 @@ type Task = {
   _count: {
     subtasks: number
   }
+  dependencies?: Array<{
+    id: string
+    predecessorId: string
+    dependencyType: string
+    lagDays: number
+    predecessor: {
+      id: string
+      name: string
+      wbsCode: string | null
+      startDate: string | null
+      endDate: string | null
+    }
+  }>
+  dependents?: Array<{
+    id: string
+    dependentId: string
+    dependencyType: string
+    lagDays: number
+    dependent: {
+      id: string
+      name: string
+      wbsCode: string | null
+      startDate: string | null
+      endDate: string | null
+    }
+  }>
+}
+
+type CriticalPathData = {
+  criticalPath: string[]
+  taskMetrics: Record<
+    string,
+    {
+      earlyStart: string
+      earlyFinish: string
+      lateStart: string
+      lateFinish: string
+      slack: number
+      isCritical: boolean
+    }
+  >
+  projectDuration: number
+  projectStartDate: string
+  projectEndDate: string
 }
 
 type TaskGanttViewProps = {
@@ -77,6 +121,7 @@ type TaskGanttViewProps = {
   setTasks: React.Dispatch<React.SetStateAction<Task[]>>
   projectId: string
   onTaskUpdate: () => Promise<void>
+  criticalPathData?: CriticalPathData | null
 }
 
 // Define status colors matching the app theme
@@ -157,6 +202,7 @@ export function TaskGanttView({
   setTasks,
   projectId,
   onTaskUpdate,
+  criticalPathData,
 }: TaskGanttViewProps) {
   const [statusFilter, setStatusFilter] = useState<string>("ALL")
   const [assigneeFilter, setAssigneeFilter] = useState<string>("ALL")
@@ -186,34 +232,57 @@ export function TaskGanttView({
 
   // Filter and convert tasks to Gantt features
   const features: GanttFeature[] = useMemo(() => {
+    console.log(`[Gantt] Computing features from ${tasks.length} tasks`)
+
     const result = tasks
       .filter((task) => {
         // Must have dates
-        if (!task.startDate || !task.endDate) return false
+        if (!task.startDate || !task.endDate) {
+          console.log(`[Gantt] Filtering out task ${task.wbsCode} - ${task.name}: missing dates`)
+          return false
+        }
 
         // Apply status filter
-        if (statusFilter !== "ALL" && task.status !== statusFilter) return false
+        if (statusFilter !== "ALL" && task.status !== statusFilter) {
+          console.log(`[Gantt] Filtering out task ${task.wbsCode} - ${task.name}: status filter`)
+          return false
+        }
 
         // Apply assignee filter
         if (assigneeFilter !== "ALL") {
-          if (assigneeFilter === "UNASSIGNED" && task.assignee) return false
-          if (assigneeFilter !== "UNASSIGNED" && task.assignee?.id !== assigneeFilter) return false
+          if (assigneeFilter === "UNASSIGNED" && task.assignee) {
+            console.log(`[Gantt] Filtering out task ${task.wbsCode} - ${task.name}: assignee filter (assigned)`)
+            return false
+          }
+          if (assigneeFilter !== "UNASSIGNED" && task.assignee?.id !== assigneeFilter) {
+            console.log(`[Gantt] Filtering out task ${task.wbsCode} - ${task.name}: assignee filter (not matching)`)
+            return false
+          }
         }
 
         return true
       })
-      .map((task) => ({
-        id: task.id,
-        name: task.wbsCode ? `${task.wbsCode} - ${task.name}` : task.name,
-        startAt: new Date(task.startDate!),
-        endAt: new Date(task.endDate!),
-        status: STATUS_COLORS[task.status],
-        lane: task.parentTaskId || undefined,
-      }))
+      .map((task) => {
+        // Check if task is on critical path
+        const isCritical = criticalPathData?.taskMetrics[task.id]?.isCritical || false
+
+        return {
+          id: task.id,
+          name: task.wbsCode ? `${task.wbsCode} - ${task.name}` : task.name,
+          startAt: new Date(task.startDate!),
+          endAt: new Date(task.endDate!),
+          // Use red color for critical tasks, otherwise use status color
+          status: isCritical
+            ? { id: "CRITICAL", name: "Critical", color: "#ef4444" }
+            : STATUS_COLORS[task.status],
+          lane: task.parentTaskId || undefined,
+        }
+      })
 
     console.log(`[Gantt] Features computed: ${result.length} features from ${tasks.length} tasks`)
+    console.log(`[Gantt] Task IDs in features:`, result.map(f => f.name))
     return result
-  }, [tasks, statusFilter, assigneeFilter])
+  }, [tasks, statusFilter, assigneeFilter, criticalPathData])
 
   // Sort tasks by WBS code for proper hierarchical ordering
   const sortedTasks = useMemo(() => {
@@ -243,6 +312,46 @@ export function TaskGanttView({
       return feature.startAt < earliest ? feature.startAt : earliest
     }, features[0].startAt)
   }, [features])
+
+  // Calculate dependency lines for SVG overlay
+  const dependencyLines = useMemo(() => {
+    if (!criticalPathData) return []
+
+    const lines: Array<{
+      id: string
+      predecessorId: string
+      dependentId: string
+      isCritical: boolean
+    }> = []
+
+    // Iterate through filtered tasks only (those shown in Gantt)
+    const visibleTaskIds = new Set(features.map((f) => f.id))
+
+    tasks.forEach((task) => {
+      // Only process tasks that are visible in the Gantt
+      if (!visibleTaskIds.has(task.id)) return
+
+      task.dependencies?.forEach((dep) => {
+        // Only show arrow if predecessor is also visible
+        if (!visibleTaskIds.has(dep.predecessorId)) return
+
+        const predIsCritical = criticalPathData.taskMetrics[dep.predecessorId]?.isCritical || false
+        const depIsCritical = criticalPathData.taskMetrics[task.id]?.isCritical || false
+
+        // Arrow is critical if both tasks are on critical path
+        const isCritical = predIsCritical && depIsCritical
+
+        lines.push({
+          id: `${dep.predecessorId}-${task.id}`,
+          predecessorId: dep.predecessorId,
+          dependentId: task.id,
+          isCritical,
+        })
+      })
+    })
+
+    return lines
+  }, [tasks, features, criticalPathData])
 
   // Handle task selection - open detail panel
   const handleSelectTask = (id: string) => {
