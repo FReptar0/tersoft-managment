@@ -38,6 +38,7 @@ import { Alert } from "@/components/ui/alert"
 import { Pagination } from "@/components/pagination"
 import { SortableTableHead } from "@/components/sortable-table-head"
 import { EmptyState } from "@/components/empty-state"
+import { Card } from "@/components/ui/card"
 
 type User = {
   id: string
@@ -423,15 +424,15 @@ export default function UsersPage() {
       ) : (
         <>
           {/* Search and Filter UI */}
-          <div className="flex gap-4">
+          <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
             <Input
               placeholder="Buscar por nombre o email..."
               value={searchTerm}
               onChange={(e) => handleSearchChange(e.target.value)}
-              className="max-w-sm"
+              className="w-full sm:max-w-sm"
             />
             <Select value={roleFilter} onValueChange={handleRoleFilterChange}>
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger className="w-full sm:w-[180px]">
                 <SelectValue placeholder="Filtrar por rol" />
               </SelectTrigger>
               <SelectContent>
@@ -450,6 +451,7 @@ export default function UsersPage() {
                   handleSearchChange("")
                   handleRoleFilterChange("ALL")
                 }}
+                className="w-full sm:w-auto"
               >
                 Limpiar filtros
               </Button>
@@ -458,27 +460,32 @@ export default function UsersPage() {
 
           {/* Bulk Actions Bar */}
           {selectedIds.size > 0 && (
-            <div className="flex items-center gap-4 p-4 bg-accent rounded-md border mb-4">
-              <span className="text-sm font-medium">{selectedIds.size} seleccionado{selectedIds.size !== 1 ? 's' : ''}</span>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => setIsBulkDeleteDialogOpen(true)}
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Eliminar seleccionados
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setSelectedIds(new Set())}
-              >
-                Cancelar
-              </Button>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 p-4 bg-accent rounded-md border mb-4">
+              <span className="text-sm font-medium text-center sm:text-left">{selectedIds.size} seleccionado{selectedIds.size !== 1 ? 's' : ''}</span>
+              <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setIsBulkDeleteDialogOpen(true)}
+                  className="w-full sm:w-auto"
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Eliminar seleccionados
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="w-full sm:w-auto"
+                >
+                  Cancelar
+                </Button>
+              </div>
             </div>
           )}
 
-          <div className="bg-card rounded-lg border">
+          {/* Desktop Table View */}
+          <div className="hidden md:block bg-card rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -614,6 +621,114 @@ export default function UsersPage() {
             />
           )}
         </div>
+
+          {/* Mobile Card View */}
+          <div className="md:hidden space-y-3">
+            {paginatedUsers.length === 0 ? (
+              <Card className="p-6">
+                <p className="text-center text-muted-foreground">
+                  {filteredUsers.length === 0 ? (
+                    "No se encontraron usuarios que coincidan con los filtros"
+                  ) : (
+                    "No hay usuarios en esta página"
+                  )}
+                </p>
+              </Card>
+            ) : (
+              paginatedUsers.map((user) => (
+                <Card
+                  key={user.id}
+                  className={`p-4 ${canEditUser(user) ? 'cursor-pointer hover:bg-muted/50 active:bg-muted' : ''}`}
+                  onClick={() => canEditUser(user) && openEditDialog(user)}
+                >
+                  <div className="space-y-3">
+                    {/* Header with checkbox and name */}
+                    <div className="flex items-start gap-3">
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedIds.has(user.id)}
+                          disabled={!canDeleteUser(user)}
+                          onChange={(e) => {
+                            const newSet = new Set(selectedIds)
+                            if (e.target.checked) {
+                              newSet.add(user.id)
+                            } else {
+                              newSet.delete(user.id)
+                            }
+                            setSelectedIds(newSet)
+                          }}
+                          aria-label={`Seleccionar ${user.name}`}
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <UsersIcon className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                          <h3 className="font-semibold text-base truncate">{user.name}</h3>
+                        </div>
+                        <p className="text-sm text-muted-foreground truncate">{user.email}</p>
+                        <div className="mt-2">
+                          <Badge variant={
+                            user.role === "SUPERADMIN" ? "error" :
+                            user.role === "ADMIN" ? "purple" :
+                            user.role === "SUPERVISOR" ? "info" : "success"
+                          } className="text-xs">
+                            {user.role}
+                          </Badge>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Stats */}
+                    <div className="grid grid-cols-2 gap-2 text-center pt-2 border-t">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Reportes Creados</p>
+                        <p className="text-sm font-semibold">{user._count.monthlyReports}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Fecha Registro</p>
+                        <p className="text-sm font-semibold">
+                          {new Date(user.createdAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    {canDeleteUser(user) && (
+                      <div className="flex items-center justify-end gap-2 pt-2 border-t">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            openDeleteDialog(user)
+                          }}
+                          title="Eliminar usuario"
+                          className="w-full sm:w-auto"
+                        >
+                          <Trash2 className="h-4 w-4 text-red-600 mr-2" />
+                          Eliminar
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              ))
+            )}
+          </div>
+
+          {/* Mobile Pagination */}
+          <div className="md:hidden">
+            {filteredUsers.length > 0 && (
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={filteredUsers.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                onItemsPerPageChange={handleItemsPerPageChange}
+              />
+            )}
+          </div>
         </>
       )}
 

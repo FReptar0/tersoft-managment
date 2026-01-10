@@ -157,8 +157,8 @@ export default function ProjectDashboardPage() {
   return (
     <div className="space-y-6">
       {/* Header with Action Buttons */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1 flex-1">
+      <div className="flex flex-col gap-4">
+        <div className="space-y-1">
           <Breadcrumb items={breadcrumbItems} />
           <div className="flex items-center gap-4">
             <Link href="/dashboard/projects">
@@ -168,7 +168,7 @@ export default function ProjectDashboardPage() {
               </Button>
             </Link>
           </div>
-          <h1 className="text-3xl font-bold tracking-tight">{project.name}</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{project.name}</h1>
           {project.description && (
             <p className="text-muted-foreground">{project.description}</p>
           )}
@@ -178,10 +178,11 @@ export default function ProjectDashboardPage() {
         </div>
 
         {/* Primary Actions */}
-        <div className="flex items-center gap-3 pt-6">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
           <Button
             size="lg"
             onClick={() => router.push(`/dashboard/projects/${projectId}/tasks`)}
+            className="w-full sm:w-auto"
           >
             <CheckSquare className="mr-2 h-5 w-5" />
             Gestionar Tareas
@@ -190,6 +191,7 @@ export default function ProjectDashboardPage() {
             size="lg"
             variant="outline"
             onClick={() => router.push(`/dashboard/projects/${projectId}/reports`)}
+            className="w-full sm:w-auto"
           >
             <FileText className="mr-2 h-5 w-5" />
             Ver Informes

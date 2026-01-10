@@ -25,8 +25,13 @@ import {
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { TaskDetailPanel } from "./task-detail-panel"
-import { X, Filter } from "lucide-react"
+import { Card } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { X, Filter, Calendar, Clock } from "lucide-react"
 import { toast } from "sonner"
+import { TaskStatusBadge } from "./task-status-badge"
+import { TaskPriorityBadge } from "./task-priority-badge"
+import { format, differenceInDays } from "date-fns"
 
 type TaskStatus = "TODO" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "DONE" | "CANCELLED"
 type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT"
@@ -482,13 +487,13 @@ export function TaskGanttView({
     <>
       <div className="space-y-4">
         {/* Filters */}
-        <div className="flex items-center gap-4 p-4 border rounded-lg bg-muted/30">
-          <Filter className="h-4 w-4 text-muted-foreground" />
-          <div className="flex-1 flex items-center gap-4">
-            <div className="space-y-1">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 p-4 border rounded-lg bg-muted/30">
+          <Filter className="h-4 w-4 text-muted-foreground hidden sm:block" />
+          <div className="flex-1 flex flex-col sm:flex-row items-stretch gap-3 sm:gap-4">
+            <div className="space-y-1 flex-1">
               <Label className="text-xs">Estado</Label>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-[180px]">
+                <SelectTrigger className="w-full sm:w-[180px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -503,10 +508,10 @@ export function TaskGanttView({
               </Select>
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-1 flex-1">
               <Label className="text-xs">Asignado a</Label>
               <Select value={assigneeFilter} onValueChange={setAssigneeFilter}>
-                <SelectTrigger className="w-[180px]">
+                <SelectTrigger className="w-full sm:w-[180px]">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -527,7 +532,7 @@ export function TaskGanttView({
               variant="outline"
               size="sm"
               onClick={clearFilters}
-              className="gap-2"
+              className="gap-2 w-full sm:w-auto"
             >
               <X className="h-4 w-4" />
               Limpiar filtros
@@ -535,7 +540,7 @@ export function TaskGanttView({
           )}
         </div>
 
-        {/* Gantt Chart */}
+        {/* Desktop Gantt Chart */}
         {features.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-center border rounded-lg">
             <div className="space-y-2">
@@ -546,34 +551,140 @@ export function TaskGanttView({
             </div>
           </div>
         ) : (
-          <div className="h-[600px] border rounded-lg overflow-hidden">
-            <GanttProvider key={ganttKey} range="monthly" zoom={100}>
-              <AutoScrollToFirstTask feature={orderedFeatures[0] || null} />
-              <GanttSidebar>
-                {orderedFeatures.map((feature) => (
-                  <GanttSidebarItem
-                    key={feature.id}
-                    feature={feature}
-                    onSelectItem={handleSelectTask}
-                  />
-                ))}
-              </GanttSidebar>
-
-              <GanttTimeline>
-                <GanttHeader />
-                <GanttFeatureList>
+          <>
+            <div className="hidden md:block h-[600px] border rounded-lg overflow-hidden">
+              <GanttProvider key={ganttKey} range="monthly" zoom={100}>
+                <AutoScrollToFirstTask feature={orderedFeatures[0] || null} />
+                <GanttSidebar>
                   {orderedFeatures.map((feature) => (
-                    <GanttFeatureRow
+                    <GanttSidebarItem
                       key={feature.id}
-                      features={[feature]}
-                      onMove={handleDateChange}
+                      feature={feature}
+                      onSelectItem={handleSelectTask}
                     />
                   ))}
-                </GanttFeatureList>
-                <GanttToday />
-              </GanttTimeline>
-            </GanttProvider>
-          </div>
+                </GanttSidebar>
+
+                <GanttTimeline>
+                  <GanttHeader />
+                  <GanttFeatureList>
+                    {orderedFeatures.map((feature) => (
+                      <GanttFeatureRow
+                        key={feature.id}
+                        features={[feature]}
+                        onMove={handleDateChange}
+                      />
+                    ))}
+                  </GanttFeatureList>
+                  <GanttToday />
+                </GanttTimeline>
+              </GanttProvider>
+            </div>
+
+            {/* Mobile Timeline View */}
+            <div className="md:hidden space-y-3">
+              {sortedTasks
+                .filter((task) => features.some((f) => f.id === task.id))
+                .map((task) => {
+                  const isCritical = criticalPathData?.taskMetrics[task.id]?.isCritical || false
+                  const duration = task.startDate && task.endDate
+                    ? differenceInDays(new Date(task.endDate), new Date(task.startDate))
+                    : 0
+
+                  return (
+                    <Card
+                      key={task.id}
+                      className="p-4 cursor-pointer hover:bg-muted/50 active:bg-muted"
+                      onClick={() => handleSelectTask(task.id)}
+                    >
+                      <div className="space-y-3">
+                        {/* Header */}
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {task.wbsCode && (
+                              <span className="text-xs text-muted-foreground font-mono">
+                                {task.wbsCode}
+                              </span>
+                            )}
+                            {isCritical && (
+                              <Badge variant="error" className="text-xs">
+                                Crítica
+                              </Badge>
+                            )}
+                          </div>
+                          <h3 className="font-semibold text-base">{task.name}</h3>
+                        </div>
+
+                        {/* Assignee */}
+                        <div className="text-sm">
+                          <span className="text-muted-foreground">Asignado: </span>
+                          {task.assignee ? (
+                            <span>{task.assignee.name}</span>
+                          ) : task.client ? (
+                            <span>
+                              {task.contact
+                                ? `${task.client.name} - ${task.contact.name}`
+                                : task.client.name}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">Sin asignar</span>
+                          )}
+                        </div>
+
+                        {/* Status and Priority */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <TaskStatusBadge status={task.status} />
+                          <TaskPriorityBadge priority={task.priority} />
+                        </div>
+
+                        {/* Timeline */}
+                        <div className="space-y-2 pt-2 border-t">
+                          <div className="flex items-center gap-2 text-sm">
+                            <Calendar className="h-4 w-4 text-muted-foreground" />
+                            <div className="flex-1">
+                              <div className="flex items-center justify-between">
+                                <span className="text-muted-foreground">Inicio:</span>
+                                <span className="font-medium">
+                                  {task.startDate ? format(new Date(task.startDate), "MMM d, yyyy") : "-"}
+                                </span>
+                              </div>
+                              <div className="flex items-center justify-between mt-1">
+                                <span className="text-muted-foreground">Fin:</span>
+                                <span className="font-medium">
+                                  {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "-"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          {duration > 0 && (
+                            <div className="flex items-center gap-2 text-sm">
+                              <Clock className="h-4 w-4 text-muted-foreground" />
+                              <span className="text-muted-foreground">
+                                Duración: <span className="font-medium">{duration} día{duration !== 1 ? 's' : ''}</span>
+                              </span>
+                            </div>
+                          )}
+                          {criticalPathData?.taskMetrics[task.id] && (
+                            <div className="text-sm">
+                              <span className="text-muted-foreground">Holgura: </span>
+                              <span
+                                className={
+                                  criticalPathData.taskMetrics[task.id].slack === 0
+                                    ? "font-semibold text-destructive"
+                                    : ""
+                                }
+                              >
+                                {criticalPathData.taskMetrics[task.id].slack} día{criticalPathData.taskMetrics[task.id].slack !== 1 ? 's' : ''}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </Card>
+                  )
+                })}
+            </div>
+          </>
         )}
       </div>
 

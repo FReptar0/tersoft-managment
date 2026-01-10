@@ -40,6 +40,7 @@ import { Alert } from "@/components/ui/alert"
 import { Pagination } from "@/components/pagination"
 import { SortableTableHead } from "@/components/sortable-table-head"
 import { EmptyState } from "@/components/empty-state"
+import { Card } from "@/components/ui/card"
 
 type Client = {
   id: string
@@ -439,15 +440,15 @@ export default function ClientsPage() {
       ) : !error && !isLoading && (
         <>
           {/* Search and Filter UI */}
-          <div className="flex gap-4">
+          <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
             <Input
               placeholder="Buscar por nombre..."
               value={searchTerm}
               onChange={(e) => handleSearchChange(e.target.value)}
-              className="max-w-sm"
+              className="w-full sm:max-w-sm"
             />
             <Select value={typeFilter} onValueChange={handleTypeFilterChange}>
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger className="w-full sm:w-[180px]">
                 <SelectValue placeholder="Filtrar por tipo" />
               </SelectTrigger>
               <SelectContent>
@@ -464,6 +465,7 @@ export default function ClientsPage() {
                   handleSearchChange("")
                   handleTypeFilterChange("ALL")
                 }}
+                className="w-full sm:w-auto"
               >
                 Limpiar filtros
               </Button>
@@ -472,27 +474,32 @@ export default function ClientsPage() {
 
           {/* Bulk Actions Bar */}
           {selectedIds.size > 0 && (
-            <div className="flex items-center gap-4 p-4 bg-accent rounded-md border">
-              <span className="text-sm font-medium">{selectedIds.size} seleccionado{selectedIds.size !== 1 ? 's' : ''}</span>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => setIsBulkDeleteDialogOpen(true)}
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Eliminar seleccionados
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setSelectedIds(new Set())}
-              >
-                Cancelar
-              </Button>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 p-4 bg-accent rounded-md border">
+              <span className="text-sm font-medium text-center sm:text-left">{selectedIds.size} seleccionado{selectedIds.size !== 1 ? 's' : ''}</span>
+              <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setIsBulkDeleteDialogOpen(true)}
+                  className="w-full sm:w-auto"
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Eliminar seleccionados
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="w-full sm:w-auto"
+                >
+                  Cancelar
+                </Button>
+              </div>
             </div>
           )}
 
-          <div className="bg-card rounded-lg border">
+          {/* Desktop Table View */}
+          <div className="hidden md:block bg-card rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -610,6 +617,110 @@ export default function ClientsPage() {
             />
           )}
         </div>
+
+          {/* Mobile Card View */}
+          <div className="md:hidden space-y-3">
+            {paginatedClients.length === 0 ? (
+              <Card className="p-6">
+                <p className="text-center text-muted-foreground">
+                  {filteredClients.length === 0 ? (
+                    "No se encontraron clientes que coincidan con los filtros"
+                  ) : (
+                    "No hay clientes en esta página"
+                  )}
+                </p>
+              </Card>
+            ) : (
+              paginatedClients.map((client) => (
+                <Card
+                  key={client.id}
+                  className="p-4 cursor-pointer hover:bg-muted/50 active:bg-muted"
+                  onClick={() => router.push(`/dashboard/clients/${client.id}`)}
+                >
+                  <div className="space-y-3">
+                    {/* Header with checkbox and name */}
+                    <div className="flex items-start gap-3">
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedIds.has(client.id)}
+                          onChange={(e) => {
+                            const newSet = new Set(selectedIds)
+                            if (e.target.checked) {
+                              newSet.add(client.id)
+                            } else {
+                              newSet.delete(client.id)
+                            }
+                            setSelectedIds(newSet)
+                          }}
+                          aria-label={`Seleccionar ${client.name}`}
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          {client.type === "COMPANY" ? (
+                            <Building2 className="h-4 w-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+                          ) : (
+                            <User className="h-4 w-4 text-green-600 dark:text-green-400 flex-shrink-0" />
+                          )}
+                          <h3 className="font-semibold text-base truncate">{client.name}</h3>
+                        </div>
+                        <Badge variant={client.type === "COMPANY" ? "info" : "success"} className="text-xs">
+                          {client.type === "COMPANY" ? "Empresa" : "Persona Física"}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    {/* Stats */}
+                    <div className="grid grid-cols-3 gap-2 text-center pt-2 border-t">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Contactos</p>
+                        <p className="text-sm font-semibold">{client.contacts.length}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Proyectos</p>
+                        <p className="text-sm font-semibold">{client._count.projects}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Reportes</p>
+                        <p className="text-sm font-semibold">{client._count.monthlyReports}</p>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          openDeleteDialog(client)
+                        }}
+                        title="Eliminar cliente"
+                        className="w-full sm:w-auto"
+                      >
+                        <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400 mr-2" />
+                        Eliminar
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              ))
+            )}
+          </div>
+
+          {/* Mobile Pagination */}
+          <div className="md:hidden">
+            {filteredClients.length > 0 && (
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={filteredClients.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                onItemsPerPageChange={handleItemsPerPageChange}
+              />
+            )}
+          </div>
         </>
       )}
 

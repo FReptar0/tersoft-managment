@@ -15,15 +15,17 @@ export default function DashboardLayout({
 
   return (
     <div className="flex h-screen">
-      {/* Mobile Menu Button - Only visible on small screens */}
-      <Button
-        variant="outline"
-        size="icon"
-        onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-        className="fixed top-4 left-4 z-50 md:hidden"
-      >
-        <Menu className="h-6 w-6" />
-      </Button>
+      {/* Mobile Menu Button - Only visible on small screens when menu is closed */}
+      {!mobileMenuOpen && (
+        <Button
+          variant="outline"
+          size="icon"
+          onClick={() => setMobileMenuOpen(true)}
+          className="fixed top-4 left-4 z-50 md:hidden"
+        >
+          <Menu className="h-6 w-6" />
+        </Button>
+      )}
 
       {/* Sidebar - Hidden on mobile, visible on desktop */}
       <aside

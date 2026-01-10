@@ -15,6 +15,7 @@ import { TaskStatusBadge } from "./task-status-badge"
 import { TaskPriorityBadge } from "./task-priority-badge"
 import { TaskDetailPanel } from "./task-detail-panel"
 import { Badge } from "@/components/ui/badge"
+import { Card } from "@/components/ui/card"
 import {
   ChevronRight,
   ChevronDown,
@@ -713,13 +714,15 @@ export function TaskListView({
   const rootTaskIds = sortedRootTasks.map((t) => t.id)
 
   return (
-    <div className="border rounded-lg">
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={handleDragEnd}
-      >
-        <Table>
+    <>
+      {/* Desktop Table View */}
+      <div className="hidden md:block border rounded-lg">
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Tarea</TableHead>
@@ -743,6 +746,28 @@ export function TaskListView({
           </TableBody>
         </Table>
       </DndContext>
+    </div>
+
+      {/* Mobile Card View */}
+      <div className="md:hidden space-y-3">
+        {sortedRootTasks.map((task) => (
+          <MobileTaskCard
+            key={task.id}
+            task={task}
+            level={0}
+            tasks={tasks}
+            expandedTasks={expandedTasks}
+            toggleExpand={toggleExpand}
+            getTaskChildren={getTaskChildren}
+            compareWbsCodes={compareWbsCodes}
+            onSelectTask={setSelectedTask}
+            onEditTask={onEditTask}
+            onCreateSubtask={onCreateSubtask}
+            onDeleteTask={handleDeleteTaskClick}
+            criticalPathData={criticalPathData}
+          />
+        ))}
+      </div>
 
       {/* Task Detail Panel */}
       <TaskDetailPanel
@@ -755,6 +780,211 @@ export function TaskListView({
         projectId={projectId}
         onTaskNavigate={(task) => setSelectedTask(task)}
       />
-    </div>
+    </>
+  )
+}
+
+// Mobile Task Card Component
+const MobileTaskCard = ({
+  task,
+  level,
+  tasks,
+  expandedTasks,
+  toggleExpand,
+  getTaskChildren,
+  compareWbsCodes,
+  onSelectTask,
+  onEditTask,
+  onCreateSubtask,
+  onDeleteTask,
+  criticalPathData,
+}: {
+  task: Task
+  level: number
+  tasks: Task[]
+  expandedTasks: Set<string>
+  toggleExpand: (taskId: string) => void
+  getTaskChildren: (parentId: string) => Task[]
+  compareWbsCodes: (a: string | null, b: string | null) => number
+  onSelectTask: (task: Task) => void
+  onEditTask: (task: Task) => void
+  onCreateSubtask: (task: Task) => void
+  onDeleteTask: (taskId: string) => Promise<void>
+  criticalPathData?: CriticalPathData | null
+}) => {
+  const hasChildren = task._count.subtasks > 0
+  const isExpanded = expandedTasks.has(task.id)
+  const children = isExpanded ? getTaskChildren(task.id).sort((a, b) => compareWbsCodes(a.wbsCode, b.wbsCode)) : []
+
+  return (
+    <>
+      <Card
+        className="p-4 cursor-pointer hover:bg-muted/50 active:bg-muted"
+        onClick={() => onSelectTask(task)}
+        style={{ marginLeft: `${level * 16}px` }}
+      >
+        <div className="space-y-3">
+          {/* Header with expand/collapse and name */}
+          <div className="flex items-start gap-2">
+            {hasChildren && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 p-0 flex-shrink-0"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggleExpand(task.id)
+                }}
+              >
+                {isExpanded ? (
+                  <ChevronDown className="h-4 w-4" />
+                ) : (
+                  <ChevronRight className="h-4 w-4" />
+                )}
+              </Button>
+            )}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                {task.wbsCode && (
+                  <span className="text-xs text-muted-foreground font-mono">
+                    {task.wbsCode}
+                  </span>
+                )}
+                {criticalPathData?.taskMetrics[task.id]?.isCritical && (
+                  <Badge variant="error" className="text-xs">
+                    <AlertTriangle className="h-3 w-3 mr-1" />
+                    Crítica
+                  </Badge>
+                )}
+              </div>
+              <h3 className="font-semibold text-base mt-1">{task.name}</h3>
+            </div>
+          </div>
+
+          {/* Assignee */}
+          <div className="text-sm">
+            <span className="text-muted-foreground">Asignado: </span>
+            {task.assignee ? (
+              <span>{task.assignee.name}</span>
+            ) : task.client ? (
+              <span>
+                {task.contact
+                  ? `${task.client.name} - ${task.contact.name}`
+                  : task.client.name}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">Sin asignar</span>
+            )}
+          </div>
+
+          {/* Status and Priority */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <TaskStatusBadge status={task.status} />
+            <TaskPriorityBadge priority={task.priority} />
+          </div>
+
+          {/* Progress */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-muted-foreground">Progreso</span>
+              <span className="font-semibold">{task.progress}%</span>
+            </div>
+            <Progress value={task.progress} className="h-2" />
+          </div>
+
+          {/* Dates */}
+          <div className="grid grid-cols-2 gap-2 text-sm">
+            <div>
+              <span className="text-muted-foreground block text-xs">Inicio</span>
+              <span className="font-medium">
+                {task.startDate ? format(new Date(task.startDate), "MMM d, yyyy") : "-"}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted-foreground block text-xs">Fin</span>
+              <span className="font-medium">
+                {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "-"}
+              </span>
+            </div>
+          </div>
+
+          {/* Slack if available */}
+          {criticalPathData?.taskMetrics[task.id] && (
+            <div className="text-sm">
+              <span className="text-muted-foreground">Holgura: </span>
+              <span
+                className={
+                  criticalPathData.taskMetrics[task.id].slack === 0
+                    ? "font-semibold text-destructive"
+                    : ""
+                }
+              >
+                {criticalPathData.taskMetrics[task.id].slack} días
+              </span>
+            </div>
+          )}
+
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-2 pt-2 border-t">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation()
+                onEditTask(task)
+              }}
+              className="flex-1"
+            >
+              <Edit className="h-4 w-4 mr-2" />
+              Editar
+            </Button>
+            {hasChildren && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onCreateSubtask(task)
+                }}
+                className="flex-1"
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Subtarea
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation()
+                onDeleteTask(task.id)
+              }}
+              className="text-destructive"
+            >
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </Card>
+
+      {/* Render children recursively */}
+      {isExpanded && children.map((child) => (
+        <MobileTaskCard
+          key={child.id}
+          task={child}
+          level={level + 1}
+          tasks={tasks}
+          expandedTasks={expandedTasks}
+          toggleExpand={toggleExpand}
+          getTaskChildren={getTaskChildren}
+          compareWbsCodes={compareWbsCodes}
+          onSelectTask={onSelectTask}
+          onEditTask={onEditTask}
+          onCreateSubtask={onCreateSubtask}
+          onDeleteTask={onDeleteTask}
+          criticalPathData={criticalPathData}
+        />
+      ))}
+    </>
   )
 }

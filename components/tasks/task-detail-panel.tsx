@@ -41,6 +41,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Save,
   X,
@@ -55,6 +56,7 @@ import {
   Plus,
   ArrowRight,
   Link2,
+  MessageSquare,
 } from "lucide-react"
 import { format } from "date-fns"
 import { toast } from "sonner"
@@ -177,6 +179,7 @@ export function TaskDetailPanel({
   const [projectClient, setProjectClient] = useState<{ id: string; name: string; type: string } | null>(null)
   const [clientContacts, setClientContacts] = useState<Array<{ id: string; name: string; email: string | null }>>([])
   const [isAddDependencyDialogOpen, setIsAddDependencyDialogOpen] = useState(false)
+  const [mobileTab, setMobileTab] = useState<"details" | "activity">("details")
 
   const [formData, setFormData] = useState({
     name: "",
@@ -266,10 +269,11 @@ export function TaskDetailPanel({
     }
   }, [task])
 
-  // Reset edit mode when panel closes
+  // Reset edit mode and mobile tab when panel closes
   useEffect(() => {
     if (!isOpen) {
       setIsEditing(false)
+      setMobileTab("details")
     }
   }, [isOpen])
 
@@ -482,10 +486,10 @@ export function TaskDetailPanel({
   return (
     <>
     <Sheet open={isOpen} onOpenChange={onClose}>
-      <SheetContent side="right" className="w-full sm:max-w-4xl p-0 overflow-hidden">
+      <SheetContent side="right" className="w-full sm:max-w-4xl p-0 overflow-hidden" showClose={false}>
         <div className="flex h-full">
-          {/* Activity Log - Left Side */}
-          <div className="w-2/5 border-r flex flex-col bg-muted/30">
+          {/* Activity Log - Left Side (Desktop Only) */}
+          <div className="hidden md:flex w-2/5 border-r flex-col bg-muted/30">
             <div className="p-6 border-b bg-background">
               <h3 className="font-semibold text-lg">Activity Log</h3>
               <p className="text-sm text-muted-foreground">Task comments and updates</p>
@@ -558,9 +562,132 @@ export function TaskDetailPanel({
 
           {/* Task Details - Right Side */}
           <div className="flex-1 flex flex-col">
-            <SheetHeader className="p-6 border-b pr-16">
+            {/* Mobile Header with Dynamic Title and Close Button */}
+            <div className="md:hidden flex items-center justify-between p-4 border-b">
+              <div className="flex items-center gap-2">
+                {mobileTab === "details" ? (
+                  <>
+                    <FileText className="h-5 w-5 text-primary" />
+                    <h2 className="text-lg font-semibold">Detalles de Tarea</h2>
+                  </>
+                ) : (
+                  <>
+                    <MessageSquare className="h-5 w-5 text-primary" />
+                    <h2 className="text-lg font-semibold">Actividad</h2>
+                    {comments.length > 0 && (
+                      <span className="text-sm text-muted-foreground">({comments.length})</span>
+                    )}
+                  </>
+                )}
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={onClose}
+                className="h-8 w-8"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+
+            {/* Mobile Tabs */}
+            <div className="md:hidden border-b">
+              <Tabs value={mobileTab} onValueChange={(v) => setMobileTab(v as "details" | "activity")} className="w-full">
+                <TabsList className="w-full grid grid-cols-2 rounded-none h-11 bg-background">
+                  <TabsTrigger
+                    value="details"
+                    className="rounded-none data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent"
+                  >
+                    <FileText className="h-4 w-4 mr-2" />
+                    Detalles
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="activity"
+                    className="rounded-none data-[state=active]:border-b-2 data-[state=active]:border-primary data-[state=active]:bg-transparent"
+                  >
+                    <MessageSquare className="h-4 w-4 mr-2" />
+                    Actividad
+                    {comments.length > 0 && <span className="ml-1 text-xs opacity-70">({comments.length})</span>}
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+
+            {/* Mobile Activity Tab Content */}
+            {mobileTab === "activity" && (
+              <div className="flex flex-col md:hidden h-full">
+                <ScrollArea className="flex-1 p-4">
+                  {isLoadingComments ? (
+                    <div className="text-center text-sm text-muted-foreground py-8">
+                      Cargando actividad...
+                    </div>
+                  ) : comments.length === 0 ? (
+                    <div className="text-center text-sm text-muted-foreground py-8">
+                      No hay actividad aún. ¡Agrega el primer comentario!
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {comments.map((comment) => (
+                        <div key={comment.id} className="flex gap-3">
+                          <Avatar className="h-8 w-8 flex-shrink-0">
+                            <AvatarFallback className="text-xs">
+                              {getInitials(comment.user.name)}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="flex-1 space-y-1">
+                            <div className="flex items-baseline gap-2">
+                              <span className="font-medium text-sm">{comment.user.name}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {format(new Date(comment.createdAt), "MMM d, h:mm a")}
+                              </span>
+                            </div>
+                            <p className="text-sm text-foreground bg-background rounded-lg p-3 border">
+                              {comment.content}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </ScrollArea>
+
+                {/* Comment Input */}
+                <div className="p-4 border-t bg-background">
+                  <div className="flex gap-2">
+                    <Textarea
+                      placeholder="Agregar un comentario..."
+                      value={newComment}
+                      onChange={(e) => setNewComment(e.target.value)}
+                      rows={2}
+                      className="resize-none"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                          handleAddComment()
+                        }
+                      }}
+                    />
+                    <Button
+                      size="icon"
+                      onClick={handleAddComment}
+                      disabled={!newComment.trim()}
+                      className="flex-shrink-0"
+                    >
+                      <Send className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-2">
+                    Presiona Cmd/Ctrl + Enter para enviar
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Mobile Details Tab Content & Desktop Content */}
+            <div className={cn("flex flex-col", mobileTab === "activity" && "hidden md:flex")}>
+            <SheetHeader className="p-4 sm:p-6 border-b">
               <div className="flex items-start justify-between gap-4">
-                <div className="flex-1 space-y-2">
+                <div className="flex-1 space-y-4">
+                <div className="space-y-2">
                   {isEditing ? (
                     <Input
                       value={formData.name}
@@ -569,9 +696,9 @@ export function TaskDetailPanel({
                       placeholder="Task name"
                     />
                   ) : (
-                    <SheetTitle className="text-xl">{task.name}</SheetTitle>
+                    <SheetTitle className="text-lg sm:text-xl">{task.name}</SheetTitle>
                   )}
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     {task.wbsCode && (
                       <div className="flex items-center gap-1 text-xs text-muted-foreground">
                         <Hash className="h-3 w-3" />
@@ -582,7 +709,7 @@ export function TaskDetailPanel({
                     <TaskPriorityBadge priority={task.priority} />
                   </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   {isEditing ? (
                     <>
                       <Button
@@ -608,18 +735,19 @@ export function TaskDetailPanel({
                           }
                         }}
                         disabled={isSaving}
+                        className="w-full sm:w-auto"
                       >
                         <X className="mr-1 h-4 w-4" />
                         Cancelar
                       </Button>
-                      <Button size="sm" onClick={handleSave} disabled={isSaving}>
+                      <Button size="sm" onClick={handleSave} disabled={isSaving} className="w-full sm:w-auto">
                         <Save className="mr-1 h-4 w-4" />
                         {isSaving ? "Guardar" : "Guardar"}
                       </Button>
                     </>
                   ) : (
                     <>
-                      <Button size="sm" onClick={() => setIsEditing(true)}>
+                      <Button size="sm" onClick={() => setIsEditing(true)} className="w-full sm:w-auto">
                         Editar Tarea
                       </Button>
                       {onDelete && (
@@ -627,6 +755,7 @@ export function TaskDetailPanel({
                           size="sm"
                           variant="destructive"
                           onClick={() => setIsDeleteDialogOpen(true)}
+                          className="w-full sm:w-auto"
                         >
                           <Trash2 className="mr-1 h-4 w-4" />
                           Eliminar
@@ -635,11 +764,21 @@ export function TaskDetailPanel({
                     </>
                   )}
                 </div>
+                </div>
+                {/* Desktop Close Button */}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={onClose}
+                  className="hidden md:flex h-8 w-8 shrink-0"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
               </div>
             </SheetHeader>
 
             <ScrollArea className="flex-1">
-              <div className="p-6 space-y-6">
+              <div className="p-4 sm:p-6 space-y-6">
                 {/* Description */}
                 <div className="space-y-2">
                   <Label className="flex items-center gap-2">
@@ -663,7 +802,7 @@ export function TaskDetailPanel({
                 <Separator />
 
                 {/* Status and Priority */}
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label>Estado</Label>
                     {isEditing ? (
@@ -862,7 +1001,7 @@ export function TaskDetailPanel({
                 </div>
 
                 {/* Dates */}
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label className="flex items-center gap-2">
                       <Calendar className="h-4 w-4" />
@@ -1007,7 +1146,7 @@ export function TaskDetailPanel({
 
                 {/* Dependencies Section */}
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                     <h3 className="text-sm font-semibold flex items-center gap-2">
                       <Link2 className="h-4 w-4" />
                       Dependencias
@@ -1017,6 +1156,7 @@ export function TaskDetailPanel({
                         size="sm"
                         variant="outline"
                         onClick={() => setIsAddDependencyDialogOpen(true)}
+                        className="w-full sm:w-auto"
                       >
                         <Plus className="h-3 w-3 mr-1" />
                         Agregar
@@ -1031,22 +1171,26 @@ export function TaskDetailPanel({
                       {task.dependencies.map((dep) => (
                         <div
                           key={dep.id}
-                          className="flex items-center justify-between p-2 rounded bg-muted/50"
+                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-2 rounded bg-muted/50"
                         >
-                          <div className="flex items-center gap-2">
-                            <ArrowRight className="h-3 w-3 text-muted-foreground" />
-                            <span className="text-sm">
-                              {dep.predecessor.wbsCode ? `${dep.predecessor.wbsCode} - ` : ""}
-                              {dep.predecessor.name}
-                            </span>
-                            <Badge variant="info" className="text-xs">
-                              {formatDependencyType(dep.dependencyType)}
-                            </Badge>
-                            {dep.lagDays > 0 && (
-                              <span className="text-xs text-muted-foreground">
-                                +{dep.lagDays}d
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <ArrowRight className="h-3 w-3 text-muted-foreground flex-shrink-0" />
+                              <span className="text-sm truncate">
+                                {dep.predecessor.wbsCode ? `${dep.predecessor.wbsCode} - ` : ""}
+                                {dep.predecessor.name}
                               </span>
-                            )}
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Badge variant="info" className="text-xs">
+                                {formatDependencyType(dep.dependencyType)}
+                              </Badge>
+                              {dep.lagDays > 0 && (
+                                <span className="text-xs text-muted-foreground">
+                                  +{dep.lagDays}d
+                                </span>
+                              )}
+                            </div>
                           </div>
                           {isEditing && (
                             <Button
@@ -1056,6 +1200,7 @@ export function TaskDetailPanel({
                                 e.stopPropagation()
                                 handleRemoveDependency(dep.id)
                               }}
+                              className="w-full sm:w-auto"
                             >
                               <Trash2 className="h-3 w-3" />
                             </Button>
@@ -1072,20 +1217,24 @@ export function TaskDetailPanel({
                       {task.dependents.map((dep) => (
                         <div
                           key={dep.id}
-                          className="flex items-center justify-between p-2 rounded bg-muted/50"
+                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-2 rounded bg-muted/50"
                         >
-                          <div className="flex items-center gap-2">
-                            <ArrowRight className="h-3 w-3 text-muted-foreground rotate-180" />
-                            <span className="text-sm">
-                              {dep.dependent.wbsCode ? `${dep.dependent.wbsCode} - ` : ""}
-                              {dep.dependent.name}
-                            </span>
-                            <Badge variant="info" className="text-xs">
-                              {formatDependencyType(dep.dependencyType)}
-                            </Badge>
-                            {dep.lagDays > 0 && (
-                              <span className="text-xs text-muted-foreground">+{dep.lagDays}d</span>
-                            )}
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <ArrowRight className="h-3 w-3 text-muted-foreground rotate-180 flex-shrink-0" />
+                              <span className="text-sm truncate">
+                                {dep.dependent.wbsCode ? `${dep.dependent.wbsCode} - ` : ""}
+                                {dep.dependent.name}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <Badge variant="info" className="text-xs">
+                                {formatDependencyType(dep.dependencyType)}
+                              </Badge>
+                              {dep.lagDays > 0 && (
+                                <span className="text-xs text-muted-foreground">+{dep.lagDays}d</span>
+                              )}
+                            </div>
                           </div>
                           {isEditing && (
                             <Button
@@ -1095,6 +1244,7 @@ export function TaskDetailPanel({
                                 e.stopPropagation()
                                 handleRemoveDependency(dep.id)
                               }}
+                              className="w-full sm:w-auto"
                             >
                               <Trash2 className="h-3 w-3" />
                             </Button>
@@ -1244,6 +1394,7 @@ export function TaskDetailPanel({
                 </div>
               </div>
             </ScrollArea>
+            </div>
           </div>
         </div>
       </SheetContent>
