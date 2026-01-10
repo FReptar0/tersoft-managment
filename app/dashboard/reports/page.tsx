@@ -582,8 +582,8 @@ export default function ReportsPage() {
 
           {/* Bulk Actions Toolbar */}
           {selectedReportIds.size > 0 && (
-            <Card className="border-l-4 border-l-blue-500 dark:border-l-blue-400 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/30 dark:to-indigo-950/30 shadow-md">
-              <CardContent className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 py-4">
+            <Card className="border-l-4 border-l-primary bg-muted/50 shadow-sm">
+              <CardContent className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 p-3 sm:py-4">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
                   <div className="flex items-center gap-2">
                     <div className="p-2 bg-blue-100 dark:bg-blue-900/50 rounded-md">
@@ -741,45 +741,93 @@ export default function ReportsPage() {
                       const allPeriodSelected = periodReportIds.every(id => selectedReportIds.has(id))
                       
                       return (
-                        <Card key={periodKey} className="transition-all duration-200 hover:shadow-lg border-l-4 border-l-blue-500 dark:border-l-blue-400">
-                          <CardHeader className="hover:bg-accent/50 transition-all duration-200">
-                            <CardTitle className="text-lg flex items-center justify-between">
-                              <div className="flex items-center gap-3">
-                                <Checkbox
-                                  checked={periodReportIds.length > 0 && allPeriodSelected}
-                                  onChange={() => toggleSelectPeriodReports(periodReports)}
-                                  onClick={(e) => e.stopPropagation()}
-                                  aria-label={`Seleccionar todos los reportes de ${label}`}
-                                />
-                                <div 
-                                  className="flex items-center gap-3 cursor-pointer flex-1"
-                                  onClick={() => togglePeriod(periodKey)}
-                                >
-                                  <div className="p-1.5 rounded-md bg-blue-50 dark:bg-blue-900/30">
-                                    {expandedPeriods.has(periodKey) ? (
-                                      <ChevronDown className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                                    ) : (
-                                      <ChevronRight className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                                    )}
+                        <Card key={periodKey} className="transition-all duration-200 hover:shadow-md">
+                          <CardHeader className="hover:bg-accent/50 transition-all duration-200 p-3 sm:p-6">
+                            <CardTitle className="text-base sm:text-lg">
+                              {/* Desktop Layout */}
+                              <div className="hidden sm:flex items-center justify-between">
+                                <div className="flex items-center gap-3">
+                                  <Checkbox
+                                    checked={periodReportIds.length > 0 && allPeriodSelected}
+                                    onChange={() => toggleSelectPeriodReports(periodReports)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    aria-label={`Seleccionar todos los reportes de ${label}`}
+                                  />
+                                  <div
+                                    className="flex items-center gap-3 cursor-pointer flex-1"
+                                    onClick={() => togglePeriod(periodKey)}
+                                  >
+                                    <div className="p-1.5 rounded-md bg-primary/10">
+                                      {expandedPeriods.has(periodKey) ? (
+                                        <ChevronDown className="h-5 w-5" />
+                                      ) : (
+                                        <ChevronRight className="h-5 w-5" />
+                                      )}
+                                    </div>
+                                    <span className="font-semibold">{label}</span>
                                   </div>
-                                  <span className="font-semibold">{label}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      handleBulkDownload(periodReportIds)
+                                    }}
+                                    title="Descargar reportes del mes"
+                                  >
+                                    <Download className="h-4 w-4" />
+                                  </Button>
+                                  <Badge variant="info" className="px-3 py-1">
+                                    {periodReports.length} reporte{periodReports.length !== 1 ? 's' : ''}
+                                  </Badge>
                                 </div>
                               </div>
-                              <div className="flex items-center gap-2">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    handleBulkDownload(periodReportIds)
-                                  }}
-                                  title="Descargar reportes del mes"
-                                >
-                                  <Download className="h-4 w-4" />
-                                </Button>
-                                <Badge variant="info" className="px-3 py-1">
-                                  {periodReports.length} reporte{periodReports.length !== 1 ? 's' : ''}
-                                </Badge>
+
+                              {/* Mobile Layout */}
+                              <div className="sm:hidden space-y-3">
+                                <div className="flex items-center justify-between">
+                                  <div
+                                    className="flex items-center gap-2 cursor-pointer flex-1"
+                                    onClick={() => togglePeriod(periodKey)}
+                                  >
+                                    <div className="p-1 rounded-md bg-primary/10">
+                                      {expandedPeriods.has(periodKey) ? (
+                                        <ChevronDown className="h-5 w-5" />
+                                      ) : (
+                                        <ChevronRight className="h-5 w-5" />
+                                      )}
+                                    </div>
+                                    <span className="font-semibold">{label}</span>
+                                  </div>
+                                  <Badge variant="info" className="px-2 py-1 text-xs">
+                                    {periodReports.length} reporte{periodReports.length !== 1 ? 's' : ''}
+                                  </Badge>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Checkbox
+                                    checked={periodReportIds.length > 0 && allPeriodSelected}
+                                    onChange={() => toggleSelectPeriodReports(periodReports)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    aria-label={`Seleccionar todos los reportes de ${label}`}
+                                  />
+                                  <span className="text-xs text-muted-foreground">Seleccionar todos</span>
+                                  <div className="flex-1" />
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      handleBulkDownload(periodReportIds)
+                                    }}
+                                    title="Descargar reportes del mes"
+                                    className="h-8"
+                                  >
+                                    <Download className="h-4 w-4 mr-1" />
+                                    Descargar
+                                  </Button>
+                                </div>
                               </div>
                             </CardTitle>
                           </CardHeader>
@@ -863,20 +911,20 @@ export default function ReportsPage() {
                             {/* Mobile Card View */}
                             <div className="md:hidden space-y-3">
                               {periodReports.map((report) => (
-                                <Card 
-                                  key={report.id} 
-                                  className="border-l-4 border-l-blue-400 transition-all hover:shadow-lg hover:border-l-blue-600 overflow-hidden cursor-pointer"
-                                  onClick={() => router.push(`/dashboard/reports/${report.id}`)}
+                                <Card
+                                  key={report.id}
+                                  className="transition-all hover:shadow-md overflow-hidden"
                                 >
-                                  <CardContent className="p-4">
-                                      <div className="flex items-start justify-between mb-4">
+                                  <CardContent className="p-0">
+                                    {/* Header Section */}
+                                    <div className="flex items-center justify-between p-3 bg-muted/30 border-b">
                                       <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                                         <Checkbox
                                           checked={selectedReportIds.has(report.id)}
                                           onChange={() => toggleReportSelection(report.id)}
                                           aria-label={`Seleccionar reporte de ${report.client.name}`}
                                         />
-                                        <Badge role="status" variant={report.status === "PUBLISHED" ? "success" : "warning"} className="shadow-sm">
+                                        <Badge variant={report.status === "PUBLISHED" ? "success" : "warning"}>
                                           {report.status === "PUBLISHED" ? (
                                             <>
                                               <FileCheck className="h-3 w-3 mr-1" />
@@ -891,50 +939,60 @@ export default function ReportsPage() {
                                         <Button
                                           variant="ghost"
                                           size="sm"
-                                          className="h-8 w-8 p-0"
+                                          className="h-8 w-8 p-0 hover:bg-green-100 dark:hover:bg-green-900/20"
                                           onClick={() => handleDownloadSingleReport(report.id)}
                                           aria-label="Descargar reporte"
                                           title="Descargar reporte"
                                         >
-                                          <Download className="h-4 w-4 text-green-600 dark:text-green-400" />
+                                          <Download className="h-4 w-4" />
                                         </Button>
                                         {canDeleteReport(report) && (
                                           <Button
                                             variant="ghost"
                                             size="sm"
-                                            className="h-8 w-8 p-0"
+                                            className="h-8 w-8 p-0 hover:bg-red-100 dark:hover:bg-red-900/20"
                                             onClick={() => openDeleteDialog(report)}
                                             aria-label="Eliminar reporte"
                                             title="Eliminar reporte"
                                           >
-                                            <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                                            <Trash2 className="h-4 w-4" />
                                           </Button>
                                         )}
                                       </div>
                                     </div>
-                                    <div className="space-y-3">
-                                      <div className="bg-gradient-to-r from-blue-50/50 to-transparent dark:from-blue-950/20 p-3 rounded-md border border-blue-100 dark:border-blue-900/30">
-                                        <div className="text-xs text-blue-600 dark:text-blue-400 font-medium mb-1">Cliente</div>
-                                        <div className="font-semibold text-sm">{report.client.name}</div>
+
+                                    {/* Content Section - Clickable */}
+                                    <div
+                                      className="p-4 space-y-3 cursor-pointer active:bg-muted/50"
+                                      onClick={() => router.push(`/dashboard/reports/${report.id}`)}
+                                    >
+                                      {/* Client */}
+                                      <div>
+                                        <div className="text-xs text-muted-foreground mb-1">Cliente</div>
+                                        <div className="font-semibold text-base">{report.client.name}</div>
                                       </div>
+
+                                      {/* Project and Consultant */}
                                       <div className="grid grid-cols-2 gap-3">
-                                        <div className="bg-slate-50 dark:bg-slate-900/30 p-2.5 rounded-md">
+                                        <div>
                                           <div className="text-xs text-muted-foreground mb-1">Proyecto</div>
-                                          <div className="font-medium text-sm line-clamp-1">{report.project.name}</div>
+                                          <div className="font-medium text-sm truncate">{report.project.name}</div>
                                         </div>
-                                        <div className="bg-slate-50 dark:bg-slate-900/30 p-2.5 rounded-md">
+                                        <div>
                                           <div className="text-xs text-muted-foreground mb-1">Consultor</div>
-                                          <div className="font-medium text-sm line-clamp-1">{report.consultant.name}</div>
+                                          <div className="font-medium text-sm truncate">{report.consultant.name}</div>
                                         </div>
                                       </div>
-                                      <div className="flex gap-3 pt-2 border-t border-dashed">
-                                        <div className="flex-1 text-center p-2 bg-green-50 dark:bg-green-950/20 rounded-md border border-green-200 dark:border-green-900/30">
-                                          <div className="text-xs text-green-600 dark:text-green-400 mb-0.5">Actividades</div>
-                                          <div className="font-bold text-lg text-green-700 dark:text-green-300">{report._count.activities}</div>
+
+                                      {/* Stats */}
+                                      <div className="flex gap-3 pt-3 border-t">
+                                        <div className="flex-1">
+                                          <div className="text-xs text-muted-foreground mb-1">Actividades</div>
+                                          <div className="font-bold text-2xl">{report._count.activities}</div>
                                         </div>
-                                        <div className="flex-1 text-center p-2 bg-purple-50 dark:bg-purple-950/20 rounded-md border border-purple-200 dark:border-purple-900/30">
-                                          <div className="text-xs text-purple-600 dark:text-purple-400 mb-0.5">Horas</div>
-                                          <div className="font-bold text-lg text-purple-700 dark:text-purple-300">{report.totalHours.toFixed(2)}</div>
+                                        <div className="flex-1">
+                                          <div className="text-xs text-muted-foreground mb-1">Horas</div>
+                                          <div className="font-bold text-2xl">{report.totalHours.toFixed(2)}</div>
                                         </div>
                                       </div>
                                     </div>
