@@ -23,7 +23,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Plus, Trash2, ArrowLeft, Mail, Phone } from "lucide-react"
+import { Plus, Trash2, ArrowLeft, Mail, Phone, Edit } from "lucide-react"
 import Link from "next/link"
 import { FormError } from "@/components/form-error"
 import { Breadcrumb } from "@/components/breadcrumb"
@@ -49,8 +49,10 @@ export default function ClientDetailPage() {
   const [client, setClient] = useState<Client | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
+  const [isEditContactDialogOpen, setIsEditContactDialogOpen] = useState(false)
   const [isDeleteContactDialogOpen, setIsDeleteContactDialogOpen] = useState(false)
   const [contactToDelete, setContactToDelete] = useState<string | null>(null)
+  const [contactToEdit, setContactToEdit] = useState<Contact | null>(null)
   const [contactForm, setContactForm] = useState({
     name: "",
     email: "",
@@ -196,6 +198,60 @@ export default function ClientDetailPage() {
     } catch (error) {
       console.error("Error deleting contact:", error)
       toast.error("Ocurrió un error al eliminar el contacto")
+    }
+  }
+
+  const openEditContactDialog = (contact: Contact) => {
+    setContactToEdit(contact)
+    setContactForm({
+      name: contact.name,
+      email: contact.email || "",
+      phone: contact.phone || "",
+      isPrimary: contact.isPrimary,
+    })
+    setContactValidationErrors({})
+    setIsEditContactDialogOpen(true)
+  }
+
+  const handleUpdateContact = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!contactToEdit) return
+
+    try {
+      const response = await fetch(`/api/contacts/${contactToEdit.id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(contactForm),
+      })
+
+      if (response.ok) {
+        setIsEditContactDialogOpen(false)
+        setContactToEdit(null)
+        setContactForm({ name: "", email: "", phone: "", isPrimary: false })
+        setContactValidationErrors({})
+        toast.success("Contacto actualizado exitosamente")
+        fetchClient()
+      } else {
+        const error = await response.json()
+
+        // Check if it's a validation error
+        if (error.details) {
+          const errors: Record<string, string> = {}
+          error.details.forEach((detail: any) => {
+            errors[detail.path.join(".")] = detail.message
+          })
+          setContactValidationErrors(errors)
+          toast.error("Por favor, corrige los errores en el formulario")
+          return
+        }
+
+        toast.error(error.error || "Error al actualizar el contacto")
+      }
+    } catch (error) {
+      console.error("Error updating contact:", error)
+      toast.error("Ocurrió un error al actualizar el contacto")
     }
   }
 
@@ -364,6 +420,9 @@ export default function ClientDetailPage() {
                           className={contactValidationErrors.email ? "border-destructive" : ""}
                         />
                         <FormError message={contactValidationErrors.email} />
+                        <p className="text-xs text-muted-foreground">
+                          Se requiere al menos correo electrónico o teléfono
+                        </p>
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="phone">Teléfono</Label>
@@ -434,13 +493,24 @@ export default function ClientDetailPage() {
                         </span>
                       )}
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => openDeleteContactDialog(contact.id)}
-                    >
-                      <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
-                    </Button>
+                    <div className="flex gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openEditContactDialog(contact)}
+                        title="Editar contacto"
+                      >
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openDeleteContactDialog(contact.id)}
+                        title="Eliminar contacto"
+                      >
+                        <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                      </Button>
+                    </div>
                   </div>
                 ))
               )}
@@ -449,6 +519,88 @@ export default function ClientDetailPage() {
         </Card>
         )}
       </div>
+
+      {/* Edit Contact Dialog */}
+      <Dialog open={isEditContactDialogOpen} onOpenChange={setIsEditContactDialogOpen}>
+        <DialogContent>
+          <form onSubmit={handleUpdateContact}>
+            <DialogHeader>
+              <DialogTitle>Editar Contacto</DialogTitle>
+              <DialogDescription>
+                Actualizar la información del contacto
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+              <div className="space-y-2">
+                <Label htmlFor="editContactName">Nombre</Label>
+                <Input
+                  id="editContactName"
+                  value={contactForm.name}
+                  onChange={(e) => {
+                    setContactForm({ ...contactForm, name: e.target.value })
+                    setContactValidationErrors({ ...contactValidationErrors, name: "" })
+                  }}
+                  required
+                  className={contactValidationErrors.name ? "border-destructive" : ""}
+                />
+                <FormError message={contactValidationErrors.name} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="editEmail">Correo Electrónico</Label>
+                <Input
+                  id="editEmail"
+                  type="email"
+                  value={contactForm.email}
+                  onChange={(e) => {
+                    setContactForm({ ...contactForm, email: e.target.value })
+                    setContactValidationErrors({ ...contactValidationErrors, email: "" })
+                  }}
+                  className={contactValidationErrors.email ? "border-destructive" : ""}
+                />
+                <FormError message={contactValidationErrors.email} />
+                <p className="text-xs text-muted-foreground">
+                  Se requiere al menos correo electrónico o teléfono
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="editPhone">Teléfono</Label>
+                <Input
+                  id="editPhone"
+                  value={contactForm.phone}
+                  onChange={(e) => {
+                    setContactForm({ ...contactForm, phone: e.target.value })
+                    setContactValidationErrors({ ...contactValidationErrors, phone: "" })
+                  }}
+                  className={contactValidationErrors.phone ? "border-destructive" : ""}
+                />
+                <FormError message={contactValidationErrors.phone} />
+              </div>
+              <div className="flex items-center space-x-2">
+                <input
+                  type="checkbox"
+                  id="editIsPrimary"
+                  checked={contactForm.isPrimary}
+                  onChange={(e) =>
+                    setContactForm({ ...contactForm, isPrimary: e.target.checked })
+                  }
+                  className="rounded"
+                />
+                <Label htmlFor="editIsPrimary">Contacto Principal</Label>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsEditContactDialogOpen(false)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit">Actualizar Contacto</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Delete Contact Confirmation Dialog */}
       <Dialog open={isDeleteContactDialogOpen} onOpenChange={setIsDeleteContactDialogOpen}>

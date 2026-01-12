@@ -72,17 +72,58 @@ export const updateClientSchema = z.object({
 export const createContactSchema = z.object({
   clientId: z.string().cuid("Invalid client ID format"),
   name: z.string().min(1, "Name is required").max(255, "Name must be less than 255 characters"),
-  email: z.string().email("Invalid email format").optional().nullable(),
-  phone: z.string().min(1).max(50).optional().nullable(),
+  email: z.union([
+    z.string().email("Invalid email format"),
+    z.literal(""),
+    z.null(),
+  ]).optional(),
+  phone: z.union([
+    z.string().min(1).max(50),
+    z.literal(""),
+    z.null(),
+  ]).optional(),
   isPrimary: z.boolean().optional(),
-})
+}).refine(
+  (data) => {
+    // At least one of email or phone must be provided and non-empty
+    const hasEmail = data.email && data.email !== ""
+    const hasPhone = data.phone && data.phone !== ""
+    return hasEmail || hasPhone
+  },
+  {
+    message: "At least email or phone number is required",
+    path: ["email"], // Show error on email field
+  }
+)
 
 export const updateContactSchema = z.object({
   name: z.string().min(1).max(255).optional(),
-  email: z.string().email().optional().nullable(),
-  phone: z.string().min(1).max(50).optional().nullable(),
+  email: z.union([
+    z.string().email("Invalid email format"),
+    z.literal(""),
+    z.null(),
+  ]).optional(),
+  phone: z.union([
+    z.string().min(1).max(50),
+    z.literal(""),
+    z.null(),
+  ]).optional(),
   isPrimary: z.boolean().optional(),
-})
+}).refine(
+  (data) => {
+    // If both email and phone are provided, at least one must be non-empty
+    if (data.email !== undefined || data.phone !== undefined) {
+      const hasEmail = data.email && data.email !== ""
+      const hasPhone = data.phone && data.phone !== ""
+      return hasEmail || hasPhone
+    }
+    return true // If neither is being updated, it's valid
+  },
+  {
+    message: "At least email or phone number is required",
+    path: ["email"],
+  }
+)
 
 // User validation schemas
 export const createUserSchema = z.object({
