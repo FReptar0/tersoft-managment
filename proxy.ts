@@ -44,6 +44,36 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/dashboard", request.url))
   }
 
+  // CLIENT role users should only access client-portal routes
+  if (session.user.role === "CLIENT") {
+    // Allow access to client-portal routes
+    if (pathname.startsWith("/dashboard/client-portal")) {
+      return NextResponse.next()
+    }
+
+    // Allow access to profile
+    if (pathname === "/dashboard/profile") {
+      return NextResponse.next()
+    }
+
+    // Allow API routes (they have their own auth checks)
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.next()
+    }
+
+    // Redirect any other dashboard route to client portal
+    if (pathname.startsWith("/dashboard")) {
+      return NextResponse.redirect(new URL("/dashboard/client-portal", request.url))
+    }
+  }
+
+  // For non-CLIENT users, block access to client-portal routes
+  if (session.user.role !== "CLIENT") {
+    if (pathname.startsWith("/dashboard/client-portal")) {
+      return NextResponse.redirect(new URL("/dashboard", request.url))
+    }
+  }
+
   return NextResponse.next()
 }
 

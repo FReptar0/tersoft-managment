@@ -1,0 +1,163 @@
+import { NextRequest, NextResponse } from "next/server"
+import { prisma } from "@/lib/prisma"
+import { requireAuth } from "@/lib/auth-utils"
+import bcrypt from "bcryptjs"
+import { sendAccessGrantedEmail } from "@/lib/email"
+
+// Grant access to a contact (create user account)
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const authResult = await requireAuth(["CLIENT", "SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+    }
+    const { session } = authResult
+
+    const { id: clientId } = await params
+
+    // For CLIENT role, verify user is primary contact of this client
+    if (session?.user?.role === "CLIENT") {
+      if (session.user.clientId !== clientId || !session.user.isPrimaryContact) {
+        return NextResponse.json(
+          { error: "Only primary contacts can manage access" },
+          { status: 403 }
+        )
+      }
+    }
+
+    const { contactId } = await request.json()
+
+    // Get contact
+    const contact = await prisma.clientContact.findUnique({
+      where: { id: contactId, clientId }
+    })
+
+    if (!contact || !contact.email) {
+      return NextResponse.json(
+        { error: "Contact not found or has no email" },
+        { status: 400 }
+      )
+    }
+
+    // Check if contact already has user account
+    if (contact.userId) {
+      return NextResponse.json(
+        { error: "Contact already has access" },
+        { status: 400 }
+      )
+    }
+
+    // Generate temporary password
+    const temporaryPassword = Math.random().toString(36).slice(-8)
+    const hashedPassword = await bcrypt.hash(temporaryPassword, 10)
+
+    // Create user account
+    const user = await prisma.user.create({
+      data: {
+        email: contact.email,
+        name: contact.name,
+        password: hashedPassword,
+        role: "CLIENT",
+        mustChangePassword: true,
+      }
+    })
+
+    // Link contact to user
+    await prisma.clientContact.update({
+      where: { id: contactId },
+      data: {
+        userId: user.id,
+        accessGrantedAt: new Date(),
+        accessRevokedAt: null,
+      }
+    })
+
+    // Send welcome email with temporary password
+    try {
+      await sendAccessGrantedEmail(contact.email, contact.name, temporaryPassword)
+    } catch (emailError) {
+      console.error("Error sending access granted email:", emailError)
+      // Don't fail the request if email fails
+    }
+
+    return NextResponse.json({
+      message: "Access granted successfully",
+      temporaryPassword // Return to show in UI (in production, only send via email)
+    })
+  } catch (error) {
+    console.error("Error granting access:", error)
+    return NextResponse.json(
+      { error: "Failed to grant access" },
+      { status: 500 }
+    )
+  }
+}
+
+// Revoke access from a contact
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const authResult = await requireAuth(["CLIENT", "SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+    }
+    const { session } = authResult
+
+    const { id: clientId } = await params
+
+    // For CLIENT role, verify user is primary contact of this client
+    if (session?.user?.role === "CLIENT") {
+      if (session.user.clientId !== clientId || !session.user.isPrimaryContact) {
+        return NextResponse.json(
+          { error: "Only primary contacts can manage access" },
+          { status: 403 }
+        )
+      }
+    }
+
+    const { contactId } = await request.json()
+
+    // Get contact
+    const contact = await prisma.clientContact.findUnique({
+      where: { id: contactId, clientId }
+    })
+
+    if (!contact || !contact.userId) {
+      return NextResponse.json(
+        { error: "Contact not found or has no access" },
+        { status: 400 }
+      )
+    }
+
+    // Cannot revoke primary contact
+    if (contact.isPrimary) {
+      return NextResponse.json(
+        { error: "Cannot revoke access from primary contact" },
+        { status: 400 }
+      )
+    }
+
+    // Soft revoke (set accessRevokedAt)
+    await prisma.clientContact.update({
+      where: { id: contactId },
+      data: {
+        accessRevokedAt: new Date(),
+      }
+    })
+
+    // No email sent - user will see error message on next login attempt
+
+    return NextResponse.json({ message: "Access revoked successfully" })
+  } catch (error) {
+    console.error("Error revoking access:", error)
+    return NextResponse.json(
+      { error: "Failed to revoke access" },
+      { status: 500 }
+    )
+  }
+}

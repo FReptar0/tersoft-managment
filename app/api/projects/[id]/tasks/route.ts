@@ -25,8 +25,15 @@ export async function GET(
     const parentTaskId = searchParams.get("parentTaskId")
 
     // Verify project exists and user has access
+    const whereProject: any = { id: projectId, deletedAt: null }
+
+    // For CLIENT role, ensure they can only see their own projects
+    if (session.user.role === "CLIENT" && session.user.clientId) {
+      whereProject.clientId = session.user.clientId
+    }
+
     const project = await prisma.project.findUnique({
-      where: { id: projectId, deletedAt: null },
+      where: whereProject,
       include: { client: true },
     })
 
@@ -146,6 +153,11 @@ export async function POST(
     const session = await auth()
     if (!session) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    // CLIENT users cannot create tasks
+    if (session.user.role === "CLIENT") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
     }
 
     // Only ADMIN and SUPERVISOR can create tasks

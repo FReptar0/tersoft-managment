@@ -1,4 +1,4 @@
-import { UserRole } from "@prisma/client"
+import { UserRole, ClientType } from "@prisma/client"
 
 declare module "next-auth" {
   interface User {
@@ -15,6 +15,9 @@ declare module "next-auth" {
       role: string
       mustChangePassword?: boolean
       canDeletePublishedReports?: boolean
+      clientId?: string
+      clientType?: ClientType
+      isPrimaryContact?: boolean
     }
   }
 }
@@ -25,5 +28,8 @@ declare module "next-auth/jwt" {
     id: string
     mustChangePassword?: boolean
     canDeletePublishedReports?: boolean
+    clientId?: string
+    clientType?: ClientType
+    isPrimaryContact?: boolean
   }
 }
