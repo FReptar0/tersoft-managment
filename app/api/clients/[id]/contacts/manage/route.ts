@@ -108,6 +108,10 @@ export async function DELETE(
     }
     const { session } = authResult
 
+    if (!session || !session.user) {
+      return NextResponse.json({ error: "Session not found" }, { status: 401 })
+    }
+
     const { id: clientId } = await params
 
     // For CLIENT role, verify user is primary contact of this client
@@ -124,7 +128,10 @@ export async function DELETE(
 
     // Get contact
     const contact = await prisma.clientContact.findUnique({
-      where: { id: contactId, clientId }
+      where: { id: contactId, clientId },
+      include: {
+        user: true
+      }
     })
 
     if (!contact || !contact.userId) {
@@ -134,11 +141,20 @@ export async function DELETE(
       )
     }
 
-    // Cannot revoke primary contact
-    if (contact.isPrimary) {
+    // Prevent users from revoking their own access
+    if (contact.userId === session.user.id) {
       return NextResponse.json(
-        { error: "Cannot revoke access from primary contact" },
+        { error: "Cannot revoke your own access" },
         { status: 400 }
+      )
+    }
+
+    // For CLIENT users only: Cannot revoke primary contact's access
+    // Admins/Superadmins/Supervisors have full control
+    if (session?.user?.role === "CLIENT" && contact.isPrimary) {
+      return NextResponse.json(
+        { error: "Cannot revoke access from primary contact. Contact an administrator." },
+        { status: 403 }
       )
     }
 
