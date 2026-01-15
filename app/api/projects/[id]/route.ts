@@ -1,21 +1,29 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requireAuth } from "@/lib/auth-utils"
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requireAuth()
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id } = await params
 
-    const project = await prisma.project.findUnique({
-      where: { id },
+    const whereClause: any = { id, deletedAt: null }
+
+    // If CLIENT role, ensure they can only access their own projects
+    if (session?.user?.role === "CLIENT") {
+      whereClause.clientId = session.user.clientId
+    }
+
+    const project = await prisma.project.findFirst({
+      where: whereClause,
       include: {
         client: {
           include: {
@@ -44,9 +52,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requireAuth(["SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { id } = await params
@@ -80,9 +88,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requireAuth(["SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { id } = await params

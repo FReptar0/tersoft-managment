@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requireAuth } from "@/lib/auth-utils"
 import { createReportSchema } from "@/lib/validations"
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requireAuth()
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     // Extract query parameters
     const { searchParams } = new URL(request.url)
@@ -64,8 +65,12 @@ export async function GET(request: NextRequest) {
     const where: any = {
       deletedAt: null,
       // Filter based on role - consultants can only see their own reports
-      ...(session.user.role === "CONSULTANT" && {
+      ...(session?.user?.role === "CONSULTANT" && {
         consultantId: session.user.id,
+      }),
+      // Filter based on role - clients can only see their own reports
+      ...(session?.user?.role === "CLIENT" && {
+        clientId: session.user.clientId,
       }),
       // Status filter
       ...(status !== "ALL" && {
@@ -220,10 +225,11 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requireAuth(["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"])
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const body = await request.json()
 
@@ -261,7 +267,7 @@ export async function POST(request: NextRequest) {
     // Check if report already exists for this consultant/client/project/month/year
     const existing = await prisma.monthlyReport.findFirst({
       where: {
-        consultantId: session.user.id,
+        consultantId: session?.user?.id || "",
         clientId,
         projectId,
         month,
@@ -285,7 +291,7 @@ export async function POST(request: NextRequest) {
       data: {
         clientId,
         projectId,
-        consultantId: session.user.id,
+        consultantId: session?.user?.id || "",
         month,
         year,
         period,

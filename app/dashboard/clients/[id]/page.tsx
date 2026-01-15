@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
 import {
   Dialog,
   DialogContent,
@@ -23,7 +24,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Plus, Trash2, ArrowLeft, Mail, Phone, Edit } from "lucide-react"
+import { Plus, Trash2, ArrowLeft, Mail, Phone, Edit, UserCheck, UserX, Shield } from "lucide-react"
 import Link from "next/link"
 import { FormError } from "@/components/form-error"
 import { Breadcrumb } from "@/components/breadcrumb"
@@ -34,6 +35,9 @@ type Contact = {
   email?: string | null
   phone?: string | null
   isPrimary: boolean
+  userId?: string | null
+  accessGrantedAt?: Date | null
+  accessRevokedAt?: Date | null
 }
 
 type Client = {
@@ -61,6 +65,7 @@ export default function ClientDetailPage() {
   })
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
   const [contactValidationErrors, setContactValidationErrors] = useState<Record<string, string>>({})
+  const [actionLoading, setActionLoading] = useState<string | null>(null)
 
   const fetchClient = async () => {
     try {
@@ -255,6 +260,59 @@ export default function ClientDetailPage() {
     }
   }
 
+  const handleGrantAccess = async (contactId: string) => {
+    setActionLoading(contactId)
+    try {
+      const response = await fetch(`/api/clients/${params.id}/contacts/manage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contactId })
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        toast.success(`Acceso concedido. Contraseña temporal: ${data.temporaryPassword}`)
+        fetchClient()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al conceder acceso")
+      }
+    } catch (error) {
+      console.error("Error granting access:", error)
+      toast.error("Ocurrió un error al conceder acceso")
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const handleRevokeAccess = async (contactId: string) => {
+    if (!confirm("¿Estás seguro de que deseas revocar el acceso a este contacto? Ya no podrá iniciar sesión.")) {
+      return
+    }
+
+    setActionLoading(contactId)
+    try {
+      const response = await fetch(`/api/clients/${params.id}/contacts/manage`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contactId })
+      })
+
+      if (response.ok) {
+        toast.success("Acceso revocado exitosamente")
+        fetchClient()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al revocar acceso")
+      }
+    } catch (error) {
+      console.error("Error revoking access:", error)
+      toast.error("Ocurrió un error al revocar acceso")
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
   if (isLoading) {
     return <div className="text-center py-12">Cargando...</div>
   }
@@ -369,6 +427,74 @@ export default function ClientDetailPage() {
           </CardContent>
         </Card>
 
+        {client.type === "INDIVIDUAL" && client.contacts.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Acceso al Portal</CardTitle>
+              <CardDescription>Gestionar acceso del cliente al portal</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {(() => {
+                const contact = client.contacts[0]
+                return (
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Shield className="h-5 w-5 text-muted-foreground" />
+                      <span className="font-medium">Estado del Portal:</span>
+                      {contact.userId ? (
+                        contact.accessRevokedAt ? (
+                          <Badge variant="error">Acceso Revocado</Badge>
+                        ) : (
+                          <Badge variant="default" className="bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">Activo</Badge>
+                        )
+                      ) : (
+                        <Badge variant="default">Sin Acceso</Badge>
+                      )}
+                    </div>
+
+                    {contact.email ? (
+                      <div className="flex gap-2">
+                        {contact.userId ? (
+                          <>
+                            {!contact.accessRevokedAt && (
+                              <Button
+                                variant="outline"
+                                onClick={() => handleRevokeAccess(contact.id)}
+                                disabled={actionLoading === contact.id}
+                              >
+                                <UserX className="h-4 w-4 mr-2" />
+                                Revocar Acceso al Portal
+                              </Button>
+                            )}
+                          </>
+                        ) : (
+                          <Button
+                            onClick={() => handleGrantAccess(contact.id)}
+                            disabled={actionLoading === contact.id}
+                          >
+                            <UserCheck className="h-4 w-4 mr-2" />
+                            Conceder Acceso al Portal
+                          </Button>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-amber-600 bg-amber-50 p-3 rounded-md">
+                        El cliente debe tener un correo electrónico para poder acceder al portal
+                      </p>
+                    )}
+
+                    {contact.userId && !contact.accessRevokedAt && (
+                      <div className="text-sm text-muted-foreground bg-blue-50 dark:bg-blue-900/20 p-3 rounded-md">
+                        <p>Este cliente puede iniciar sesión en el portal para ver sus proyectos y reportes.</p>
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
+            </CardContent>
+          </Card>
+        )}
+
         {client.type === "COMPANY" && (
           <Card>
             <CardHeader>
@@ -473,8 +599,23 @@ export default function ClientDetailPage() {
                     key={contact.id}
                     className="flex items-start justify-between p-3 border rounded-lg"
                   >
-                    <div className="space-y-1">
-                      <p className="font-medium">{contact.name}</p>
+                    <div className="space-y-1 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-medium">{contact.name}</p>
+                        {contact.isPrimary && (
+                          <Badge variant="default" className="text-xs">Principal</Badge>
+                        )}
+                        {contact.userId && (
+                          contact.accessRevokedAt ? (
+                            <Badge variant="error" className="text-xs">Acceso Revocado</Badge>
+                          ) : (
+                            <Badge variant="default" className="text-xs bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">Activo</Badge>
+                          )
+                        )}
+                        {!contact.userId && contact.email && (
+                          <Badge variant="default" className="text-xs">Sin Acceso</Badge>
+                        )}
+                      </div>
                       {contact.email && (
                         <p className="text-sm text-gray-600 flex items-center gap-2">
                           <Mail className="h-3 w-3" />
@@ -487,13 +628,38 @@ export default function ClientDetailPage() {
                           {contact.phone}
                         </p>
                       )}
-                      {contact.isPrimary && (
-                        <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">
-                          Principal
-                        </span>
-                      )}
                     </div>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 flex-wrap">
+                      {contact.userId ? (
+                        <>
+                          {!contact.isPrimary && !contact.accessRevokedAt && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleRevokeAccess(contact.id)}
+                              disabled={actionLoading === contact.id}
+                              title="Revocar acceso al portal"
+                            >
+                              <UserX className="h-4 w-4 mr-1" />
+                              Revocar
+                            </Button>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          {contact.email && (
+                            <Button
+                              size="sm"
+                              onClick={() => handleGrantAccess(contact.id)}
+                              disabled={actionLoading === contact.id}
+                              title="Conceder acceso al portal"
+                            >
+                              <UserCheck className="h-4 w-4 mr-1" />
+                              Conceder Acceso
+                            </Button>
+                          )}
+                        </>
+                      )}
                       <Button
                         variant="ghost"
                         size="sm"

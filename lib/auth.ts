@@ -39,6 +39,18 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           return null
         }
 
+        // Check if CLIENT role user has been revoked
+        if (user.role === "CLIENT") {
+          const clientContact = await prisma.clientContact.findUnique({
+            where: { userId: user.id },
+            select: { accessRevokedAt: true }
+          })
+
+          if (clientContact?.accessRevokedAt) {
+            throw new Error("Your access has been revoked. Please contact your account administrator.")
+          }
+        }
+
         return {
           id: user.id,
           email: user.email,
@@ -58,6 +70,20 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.id = user.id
         token.mustChangePassword = user.mustChangePassword
         token.canDeletePublishedReports = user.canDeletePublishedReports
+
+        // For CLIENT role, fetch client info
+        if (user.role === "CLIENT") {
+          const clientContact = await prisma.clientContact.findUnique({
+            where: { userId: user.id },
+            include: { client: true }
+          })
+
+          if (clientContact) {
+            token.clientId = clientContact.clientId
+            token.clientType = clientContact.client.type
+            token.isPrimaryContact = clientContact.isPrimary
+          }
+        }
       }
       return token
     },
@@ -67,6 +93,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         session.user.role = token.role as UserRole
         session.user.mustChangePassword = token.mustChangePassword as boolean
         session.user.canDeletePublishedReports = token.canDeletePublishedReports as boolean
+
+        // Add client info to session for CLIENT role
+        if (token.role === "CLIENT") {
+          session.user.clientId = token.clientId as string
+          session.user.clientType = token.clientType as any
+          session.user.isPrimaryContact = token.isPrimaryContact as boolean
+        }
       }
       return session
     }

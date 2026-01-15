@@ -22,6 +22,8 @@ import { FormError } from "@/components/form-error"
 import { activityFormSchema, validateForm } from "@/lib/client-validations"
 import { getAllSupportTypes, getSupportTypeInfo, formatSupportType } from "@/lib/support-types"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { RichTextEditor } from "@/components/rich-text-editor"
+import { Save, Check } from "lucide-react"
 
 type Activity = {
   id: string
@@ -93,6 +95,8 @@ export default function ReportDetailPage() {
   const [activityValidationErrors, setActivityValidationErrors] = useState<Record<string, string>>({})
   const [contactValidationErrors, setContactValidationErrors] = useState<Record<string, string>>({})
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [lastSaved, setLastSaved] = useState<Date | null>(null)
   const [originalReport, setOriginalReport] = useState<{ supportTypes: string[], observations: string | null } | null>(null)
 
   const fetchReport = async () => {
@@ -264,8 +268,9 @@ export default function ReportDetailPage() {
   }
 
   const handleUpdateReport = async () => {
-    if (!report) return
+    if (!report || isSaving) return
 
+    setIsSaving(true)
     try {
       const response = await fetch(`/api/reports/${params.id}`, {
         method: "PUT",
@@ -279,6 +284,7 @@ export default function ReportDetailPage() {
       if (response.ok) {
         toast.success("Cambios guardados exitosamente")
         setHasUnsavedChanges(false)
+        setLastSaved(new Date())
         fetchReport()
       } else {
         const error = await response.json()
@@ -287,6 +293,8 @@ export default function ReportDetailPage() {
     } catch (error) {
       console.error("Error updating report:", error)
       toast.error("Ocurrió un error al actualizar el reporte")
+    } finally {
+      setIsSaving(false)
     }
   }
 
@@ -513,6 +521,21 @@ export default function ReportDetailPage() {
     setActivityForm(prev => ({ ...prev, hours: decimalHours.toString() }))
   }, [activityForm.hoursInput, activityForm.minutesInput])
 
+  // Keyboard shortcut for saving (Ctrl+S / Cmd+S)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault()
+        if (report?.status === "DRAFT" && hasUnsavedChanges && !isSaving) {
+          handleUpdateReport()
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [report?.status, hasUnsavedChanges, isSaving])
+
   if (isLoading) {
     return <LoadingSpinner message="Cargando reporte..." />
   }
@@ -526,42 +549,50 @@ export default function ReportDetailPage() {
   const canUnpublish = session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-w-full overflow-x-hidden">
       <Breadcrumb items={[
         { label: "Dashboard", href: "/dashboard" },
         { label: "Reportes", href: "/dashboard/reports" },
         { label: report.period }
       ]} />
 
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
           <Link href="/dashboard/reports">
             <Button variant="ghost" size="sm">
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Volver
+              <ArrowLeft className="h-4 w-4 sm:mr-2" />
+              <span className="hidden sm:inline">Volver</span>
             </Button>
           </Link>
-          <div>
-            <h1 className="text-3xl font-bold">{report.period}</h1>
-            <p className="text-muted-foreground mt-1">
-              {report.client.name} - {report.project.name}
-            </p>
-          </div>
+          <span className={`inline-flex items-center px-2 sm:px-3 py-1 rounded-full text-xs sm:text-sm font-medium ${report.status === "PUBLISHED"
+              ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+              : "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
+            }`}>
+            {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
+          </span>
         </div>
-        <div className="flex items-center gap-2">
+
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold break-words">{report.period}</h1>
+          <p className="text-sm sm:text-base text-muted-foreground mt-1 line-clamp-2">
+            {report.client.name} - {report.project.name}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
           {isDraft && (
-            <Button onClick={() => setIsPublishDialogOpen(true)} variant="default">
+            <Button onClick={() => setIsPublishDialogOpen(true)} variant="default" size="sm">
               <FileCheck className="h-4 w-4 mr-2" />
               Publicar Reporte
             </Button>
           )}
           {isPublished && (
             <>
-              <Button onClick={() => setIsPdfPreviewOpen(true)} variant="outline">
+              <Button onClick={() => setIsPdfPreviewOpen(true)} variant="outline" size="sm">
                 <Eye className="h-4 w-4 mr-2" />
                 Vista Previa PDF
               </Button>
-              <Button onClick={handleDownloadPDF} variant="outline" disabled={isDownloading}>
+              <Button onClick={handleDownloadPDF} variant="outline" size="sm" disabled={isDownloading}>
                 {isDownloading ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -575,26 +606,20 @@ export default function ReportDetailPage() {
                 )}
               </Button>
               {canUnpublish && (
-                <Button onClick={() => setIsUnpublishDialogOpen(true)} variant="outline">
+                <Button onClick={() => setIsUnpublishDialogOpen(true)} variant="outline" size="sm">
                   <RotateCcw className="h-4 w-4 mr-2" />
                   Despublicar
                 </Button>
               )}
             </>
           )}
-          <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${report.status === "PUBLISHED"
-              ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-              : "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400"
-            }`}>
-            {report.status === "PUBLISHED" ? "Publicado" : "Borrador"}
-          </span>
         </div>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-3">
-        <Card className="md:col-span-2">
+      <div className="grid gap-6 md:grid-cols-3 min-w-0">
+        <Card className="md:col-span-2 min-w-0">
           <CardHeader>
-            <div className="flex justify-between items-center">
+            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
               <div>
                 <CardTitle>Actividades</CardTitle>
                 <CardDescription>
@@ -602,68 +627,70 @@ export default function ReportDetailPage() {
                 </CardDescription>
               </div>
               {isDraft && (
-                <Button onClick={openAddDialog} size="sm">
+                <Button onClick={openAddDialog} size="sm" className="w-full sm:w-auto">
                   <Plus className="h-4 w-4 mr-2" />
                   Agregar Actividad
                 </Button>
               )}
             </div>
           </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Día</TableHead>
-                  <TableHead>Descripción</TableHead>
-                  <TableHead>Contacto</TableHead>
-                  <TableHead>Horas</TableHead>
-                  <TableHead>Estado</TableHead>
-                  {isDraft && <TableHead className="text-right">Acciones</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {report.activities.length === 0 ? (
+          <CardContent className="overflow-x-auto">
+            <div className="min-w-full">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={isDraft ? 6 : 5} className="text-center py-8 text-muted-foreground">
-                      No hay actividades aún. Agrega tu primera actividad para comenzar.
-                    </TableCell>
+                    <TableHead className="whitespace-nowrap">Día</TableHead>
+                    <TableHead className="min-w-[200px]">Descripción</TableHead>
+                    <TableHead className="whitespace-nowrap">Contacto</TableHead>
+                    <TableHead className="whitespace-nowrap">Horas</TableHead>
+                    <TableHead className="whitespace-nowrap">Estado</TableHead>
+                    {isDraft && <TableHead className="text-right whitespace-nowrap">Acciones</TableHead>}
                   </TableRow>
-                ) : (
-                  report.activities.map((activity) => (
-                    <TableRow key={activity.id}>
-                      <TableCell>{activity.day || "-"}</TableCell>
-                      <TableCell className="max-w-md">{activity.description}</TableCell>
-                      <TableCell>{activity.contactName}</TableCell>
-                      <TableCell>{activity.hours.toFixed(2)}</TableCell>
-                      <TableCell>
-                        <span role="status" className={`text-xs px-2 py-1 rounded ${activity.status === "COMPLETADO"
-                            ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-                            : "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
-                          }`}>
-                          {activity.status === "COMPLETADO" ? "Completado" : "En Progreso"}
-                        </span>
+                </TableHeader>
+                <TableBody>
+                  {report.activities.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={isDraft ? 6 : 5} className="text-center py-8 text-muted-foreground">
+                        No hay actividades aún. Agrega tu primera actividad para comenzar.
                       </TableCell>
-                      {isDraft && (
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
-                            <Button variant="ghost" size="sm" onClick={() => openEditDialog(activity)} aria-label="Editar actividad">
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button variant="ghost" size="sm" onClick={() => openDeleteActivityDialog(activity.id)} aria-label="Eliminar actividad">
-                              <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      )}
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : (
+                    report.activities.map((activity) => (
+                      <TableRow key={activity.id}>
+                        <TableCell className="whitespace-nowrap">{activity.day || "-"}</TableCell>
+                        <TableCell className="max-w-[300px] break-words">{activity.description}</TableCell>
+                        <TableCell className="whitespace-nowrap">{activity.contactName}</TableCell>
+                        <TableCell className="whitespace-nowrap">{activity.hours.toFixed(2)}</TableCell>
+                        <TableCell>
+                          <span role="status" className={`text-xs px-2 py-1 rounded whitespace-nowrap ${activity.status === "COMPLETADO"
+                              ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                              : "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+                            }`}>
+                            {activity.status === "COMPLETADO" ? "Completado" : "En Progreso"}
+                          </span>
+                        </TableCell>
+                        {isDraft && (
+                          <TableCell className="text-right">
+                            <div className="flex justify-end gap-1 whitespace-nowrap">
+                              <Button variant="ghost" size="sm" onClick={() => openEditDialog(activity)} aria-label="Editar actividad">
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button variant="ghost" size="sm" onClick={() => openDeleteActivityDialog(activity.id)} aria-label="Eliminar actividad">
+                                <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
           </CardContent>
         </Card>
 
-        <div className="space-y-6">
+        <div className="space-y-6 min-w-0">
           <Card>
             <CardHeader>
               <CardTitle>Detalles del Reporte</CardTitle>
@@ -684,19 +711,35 @@ export default function ReportDetailPage() {
             </CardContent>
           </Card>
 
-          <Card className={hasUnsavedChanges ? "border-amber-500 dark:border-amber-600" : ""}>
+          <Card className={hasUnsavedChanges ? "border-amber-500 dark:border-amber-600 shadow-amber-100 dark:shadow-amber-900/20" : ""}>
             <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle>Información Adicional</CardTitle>
-                  <CardDescription>
-                    {isDraft ? "Tipos de soporte utilizados y observaciones del reporte" : "Información adicional del reporte"}
+              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <CardTitle>Información Adicional</CardTitle>
+                    {hasUnsavedChanges && (
+                      <Badge variant="warning" className="animate-pulse">
+                        Sin guardar
+                      </Badge>
+                    )}
+                    {!hasUnsavedChanges && lastSaved && (
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Check className="h-3 w-3 text-green-600" />
+                        <span>Guardado {new Date(lastSaved).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</span>
+                      </div>
+                    )}
+                  </div>
+                  <CardDescription className="mt-1">
+                    {isDraft ? "Tipos de soporte y observaciones del reporte" : "Información adicional del reporte"}
                   </CardDescription>
                 </div>
-                {hasUnsavedChanges && (
-                  <Badge variant="warning" className="ml-2">
-                    Cambios sin guardar
-                  </Badge>
+                {isDraft && hasUnsavedChanges && (
+                  <div className="text-xs text-muted-foreground flex items-center gap-1 bg-muted px-2 py-1 rounded">
+                    <kbd className="px-1.5 py-0.5 text-xs font-mono bg-background border rounded">Ctrl</kbd>
+                    <span>+</span>
+                    <kbd className="px-1.5 py-0.5 text-xs font-mono bg-background border rounded">S</kbd>
+                    <span className="ml-1">para guardar</span>
+                  </div>
                 )}
               </div>
             </CardHeader>
@@ -718,11 +761,11 @@ export default function ReportDetailPage() {
                               type="button"
                               onClick={() => isDraft && toggleSupportType(type)}
                               disabled={!isDraft}
-                              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium border-2 transition-all ${
+                              className={`flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium border-2 transition-all ${
                                 isSelected
                                   ? "border-primary shadow-sm scale-105" + " " + info.color
                                   : "border-border bg-background"
-                              } ${isDraft ? "hover:border-muted-foreground" : "cursor-default opacity-75"}`}
+                              } ${isDraft ? "hover:border-muted-foreground cursor-pointer" : "cursor-default opacity-75"}`}
                             >
                               <Icon className="h-4 w-4" aria-hidden="true" />
                               {info.label}
@@ -739,28 +782,46 @@ export default function ReportDetailPage() {
               </div>
 
               <div>
-                <Label className="text-base font-semibold mb-3 block">Observaciones</Label>
-                <Textarea
-                  value={report.observations || ""}
-                  onChange={(e) => {
-                    setReport({ ...report, observations: e.target.value })
+                <div className="flex items-center justify-between mb-3">
+                  <Label className="text-base font-semibold">Observaciones</Label>
+                </div>
+                <RichTextEditor
+                  content={report.observations || ""}
+                  onChange={(content) => {
+                    setReport({ ...report, observations: content })
                     setHasUnsavedChanges(true)
                   }}
-                  placeholder="Agregar observaciones o notas..."
-                  rows={4}
+                  placeholder="Agrega observaciones, notas importantes, o detalles adicionales del reporte..."
                   disabled={!isDraft}
                 />
               </div>
 
               {isDraft && (
-                <Button
-                  onClick={handleUpdateReport}
-                  className="w-full"
-                  variant={hasUnsavedChanges ? "default" : "outline"}
-                  disabled={!hasUnsavedChanges}
-                >
-                  {hasUnsavedChanges ? "Guardar Cambios" : "Sin cambios para guardar"}
-                </Button>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <Button
+                    onClick={handleUpdateReport}
+                    className="flex-1"
+                    variant={hasUnsavedChanges ? "default" : "outline"}
+                    disabled={!hasUnsavedChanges || isSaving}
+                  >
+                    {isSaving ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Guardando...
+                      </>
+                    ) : hasUnsavedChanges ? (
+                      <>
+                        <Save className="h-4 w-4 mr-2" />
+                        Guardar Cambios
+                      </>
+                    ) : (
+                      <>
+                        <Check className="h-4 w-4 mr-2" />
+                        Todo Guardado
+                      </>
+                    )}
+                  </Button>
+                </div>
               )}
             </CardContent>
           </Card>

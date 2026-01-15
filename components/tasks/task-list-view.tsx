@@ -132,12 +132,18 @@ type CriticalPathData = {
 type TaskListViewProps = {
   tasks: Task[]
   projectId: string
-  onEditTask: (task: Task) => void
-  onDeleteTask: (taskId: string) => Promise<void>
-  onCreateSubtask: (parentTask: Task) => void
+  onEditTask?: (task: Task) => void
+  onDeleteTask?: (taskId: string) => Promise<void>
+  onCreateSubtask?: (parentTask: Task) => void
   onTaskUpdate: () => void
-  onTaskStatusUpdate: (taskId: string, newStatus: TaskStatus) => Promise<void>
+  onTaskStatusUpdate?: (taskId: string, newStatus: TaskStatus) => Promise<void>
   criticalPathData?: CriticalPathData | null
+  // CLIENT mode props
+  readOnly?: boolean
+  showCriticalPath?: boolean
+  showDragHandles?: boolean
+  clientMode?: boolean
+  onTaskClick?: (task: Task) => void
 }
 
 export function TaskListView({
@@ -149,11 +155,18 @@ export function TaskListView({
   onTaskUpdate,
   onTaskStatusUpdate,
   criticalPathData,
+  readOnly = false,
+  showCriticalPath = true,
+  showDragHandles = true,
+  clientMode = false,
+  onTaskClick,
 }: TaskListViewProps) {
   const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set())
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
 
   const handleDeleteTaskClick = async (taskId: string) => {
+    if (!onDeleteTask) return
+
     // Close detail panel if the deleted task is selected
     if (selectedTask?.id === taskId) {
       setSelectedTask(null)
@@ -161,6 +174,14 @@ export function TaskListView({
 
     // Call parent's delete handler (handles optimistic update)
     await onDeleteTask(taskId)
+  }
+
+  const handleTaskClick = (task: Task) => {
+    if (clientMode && onTaskClick) {
+      onTaskClick(task)
+    } else {
+      setSelectedTask(task)
+    }
   }
 
   // Sensors for drag and drop
@@ -377,20 +398,22 @@ export function TaskListView({
           ref={setNodeRef}
           style={style}
           className="hover:bg-muted/50 cursor-pointer"
-          onClick={() => setSelectedTask(task)}
+          onClick={() => handleTaskClick(task)}
         >
           {/* Drag Handle + WBS Code + Task Name with Expand/Collapse */}
           <TableCell className="font-medium">
             <div className="flex items-center gap-2" style={{ paddingLeft: `${level * 24}px` }}>
               {/* Drag Handle */}
-              <div
-                {...attributes}
-                {...listeners}
-                onClick={(e) => e.stopPropagation()}
-                className="cursor-grab active:cursor-grabbing"
-              >
-                <GripVertical className="h-4 w-4 text-muted-foreground" />
-              </div>
+              {showDragHandles && (
+                <div
+                  {...attributes}
+                  {...listeners}
+                  onClick={(e) => e.stopPropagation()}
+                  className="cursor-grab active:cursor-grabbing"
+                >
+                  <GripVertical className="h-4 w-4 text-muted-foreground" />
+                </div>
+              )}
 
               {hasChildren ? (
                 <Button
@@ -441,7 +464,7 @@ export function TaskListView({
           <TableCell>
             <div className="flex items-center gap-2">
               <TaskStatusBadge status={task.status} />
-              {criticalPathData?.taskMetrics[task.id]?.isCritical && (
+              {showCriticalPath && criticalPathData?.taskMetrics[task.id]?.isCritical && (
                 <Badge variant="error" className="text-xs">
                   <AlertTriangle className="h-3 w-3 mr-1" />
                   Crítica
@@ -476,21 +499,23 @@ export function TaskListView({
           </TableCell>
 
           {/* Slack/Float */}
-          <TableCell>
-            {criticalPathData?.taskMetrics[task.id] ? (
-              <span
-                className={
-                  criticalPathData.taskMetrics[task.id].slack === 0
-                    ? "text-sm font-semibold text-destructive"
-                    : "text-sm text-muted-foreground"
-                }
-              >
-                {criticalPathData.taskMetrics[task.id].slack} días
-              </span>
-            ) : (
-              <span className="text-sm text-muted-foreground">-</span>
-            )}
-          </TableCell>
+          {showCriticalPath && (
+            <TableCell>
+              {criticalPathData?.taskMetrics[task.id] ? (
+                <span
+                  className={
+                    criticalPathData.taskMetrics[task.id].slack === 0
+                      ? "text-sm font-semibold text-destructive"
+                      : "text-sm text-muted-foreground"
+                  }
+                >
+                  {criticalPathData.taskMetrics[task.id].slack} días
+                </span>
+              ) : (
+                <span className="text-sm text-muted-foreground">-</span>
+              )}
+            </TableCell>
+          )}
 
           {/* Predecessors/Dependencies */}
           <TableCell className="text-sm text-muted-foreground max-w-[200px]">
@@ -500,33 +525,35 @@ export function TaskListView({
           </TableCell>
 
           {/* Actions */}
-          <TableCell onClick={(e) => e.stopPropagation()}>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                  <MoreVertical className="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEditTask(task); }}>
-                  <Edit className="mr-2 h-4 w-4" />
-                  Editar
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onCreateSubtask(task); }}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  Agregar Subtarea
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={(e) => { e.stopPropagation(); handleDeleteTaskClick(task.id); }}
-                  className="text-destructive"
-                >
-                  <Trash2 className="mr-2 h-4 w-4" />
-                  Eliminar
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </TableCell>
+          {!clientMode && (
+            <TableCell onClick={(e) => e.stopPropagation()}>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEditTask?.(task); }}>
+                    <Edit className="mr-2 h-4 w-4" />
+                    Editar
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onCreateSubtask?.(task); }}>
+                    <Plus className="mr-2 h-4 w-4" />
+                    Agregar Subtarea
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onClick={(e) => { e.stopPropagation(); handleDeleteTaskClick(task.id); }}
+                    className="text-destructive"
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Eliminar
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </TableCell>
+          )}
         </TableRow>
 
         {/* Render children recursively with their own SortableContext */}
@@ -550,7 +577,7 @@ export function TaskListView({
       <React.Fragment key={task.id}>
         <TableRow
           className="hover:bg-muted/50 cursor-pointer"
-          onClick={() => setSelectedTask(task)}
+          onClick={() => handleTaskClick(task)}
         >
           {/* WBS Code + Task Name with Expand/Collapse */}
           <TableCell className="font-medium">
@@ -604,7 +631,7 @@ export function TaskListView({
           <TableCell>
             <div className="flex items-center gap-2">
               <TaskStatusBadge status={task.status} />
-              {criticalPathData?.taskMetrics[task.id]?.isCritical && (
+              {showCriticalPath && criticalPathData?.taskMetrics[task.id]?.isCritical && (
                 <Badge variant="error" className="text-xs">
                   <AlertTriangle className="h-3 w-3 mr-1" />
                   Crítica
@@ -639,21 +666,23 @@ export function TaskListView({
           </TableCell>
 
           {/* Slack/Float */}
-          <TableCell>
-            {criticalPathData?.taskMetrics[task.id] ? (
-              <span
-                className={
-                  criticalPathData.taskMetrics[task.id].slack === 0
-                    ? "text-sm font-semibold text-destructive"
-                    : "text-sm text-muted-foreground"
-                }
-              >
-                {criticalPathData.taskMetrics[task.id].slack} días
-              </span>
-            ) : (
-              <span className="text-sm text-muted-foreground">-</span>
-            )}
-          </TableCell>
+          {showCriticalPath && (
+            <TableCell>
+              {criticalPathData?.taskMetrics[task.id] ? (
+                <span
+                  className={
+                    criticalPathData.taskMetrics[task.id].slack === 0
+                      ? "text-sm font-semibold text-destructive"
+                      : "text-sm text-muted-foreground"
+                  }
+                >
+                  {criticalPathData.taskMetrics[task.id].slack} días
+                </span>
+              ) : (
+                <span className="text-sm text-muted-foreground">-</span>
+              )}
+            </TableCell>
+          )}
 
           {/* Predecessors/Dependencies */}
           <TableCell className="text-sm text-muted-foreground max-w-[200px]">
@@ -671,11 +700,11 @@ export function TaskListView({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEditTask(task); }}>
+                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEditTask?.(task); }}>
                   <Edit className="mr-2 h-4 w-4" />
                   Edit
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onCreateSubtask(task); }}>
+                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onCreateSubtask?.(task); }}>
                   <Plus className="mr-2 h-4 w-4" />
                   Add Subtask
                 </DropdownMenuItem>
@@ -717,36 +746,58 @@ export function TaskListView({
     <>
       {/* Desktop Table View */}
       <div className="hidden md:block border rounded-lg">
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragEnd={handleDragEnd}
-        >
+        {readOnly ? (
           <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Tarea</TableHead>
-              <TableHead>Asignado</TableHead>
-              <TableHead>Estado</TableHead>
-              <TableHead>Prioridad</TableHead>
-              <TableHead>Progreso</TableHead>
-              <TableHead>Fecha Inicio</TableHead>
-              <TableHead>Fecha Fin</TableHead>
-              <TableHead>Holgura</TableHead>
-              <TableHead>Predecesoras</TableHead>
-              <TableHead className="w-12"></TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <SortableContext items={rootTaskIds} strategy={verticalListSortingStrategy}>
-              {sortedRootTasks.map((task) => (
-                <SortableTaskRow key={task.id} task={task} level={0} />
-              ))}
-            </SortableContext>
-          </TableBody>
-        </Table>
-      </DndContext>
-    </div>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tarea</TableHead>
+                <TableHead>Asignado</TableHead>
+                <TableHead>Estado</TableHead>
+                <TableHead>Prioridad</TableHead>
+                <TableHead>Progreso</TableHead>
+                <TableHead>Fecha Inicio</TableHead>
+                <TableHead>Fecha Fin</TableHead>
+                {showCriticalPath && <TableHead>Holgura</TableHead>}
+                <TableHead>Predecesoras</TableHead>
+                {!clientMode && <TableHead className="w-12"></TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {sortedRootTasks.map((task) => renderTask(task, 0))}
+            </TableBody>
+          </Table>
+        ) : (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Tarea</TableHead>
+                  <TableHead>Asignado</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead>Prioridad</TableHead>
+                  <TableHead>Progreso</TableHead>
+                  <TableHead>Fecha Inicio</TableHead>
+                  <TableHead>Fecha Fin</TableHead>
+                  {showCriticalPath && <TableHead>Holgura</TableHead>}
+                  <TableHead>Predecesoras</TableHead>
+                  {!clientMode && <TableHead className="w-12"></TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <SortableContext items={rootTaskIds} strategy={verticalListSortingStrategy}>
+                  {sortedRootTasks.map((task) => (
+                    <SortableTaskRow key={task.id} task={task} level={0} />
+                  ))}
+                </SortableContext>
+              </TableBody>
+            </Table>
+          </DndContext>
+        )}
+      </div>
 
       {/* Mobile Card View */}
       <div className="md:hidden space-y-3">
@@ -760,26 +811,30 @@ export function TaskListView({
             toggleExpand={toggleExpand}
             getTaskChildren={getTaskChildren}
             compareWbsCodes={compareWbsCodes}
-            onSelectTask={setSelectedTask}
+            onSelectTask={clientMode && onTaskClick ? onTaskClick : setSelectedTask}
             onEditTask={onEditTask}
             onCreateSubtask={onCreateSubtask}
             onDeleteTask={handleDeleteTaskClick}
             criticalPathData={criticalPathData}
+            showCriticalPath={showCriticalPath}
+            clientMode={clientMode}
           />
         ))}
       </div>
 
-      {/* Task Detail Panel */}
-      <TaskDetailPanel
-        task={selectedTask}
-        tasks={tasks}
-        isOpen={selectedTask !== null}
-        onClose={() => setSelectedTask(null)}
-        onUpdate={onTaskUpdate}
-        onDelete={handleDeleteTaskClick}
-        projectId={projectId}
-        onTaskNavigate={(task) => setSelectedTask(task)}
-      />
+      {/* Task Detail Panel - Only for internal users */}
+      {!clientMode && (
+        <TaskDetailPanel
+          task={selectedTask}
+          tasks={tasks}
+          isOpen={selectedTask !== null}
+          onClose={() => setSelectedTask(null)}
+          onUpdate={onTaskUpdate}
+          onDelete={handleDeleteTaskClick}
+          projectId={projectId}
+          onTaskNavigate={(task) => setSelectedTask(task)}
+        />
+      )}
     </>
   )
 }
@@ -798,6 +853,8 @@ const MobileTaskCard = ({
   onCreateSubtask,
   onDeleteTask,
   criticalPathData,
+  showCriticalPath = true,
+  clientMode = false,
 }: {
   task: Task
   level: number
@@ -807,10 +864,12 @@ const MobileTaskCard = ({
   getTaskChildren: (parentId: string) => Task[]
   compareWbsCodes: (a: string | null, b: string | null) => number
   onSelectTask: (task: Task) => void
-  onEditTask: (task: Task) => void
-  onCreateSubtask: (task: Task) => void
-  onDeleteTask: (taskId: string) => Promise<void>
+  onEditTask?: (task: Task) => void
+  onCreateSubtask?: (task: Task) => void
+  onDeleteTask?: (taskId: string) => Promise<void>
   criticalPathData?: CriticalPathData | null
+  showCriticalPath?: boolean
+  clientMode?: boolean
 }) => {
   const hasChildren = task._count.subtasks > 0
   const isExpanded = expandedTasks.has(task.id)
@@ -850,7 +909,7 @@ const MobileTaskCard = ({
                     {task.wbsCode}
                   </span>
                 )}
-                {criticalPathData?.taskMetrics[task.id]?.isCritical && (
+                {showCriticalPath && criticalPathData?.taskMetrics[task.id]?.isCritical && (
                   <Badge variant="error" className="text-xs">
                     <AlertTriangle className="h-3 w-3 mr-1" />
                     Crítica
@@ -909,7 +968,7 @@ const MobileTaskCard = ({
           </div>
 
           {/* Slack if available */}
-          {criticalPathData?.taskMetrics[task.id] && (
+          {showCriticalPath && criticalPathData?.taskMetrics[task.id] && (
             <div className="text-sm">
               <span className="text-muted-foreground">Holgura: </span>
               <span
@@ -925,45 +984,47 @@ const MobileTaskCard = ({
           )}
 
           {/* Actions */}
-          <div className="flex items-center justify-end gap-2 pt-2 border-t">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={(e) => {
-                e.stopPropagation()
-                onEditTask(task)
-              }}
-              className="flex-1"
-            >
-              <Edit className="h-4 w-4 mr-2" />
-              Editar
-            </Button>
-            {hasChildren && (
+          {!clientMode && (
+            <div className="flex items-center justify-end gap-2 pt-2 border-t">
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={(e) => {
                   e.stopPropagation()
-                  onCreateSubtask(task)
+                  onEditTask?.(task)
                 }}
                 className="flex-1"
               >
-                <Plus className="h-4 w-4 mr-2" />
-                Subtarea
+                <Edit className="h-4 w-4 mr-2" />
+                Editar
               </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={(e) => {
-                e.stopPropagation()
-                onDeleteTask(task.id)
-              }}
-              className="text-destructive"
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          </div>
+              {hasChildren && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onCreateSubtask?.(task)
+                  }}
+                  className="flex-1"
+                >
+                  <Plus className="h-4 w-4 mr-2" />
+                  Subtarea
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onDeleteTask?.(task.id)
+                }}
+                className="text-destructive"
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
         </div>
       </Card>
 
@@ -983,6 +1044,8 @@ const MobileTaskCard = ({
           onCreateSubtask={onCreateSubtask}
           onDeleteTask={onDeleteTask}
           criticalPathData={criticalPathData}
+          showCriticalPath={showCriticalPath}
+          clientMode={clientMode}
         />
       ))}
     </>

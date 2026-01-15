@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requireAuth } from "@/lib/auth-utils"
 
 // GET /api/clients/[id]/contacts - Get all contacts for a client
 export async function GET(
@@ -8,12 +8,20 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requireAuth()
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id: clientId } = await params
+
+    // For CLIENT role, verify they can only access their own client's contacts
+    if (session?.user?.role === "CLIENT") {
+      if (session.user.clientId !== clientId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+      }
+    }
 
     // Verify client exists
     const client = await prisma.client.findUnique({
@@ -24,7 +32,7 @@ export async function GET(
       return NextResponse.json({ error: "Client not found" }, { status: 404 })
     }
 
-    // Fetch contacts
+    // Fetch contacts with portal access information
     const contacts = await prisma.clientContact.findMany({
       where: {
         clientId,
@@ -36,6 +44,9 @@ export async function GET(
         email: true,
         phone: true,
         isPrimary: true,
+        userId: true,
+        accessGrantedAt: true,
+        accessRevokedAt: true,
       },
       orderBy: [
         { isPrimary: "desc" },
@@ -43,7 +54,7 @@ export async function GET(
       ],
     })
 
-    return NextResponse.json({ contacts })
+    return NextResponse.json(contacts)
   } catch (error) {
     console.error("Error fetching client contacts:", error)
     return NextResponse.json(

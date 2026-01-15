@@ -18,10 +18,18 @@ export async function GET(
     // Verify task exists and belongs to project
     const task = await prisma.task.findUnique({
       where: { id: taskId, projectId, deletedAt: null },
+      include: { project: true },
     })
 
     if (!task) {
       return NextResponse.json({ error: "Task not found" }, { status: 404 })
+    }
+
+    // For CLIENT role, ensure they can only see tasks from their own projects
+    if (session.user.role === "CLIENT" && session.user.clientId) {
+      if (task.project.clientId !== session.user.clientId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+      }
     }
 
     // Fetch comments
@@ -82,10 +90,18 @@ export async function POST(
     // Verify task exists and belongs to project
     const task = await prisma.task.findUnique({
       where: { id: taskId, projectId, deletedAt: null },
+      include: { project: true },
     })
 
     if (!task) {
       return NextResponse.json({ error: "Task not found" }, { status: 404 })
+    }
+
+    // For CLIENT role, ensure they can only comment on tasks from their own projects
+    if (session.user.role === "CLIENT" && session.user.clientId) {
+      if (task.project.clientId !== session.user.clientId) {
+        return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+      }
     }
 
     // Create comment

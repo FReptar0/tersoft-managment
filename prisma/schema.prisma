@@ -15,6 +15,7 @@ enum UserRole {
   ADMIN
   SUPERVISOR
   CONSULTANT
+  CLIENT
 }
 
 enum ClientType {
@@ -78,6 +79,7 @@ model User {
   assignedTasks  Task[]          @relation("AssignedTasks")
   createdTasks   Task[]          @relation("TaskCreator")
   taskComments   TaskComment[]
+  clientContact  ClientContact?
 
   @@index([email])
   @@index([deletedAt])
@@ -101,20 +103,25 @@ model Client {
 }
 
 model ClientContact {
-  id        String    @id @default(cuid())
-  clientId  String
-  name      String
-  email     String?
-  phone     String?
-  isPrimary Boolean   @default(false)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  deletedAt DateTime?
+  id              String    @id @default(cuid())
+  clientId        String
+  name            String
+  email           String?
+  phone           String?
+  isPrimary       Boolean   @default(false)
+  userId          String?   @unique
+  accessGrantedAt DateTime?
+  accessRevokedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
 
   client        Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user          User?  @relation(fields: [userId], references: [id], onDelete: SetNull)
   assignedTasks Task[]
 
   @@index([clientId])
+  @@index([userId])
   @@map("client_contacts")
 }
 
