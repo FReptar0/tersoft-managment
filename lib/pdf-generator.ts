@@ -1,6 +1,6 @@
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
-import { convert } from "html-to-text"
+import { htmlToText } from "html-to-text"
 
 type ReportData = {
   id: string
@@ -271,17 +271,8 @@ export async function generateReportPDF(report: ReportData): Promise<GeneratedPD
     doc.setTextColor(...COLORS.darkText)
     doc.setFontSize(9)
     doc.setFont("helvetica", "normal")
-    const plainTextObservations = convert(report.observations, {
+    const plainTextObservations = htmlToText(report.observations, {
       wordwrap: false,
-      preserveNewlines: true,
-      selectors: [
-        { selector: 'ul', options: { itemPrefix: '• ' } },
-        { selector: 'ol', options: { itemPrefix: '' } },
-        { selector: 'li', options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
-        { selector: 'p', options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
-        { selector: 'h2', options: { uppercase: false, leadingLineBreaks: 2, trailingLineBreaks: 1 } },
-        { selector: 'blockquote', options: { trimEmptyLines: true } },
-      ]
     })
     const obsLines = doc.splitTextToSize(plainTextObservations.trim(), pageWidth - (margin * 2))
     doc.text(obsLines, margin, yPos)
@@ -533,17 +524,8 @@ export async function generateGroupedReportPDF(reports: ReportData[]): Promise<G
       doc.setTextColor(...COLORS.darkText)
       doc.setFontSize(9)
       doc.setFont("helvetica", "normal")
-      const plainTextObservations = convert(report.observations, {
+      const plainTextObservations = htmlToText(report.observations, {
         wordwrap: false,
-        preserveNewlines: true,
-        selectors: [
-          { selector: 'ul', options: { itemPrefix: '• ' } },
-          { selector: 'ol', options: { itemPrefix: '' } },
-          { selector: 'li', options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
-          { selector: 'p', options: { leadingLineBreaks: 1, trailingLineBreaks: 1 } },
-          { selector: 'h2', options: { uppercase: false, leadingLineBreaks: 2, trailingLineBreaks: 1 } },
-          { selector: 'blockquote', options: { trimEmptyLines: true } },
-        ]
       })
       const obsLines = doc.splitTextToSize(plainTextObservations.trim(), pageWidth - (margin * 2))
       doc.text(obsLines, margin, yPos)
