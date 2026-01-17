@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useMemo } from "react"
 import {
   Dialog,
   DialogContent,
@@ -16,14 +16,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Badge } from "@/components/ui/badge"
+import { Check, ChevronsUpDown, Search, Filter } from "lucide-react"
+import { cn } from "@/lib/utils"
 
 type Task = {
   id: string
   name: string
   wbsCode: string | null
+  status?: string
   dependencies?: Array<{
     id: string
     predecessorId: string
@@ -43,6 +60,16 @@ type AddDependencyDialogProps = {
   }) => Promise<void>
 }
 
+type GroupBy = "none" | "wbs" | "status"
+type StatusFilter = "all" | "PENDING" | "IN_PROGRESS" | "COMPLETED" | "BLOCKED"
+
+const statusLabels: Record<string, string> = {
+  PENDING: "Pendiente",
+  IN_PROGRESS: "En Progreso",
+  COMPLETED: "Completada",
+  BLOCKED: "Bloqueada",
+}
+
 export function AddDependencyDialog({
   task,
   allTasks,
@@ -54,13 +81,87 @@ export function AddDependencyDialog({
   const [dependencyType, setDependencyType] = useState("FINISH_TO_START")
   const [lagDays, setLagDays] = useState(0)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState("")
+  const [groupBy, setGroupBy] = useState<GroupBy>("none")
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
 
   // Filter out tasks that can't be predecessors
-  const availablePredecessors = allTasks.filter(
-    (t) =>
-      t.id !== task.id && // Can't depend on self
-      !task.dependencies?.some((d) => d.predecessorId === t.id) // Not already a predecessor
-  )
+  const availablePredecessors = useMemo(() => {
+    return allTasks.filter(
+      (t) =>
+        t.id !== task.id && // Can't depend on self
+        !task.dependencies?.some((d) => d.predecessorId === t.id) // Not already a predecessor
+    )
+  }, [allTasks, task.id, task.dependencies])
+
+  // Apply status filter
+  const filteredByStatus = useMemo(() => {
+    if (statusFilter === "all") return availablePredecessors
+    return availablePredecessors.filter((t) => t.status === statusFilter)
+  }, [availablePredecessors, statusFilter])
+
+  // Apply search filter
+  const filteredTasks = useMemo(() => {
+    if (!searchQuery.trim()) return filteredByStatus
+    const query = searchQuery.toLowerCase()
+    return filteredByStatus.filter(
+      (t) =>
+        t.name.toLowerCase().includes(query) ||
+        (t.wbsCode && t.wbsCode.toLowerCase().includes(query))
+    )
+  }, [filteredByStatus, searchQuery])
+
+  // Group tasks
+  const groupedTasks = useMemo(() => {
+    if (groupBy === "none") {
+      return { "Todas las tareas": filteredTasks }
+    }
+
+    if (groupBy === "status") {
+      const groups: Record<string, Task[]> = {}
+      filteredTasks.forEach((t) => {
+        const status = t.status || "SIN_ESTADO"
+        const label = statusLabels[status] || status
+        if (!groups[label]) groups[label] = []
+        groups[label].push(t)
+      })
+      return groups
+    }
+
+    // Group by WBS prefix (first level)
+    const groups: Record<string, Task[]> = {}
+    filteredTasks.forEach((t) => {
+      let groupKey = "Sin WBS"
+      if (t.wbsCode) {
+        const parts = t.wbsCode.split(".")
+        groupKey = parts.length > 1 ? `${parts[0]}.${parts[1]}` : parts[0]
+      }
+      if (!groups[groupKey]) groups[groupKey] = []
+      groups[groupKey].push(t)
+    })
+
+    // Sort groups by WBS code
+    const sortedGroups: Record<string, Task[]> = {}
+    Object.keys(groups)
+      .sort((a, b) => {
+        if (a === "Sin WBS") return 1
+        if (b === "Sin WBS") return -1
+        return a.localeCompare(b, undefined, { numeric: true })
+      })
+      .forEach((key) => {
+        sortedGroups[key] = groups[key].sort((a, b) => {
+          if (!a.wbsCode && !b.wbsCode) return a.name.localeCompare(b.name)
+          if (!a.wbsCode) return 1
+          if (!b.wbsCode) return -1
+          return a.wbsCode.localeCompare(b.wbsCode, undefined, { numeric: true })
+        })
+      })
+
+    return sortedGroups
+  }, [filteredTasks, groupBy])
+
+  const selectedTask = availablePredecessors.find((t) => t.id === predecessorId)
 
   const handleSubmit = async () => {
     if (!predecessorId) return
@@ -78,6 +179,8 @@ export function AddDependencyDialog({
       setPredecessorId("")
       setDependencyType("FINISH_TO_START")
       setLagDays(0)
+      setSearchQuery("")
+      setStatusFilter("all")
     } catch (error) {
       console.error("Error adding dependency:", error)
     } finally {
@@ -85,9 +188,15 @@ export function AddDependencyDialog({
     }
   }
 
+  const handleClose = () => {
+    onClose()
+    setSearchQuery("")
+    setSearchOpen(false)
+  }
+
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[500px]">
+    <Dialog open={isOpen} onOpenChange={handleClose}>
+      <DialogContent className="sm:max-w-[550px]">
         <DialogHeader>
           <DialogTitle>Agregar Dependencia</DialogTitle>
           <DialogDescription>
@@ -98,25 +207,132 @@ export function AddDependencyDialog({
         <div className="space-y-4 py-4">
           <div className="space-y-2">
             <Label htmlFor="predecessor">Tarea Predecesora *</Label>
-            <Select value={predecessorId} onValueChange={setPredecessorId}>
-              <SelectTrigger id="predecessor">
-                <SelectValue placeholder="Seleccionar tarea" />
-              </SelectTrigger>
-              <SelectContent>
-                {availablePredecessors.length === 0 ? (
-                  <div className="p-2 text-sm text-muted-foreground">
-                    No hay tareas disponibles
-                  </div>
-                ) : (
-                  availablePredecessors.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
-                      {t.wbsCode ? `${t.wbsCode} - ` : ""}
-                      {t.name}
-                    </SelectItem>
-                  ))
-                )}
-              </SelectContent>
-            </Select>
+            
+            {/* Filters Row */}
+            <div className="flex gap-2 mb-2">
+              <Select value={groupBy} onValueChange={(v) => setGroupBy(v as GroupBy)}>
+                <SelectTrigger className="w-[140px]">
+                  <SelectValue placeholder="Agrupar por" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sin agrupar</SelectItem>
+                  <SelectItem value="wbs">Por WBS</SelectItem>
+                  <SelectItem value="status">Por Estado</SelectItem>
+                </SelectContent>
+              </Select>
+
+              <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
+                <SelectTrigger className="w-[140px]">
+                  <Filter className="h-4 w-4 mr-2" />
+                  <SelectValue placeholder="Filtrar" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos los estados</SelectItem>
+                  <SelectItem value="PENDING">Pendiente</SelectItem>
+                  <SelectItem value="IN_PROGRESS">En Progreso</SelectItem>
+                  <SelectItem value="COMPLETED">Completada</SelectItem>
+                  <SelectItem value="BLOCKED">Bloqueada</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Searchable Task Selector */}
+            <Popover open={searchOpen} onOpenChange={setSearchOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={searchOpen}
+                  className="w-full justify-between font-normal"
+                >
+                  {selectedTask ? (
+                    <span className="truncate">
+                      {selectedTask.wbsCode ? `${selectedTask.wbsCode} - ` : ""}
+                      {selectedTask.name}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">Buscar y seleccionar tarea...</span>
+                  )}
+                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-[500px] p-0" align="start">
+                <Command shouldFilter={false}>
+                  <CommandInput
+                    placeholder="Buscar por nombre o código WBS..."
+                    value={searchQuery}
+                    onValueChange={setSearchQuery}
+                  />
+                  <CommandList className="max-h-[300px]">
+                    <CommandEmpty>
+                      <div className="py-6 text-center text-sm">
+                        <Search className="mx-auto h-6 w-6 text-muted-foreground mb-2" />
+                        <p className="text-muted-foreground">No se encontraron tareas</p>
+                        {statusFilter !== "all" && (
+                          <Button
+                            variant="link"
+                            size="sm"
+                            onClick={() => setStatusFilter("all")}
+                            className="mt-1"
+                          >
+                            Limpiar filtros
+                          </Button>
+                        )}
+                      </div>
+                    </CommandEmpty>
+                    {Object.entries(groupedTasks).map(([group, tasks]) => (
+                      <CommandGroup key={group} heading={group}>
+                        {tasks.map((t) => (
+                          <CommandItem
+                            key={t.id}
+                            value={t.id}
+                            onSelect={() => {
+                              setPredecessorId(t.id)
+                              setSearchOpen(false)
+                            }}
+                            className="flex items-center justify-between"
+                          >
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                              <Check
+                                className={cn(
+                                  "h-4 w-4 shrink-0",
+                                  predecessorId === t.id ? "opacity-100" : "opacity-0"
+                                )}
+                              />
+                              <span className="truncate">
+                                {t.wbsCode && (
+                                  <span className="text-muted-foreground font-mono text-xs mr-2">
+                                    {t.wbsCode}
+                                  </span>
+                                )}
+                                {t.name}
+                              </span>
+                            </div>
+                            {t.status && (
+                              <Badge
+                                variant={
+                                  t.status === "COMPLETED" ? "success" :
+                                  t.status === "IN_PROGRESS" ? "info" :
+                                  t.status === "PENDING" ? "warning" :
+                                  t.status === "BLOCKED" ? "error" : "default"
+                                }
+                                className="ml-2 shrink-0"
+                              >
+                                {statusLabels[t.status] || t.status}
+                              </Badge>
+                            )}
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    ))}
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+            
+            <p className="text-xs text-muted-foreground">
+              {filteredTasks.length} de {availablePredecessors.length} tareas disponibles
+            </p>
           </div>
 
           <div className="space-y-2">
@@ -179,7 +395,7 @@ export function AddDependencyDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={isSubmitting}>
+          <Button variant="outline" onClick={handleClose} disabled={isSubmitting}>
             Cancelar
           </Button>
           <Button onClick={handleSubmit} disabled={!predecessorId || isSubmitting}>
