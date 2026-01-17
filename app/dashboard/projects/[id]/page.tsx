@@ -236,8 +236,8 @@ export default function ProjectDashboardPage() {
           throw new Error("Failed to fetch tasks")
         }
         const data = await response.json()
-        const tasksList = Array.isArray(data) ? data : []
-        console.log("Fetched tasks:", tasksList.length, tasksList.map(t => ({ id: t.id, name: t.name })))
+        const tasksList = Array.isArray(data) ? data : (data.tasks || [])
+        console.log("Fetched tasks:", tasksList.length, tasksList.map((t: Task) => ({ id: t.id, name: t.name })))
         setTasks(tasksList)
       } catch (error) {
         console.error("Error fetching tasks:", error)
