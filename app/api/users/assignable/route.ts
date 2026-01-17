@@ -28,10 +28,13 @@ export async function GET() {
     }
 
     // Fetch all non-deleted users with minimal information
-    // No role, permissions, or other sensitive data exposed
+    // Exclude CLIENT role users (they are client portal users, not consultants)
     const users = await prisma.user.findMany({
       where: {
         deletedAt: null,
+        role: {
+          not: "CLIENT", // Exclude client portal users from consultant assignment
+        },
       },
       select: {
         id: true,

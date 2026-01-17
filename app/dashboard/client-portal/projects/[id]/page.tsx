@@ -33,6 +33,7 @@ interface Task {
   progress: number
   startDate: string | null
   endDate: string | null
+  completedAt: string | null
   wbsCode: string | null
   parentTaskId: string | null
   order?: number
@@ -51,6 +52,11 @@ interface Task {
     name: string
     email: string | null
   } | null
+  requestedBy: {
+    id: string
+    name: string
+    email: string | null
+  } | null
   creator: {
     id: string
     name: string
@@ -61,6 +67,14 @@ interface Task {
     name: string
     wbsCode: string | null
   } | null
+  project: {
+    id: string
+    name: string
+    client: {
+      id: string
+      name: string
+    }
+  }
   _count: {
     subtasks: number
   }

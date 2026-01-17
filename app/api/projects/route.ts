@@ -24,9 +24,18 @@ export async function GET() {
             contacts: true,
           },
         },
+        tasks: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            status: true,
+            progress: true,
+          },
+        },
         _count: {
           select: {
             monthlyReports: true,
+            tasks: true,
           },
         },
       },
@@ -35,7 +44,25 @@ export async function GET() {
       },
     })
 
-    return NextResponse.json(projects)
+    // Calculate stats for each project
+    const projectsWithStats = projects.map((project) => {
+      const tasks = project.tasks
+      const totalTasks = tasks.length
+      const completedTasks = tasks.filter((t) => t.status === "DONE").length
+      const completionPercentage =
+        totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
+
+      return {
+        ...project,
+        stats: {
+          totalTasks,
+          completedTasks,
+          completionPercentage,
+        },
+      }
+    })
+
+    return NextResponse.json(projectsWithStats)
   } catch (error) {
     console.error("Error fetching projects:", error)
     return NextResponse.json(

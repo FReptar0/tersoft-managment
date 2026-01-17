@@ -52,6 +52,12 @@ type Task = {
     email: string
   } | null
   assigneeId?: string | null
+  requestedBy?: {
+    id: string
+    name: string
+    email: string | null
+  } | null
+  requestedById?: string | null
   parentTaskId: string | null
 }
 
@@ -79,6 +85,12 @@ type TaskDialogProps = {
   hasChildren?: boolean
 }
 
+type ClientContact = {
+  id: string
+  name: string
+  email: string | null
+}
+
 export function TaskDialog({
   projectId,
   task,
@@ -91,6 +103,7 @@ export function TaskDialog({
   const [isLoading, setIsLoading] = useState(false)
   const [users, setUsers] = useState<User[]>([])
   const [allTasks, setAllTasks] = useState<Task[]>([])
+  const [clientContacts, setClientContacts] = useState<ClientContact[]>([])
   const [dateError, setDateError] = useState<string | null>(null)
   const [formData, setFormData] = useState({
     name: "",
@@ -101,6 +114,7 @@ export function TaskDialog({
     endDate: "",
     progress: 0,
     assigneeId: "",
+    requestedById: "",
     parentTaskId: parentTask?.id || "",
   })
 
@@ -143,6 +157,35 @@ export function TaskDialog({
     }
   }, [isOpen, projectId])
 
+  // Fetch project and client contacts
+  useEffect(() => {
+    const fetchProjectAndContacts = async () => {
+      try {
+        // Fetch project to get client info
+        const projectResponse = await fetch(`/api/projects/${projectId}`)
+        if (projectResponse.ok) {
+          const projectData = await projectResponse.json()
+          const clientId = projectData.project?.clientId
+
+          if (clientId) {
+            // Fetch client's contacts
+            const contactsResponse = await fetch(`/api/clients/${clientId}/contacts`)
+            if (contactsResponse.ok) {
+              const contactsData = await contactsResponse.json()
+              setClientContacts(Array.isArray(contactsData) ? contactsData : contactsData.contacts || [])
+            }
+          }
+        }
+      } catch (error) {
+        console.error("Error fetching project and contacts:", error)
+      }
+    }
+
+    if (isOpen) {
+      fetchProjectAndContacts()
+    }
+  }, [isOpen, projectId])
+
   // Validate subtask dates against parent dates
   useEffect(() => {
     if (parentTask && (formData.startDate || formData.endDate)) {
@@ -170,6 +213,7 @@ export function TaskDialog({
         endDate: task.endDate ? task.endDate.split("T")[0] : "",
         progress: task.progress || 0,
         assigneeId: task.assigneeId || task.assignee?.id || "",
+        requestedById: task.requestedById || task.requestedBy?.id || "",
         parentTaskId: task.parentTaskId || "",
       })
     } else {
@@ -183,6 +227,7 @@ export function TaskDialog({
         endDate: "",
         progress: 0,
         assigneeId: "",
+        requestedById: "",
         parentTaskId: parentTask?.id || "",
       })
     }
@@ -209,6 +254,7 @@ export function TaskDialog({
             taskId: task.id,
             ...formData,
             assigneeId: formData.assigneeId || null,
+            requestedById: formData.requestedById || null,
             parentTaskId: formData.parentTaskId || null,
             startDate: formData.startDate || null,
             endDate: formData.endDate || null,
@@ -229,6 +275,7 @@ export function TaskDialog({
           body: JSON.stringify({
             ...formData,
             assigneeId: formData.assigneeId || null,
+            requestedById: formData.requestedById || null,
             parentTaskId: formData.parentTaskId || null,
             startDate: formData.startDate || null,
             endDate: formData.endDate || null,
@@ -466,6 +513,34 @@ export function TaskDialog({
               )}
             </div>
           </div>
+
+          {/* Requested By */}
+          {clientContacts.length > 0 && (
+            <div className="space-y-2">
+              <Label htmlFor="requestedById">Solicitado Por</Label>
+              <Select
+                value={formData.requestedById || "NONE"}
+                onValueChange={(value) =>
+                  setFormData({ ...formData, requestedById: value === "NONE" ? "" : value })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Seleccionar contacto" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="NONE">Ninguno</SelectItem>
+                  {clientContacts.map((contact) => (
+                    <SelectItem key={contact.id} value={contact.id}>
+                      {contact.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Selecciona el contacto del cliente que solicitó esta tarea
+              </p>
+            </div>
+          )}
 
           {parentTask && (
             <div className="rounded-lg bg-muted p-3 text-sm">

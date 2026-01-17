@@ -19,6 +19,90 @@ import {
 import { toast } from "sonner"
 import { ProjectStats } from "@/components/projects/project-stats"
 import { TeamWorkload } from "@/components/projects/team-workload"
+import { TaskDetailPanel } from "@/components/tasks/task-detail-panel"
+
+type Task = {
+  id: string
+  name: string
+  description: string | null
+  wbsCode: string | null
+  status: "TODO" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "DONE" | "CANCELLED"
+  priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT"
+  progress: number
+  startDate: string | null
+  endDate: string | null
+  completedAt: string | null
+  parentTaskId: string | null
+  assignee: {
+    id: string
+    name: string
+    email: string
+  } | null
+  client: {
+    id: string
+    name: string
+    type: string
+  } | null
+  contact: {
+    id: string
+    name: string
+    email: string | null
+  } | null
+  requestedBy: {
+    id: string
+    name: string
+    email: string | null
+  } | null
+  creator: {
+    id: string
+    name: string
+    email: string
+  }
+  parentTask: {
+    id: string
+    name: string
+    wbsCode: string | null
+  } | null
+  project: {
+    id: string
+    name: string
+    client: {
+      id: string
+      name: string
+    }
+  }
+  _count: {
+    subtasks: number
+  }
+  dependencies?: Array<{
+    id: string
+    predecessorId: string
+    dependencyType: string
+    lagDays: number
+    predecessor: {
+      id: string
+      name: string
+      wbsCode: string | null
+      startDate: string | null
+      endDate: string | null
+    }
+  }>
+  dependents?: Array<{
+    id: string
+    dependentId: string
+    dependencyType: string
+    lagDays: number
+    dependent: {
+      id: string
+      name: string
+      wbsCode: string | null
+      startDate: string | null
+      endDate: string | null
+    }
+  }>
+  createdAt?: string
+  updatedAt?: string
+}
 
 type Project = {
   id: string
@@ -98,6 +182,9 @@ export default function ProjectDashboardPage() {
   const [project, setProject] = useState<Project | null>(null)
   const [stats, setStats] = useState<ProjectStatsData | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null)
+  const [isTaskPanelOpen, setIsTaskPanelOpen] = useState(false)
 
   // Fetch project details
   useEffect(() => {
@@ -139,6 +226,75 @@ export default function ProjectDashboardPage() {
 
     fetchStats()
   }, [projectId])
+
+  // Fetch all tasks for the project
+  useEffect(() => {
+    const fetchTasks = async () => {
+      try {
+        const response = await fetch(`/api/projects/${projectId}/tasks`)
+        if (!response.ok) {
+          throw new Error("Failed to fetch tasks")
+        }
+        const data = await response.json()
+        const tasksList = Array.isArray(data) ? data : []
+        console.log("Fetched tasks:", tasksList.length, tasksList.map(t => ({ id: t.id, name: t.name })))
+        setTasks(tasksList)
+      } catch (error) {
+        console.error("Error fetching tasks:", error)
+        toast.error("Error al cargar las tareas")
+      }
+    }
+
+    if (projectId) {
+      fetchTasks()
+    }
+  }, [projectId])
+
+  // Handle opening task detail panel
+  const handleTaskClick = (taskId: string) => {
+    const task = tasks.find((t) => t.id === taskId)
+    if (task) {
+      setSelectedTask(task)
+      setIsTaskPanelOpen(true)
+    } else {
+      console.error("Task not found:", taskId, "Available tasks:", tasks.map(t => t.id))
+      toast.error("No se pudo cargar la tarea")
+    }
+  }
+
+  // Handle navigating to another task from within the panel
+  const handleTaskNavigate = (task: Task) => {
+    setSelectedTask(task)
+  }
+
+  // Handle task updates
+  const handleTaskUpdate = async () => {
+    try {
+      // Refetch tasks
+      const tasksResponse = await fetch(`/api/projects/${projectId}/tasks`)
+      if (tasksResponse.ok) {
+        const tasksData = await tasksResponse.json()
+        setTasks(Array.isArray(tasksData) ? tasksData : [])
+
+        // Update selected task if it still exists
+        if (selectedTask) {
+          const updatedTask = tasksData.find((t: Task) => t.id === selectedTask.id)
+          if (updatedTask) {
+            setSelectedTask(updatedTask)
+          }
+        }
+      }
+
+      // Refetch stats
+      const statsResponse = await fetch(`/api/projects/${projectId}/stats`)
+      if (statsResponse.ok) {
+        const statsData = await statsResponse.json()
+        setStats(statsData)
+      }
+    } catch (error) {
+      console.error("Error updating data:", error)
+    }
+  }
 
   if (!project) {
     return (
@@ -235,12 +391,15 @@ export default function ProjectDashboardPage() {
                 ) : (
                   <div className="space-y-3">
                     {stats.upcomingDeadlines.slice(0, 5).map((task) => (
-                      <div
+                      <button
                         key={task.id}
-                        className="flex items-start justify-between border-b pb-2 last:border-0"
+                        onClick={() => handleTaskClick(task.id)}
+                        className="w-full flex items-start justify-between border-b pb-2 last:border-0 hover:bg-accent/50 p-2 -mx-2 rounded transition-colors cursor-pointer text-left"
                       >
                         <div className="space-y-1">
-                          <p className="font-medium text-sm">{task.name}</p>
+                          <p className="font-medium text-sm hover:text-primary transition-colors">
+                            {task.name}
+                          </p>
                           {task.wbsCode && (
                             <p className="text-xs text-muted-foreground">
                               {task.wbsCode}
@@ -257,7 +416,7 @@ export default function ProjectDashboardPage() {
                             {new Date(task.endDate).toLocaleDateString()}
                           </p>
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -281,12 +440,15 @@ export default function ProjectDashboardPage() {
                 ) : (
                   <div className="space-y-3">
                     {stats.overdueTasks.slice(0, 5).map((task) => (
-                      <div
+                      <button
                         key={task.id}
-                        className="flex items-start justify-between border-b pb-2 last:border-0"
+                        onClick={() => handleTaskClick(task.id)}
+                        className="w-full flex items-start justify-between border-b pb-2 last:border-0 hover:bg-accent/50 p-2 -mx-2 rounded transition-colors cursor-pointer text-left"
                       >
                         <div className="space-y-1">
-                          <p className="font-medium text-sm">{task.name}</p>
+                          <p className="font-medium text-sm hover:text-primary transition-colors">
+                            {task.name}
+                          </p>
                           {task.wbsCode && (
                             <p className="text-xs text-muted-foreground">
                               {task.wbsCode}
@@ -303,7 +465,7 @@ export default function ProjectDashboardPage() {
                             {new Date(task.endDate).toLocaleDateString()}
                           </p>
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -320,6 +482,17 @@ export default function ProjectDashboardPage() {
           </CardContent>
         </Card>
       )}
+
+      {/* Task Detail Panel */}
+      <TaskDetailPanel
+        task={selectedTask}
+        tasks={tasks}
+        isOpen={isTaskPanelOpen}
+        onClose={() => setIsTaskPanelOpen(false)}
+        onUpdate={handleTaskUpdate}
+        projectId={projectId}
+        onTaskNavigate={handleTaskNavigate}
+      />
     </div>
   )
 }

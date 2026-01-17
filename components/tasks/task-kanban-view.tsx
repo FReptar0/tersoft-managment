@@ -8,7 +8,16 @@ import { Button } from "@/components/ui/button"
 import { TaskStatusBadge } from "./task-status-badge"
 import { TaskPriorityBadge } from "./task-priority-badge"
 import { TaskDetailPanel } from "./task-detail-panel"
-import { Calendar, User } from "lucide-react"
+import { AddToReportDialog } from "./add-to-report-dialog"
+import { TaskReportBadge } from "./task-report-badge"
+import { Calendar, User, MoreVertical, Edit, Trash2, Plus, FileText } from "lucide-react"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu"
 import {
   DndContext,
   DragOverlay,
@@ -44,6 +53,7 @@ type Task = {
   progress: number
   startDate: string | null
   endDate: string | null
+  completedAt: string | null
   parentTaskId: string | null
   assignee: {
     id: string
@@ -60,6 +70,11 @@ type Task = {
     name: string
     email: string | null
   } | null
+  requestedBy: {
+    id: string
+    name: string
+    email: string | null
+  } | null
   creator: {
     id: string
     name: string
@@ -70,6 +85,14 @@ type Task = {
     name: string
     wbsCode: string | null
   } | null
+  project: {
+    id: string
+    name: string
+    client: {
+      id: string
+      name: string
+    }
+  }
   _count: {
     subtasks: number
   }
@@ -95,9 +118,11 @@ const COLUMNS: { id: TaskStatus; label: string }[] = [
 function TaskCard({
   task,
   onClick,
+  onAddToReport,
 }: {
   task: Task
   onClick: () => void
+  onAddToReport: (task: Task) => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: task.id })
@@ -124,6 +149,19 @@ function TaskCard({
                 <h4 className="font-medium text-sm leading-tight">{task.name}</h4>
               </div>
             </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                <Button variant="ghost" size="sm" className="h-6 w-6 p-0">
+                  <MoreVertical className="h-3 w-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onAddToReport(task); }}>
+                  <FileText className="mr-2 h-3 w-3" />
+                  Agregar al Reporte
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
           {/* Description (truncated) */}
@@ -133,9 +171,10 @@ function TaskCard({
             </p>
           )}
 
-          {/* Priority */}
-          <div>
+          {/* Priority and Report Badge */}
+          <div className="flex items-center gap-2 flex-wrap">
             <TaskPriorityBadge priority={task.priority} />
+            <TaskReportBadge taskId={task.id} />
           </div>
 
           {/* Progress Bar */}
@@ -209,6 +248,8 @@ export function TaskKanbanView({
   const [overId, setOverId] = useState<string | null>(null)
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
   const [isDetailPanelOpen, setIsDetailPanelOpen] = useState(false)
+  const [isAddToReportDialogOpen, setIsAddToReportDialogOpen] = useState(false)
+  const [taskToAddToReport, setTaskToAddToReport] = useState<Task | null>(null)
 
   const handleTaskClick = (task: Task) => {
     setSelectedTask(task)
@@ -235,6 +276,11 @@ export function TaskKanbanView({
 
     // Call parent's delete handler (handles optimistic update)
     await onDeleteTask(taskId)
+  }
+
+  const handleAddToReport = (task: Task) => {
+    setTaskToAddToReport(task)
+    setIsAddToReportDialogOpen(true)
   }
 
   const sensors = useSensors(
@@ -326,6 +372,7 @@ export function TaskKanbanView({
                             key={task.id}
                             task={task}
                             onClick={() => handleTaskClick(task)}
+                            onAddToReport={handleAddToReport}
                           />
                         ))
                       )}
@@ -359,6 +406,21 @@ export function TaskKanbanView({
       projectId={projectId}
       onTaskNavigate={handleTaskNavigate}
     />
+
+    {/* Add to Report Dialog */}
+    {taskToAddToReport && (
+      <AddToReportDialog
+        task={taskToAddToReport}
+        isOpen={isAddToReportDialogOpen}
+        onClose={() => {
+          setIsAddToReportDialogOpen(false)
+          setTaskToAddToReport(null)
+        }}
+        onSuccess={() => {
+          onTaskUpdate()
+        }}
+      />
+    )}
   </>
   )
 }

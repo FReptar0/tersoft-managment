@@ -63,6 +63,8 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { AddDependencyDialog } from "./add-dependency-dialog"
+import { AddToReportDialog } from "./add-to-report-dialog"
+import { TaskReportBadge } from "./task-report-badge"
 
 type TaskStatus = "TODO" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "DONE" | "CANCELLED"
 type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT"
@@ -77,6 +79,7 @@ type Task = {
   progress: number
   startDate: string | null
   endDate: string | null
+  completedAt: string | null
   parentTaskId: string | null
   assignee: {
     id: string
@@ -93,6 +96,11 @@ type Task = {
     name: string
     email: string | null
   } | null
+  requestedBy: {
+    id: string
+    name: string
+    email: string | null
+  } | null
   creator: {
     id: string
     name: string
@@ -103,6 +111,14 @@ type Task = {
     name: string
     wbsCode: string | null
   } | null
+  project: {
+    id: string
+    name: string
+    client: {
+      id: string
+      name: string
+    }
+  }
   _count: {
     subtasks: number
   }
@@ -179,6 +195,7 @@ export function TaskDetailPanel({
   const [projectClient, setProjectClient] = useState<{ id: string; name: string; type: string } | null>(null)
   const [clientContacts, setClientContacts] = useState<Array<{ id: string; name: string; email: string | null }>>([])
   const [isAddDependencyDialogOpen, setIsAddDependencyDialogOpen] = useState(false)
+  const [isAddToReportDialogOpen, setIsAddToReportDialogOpen] = useState(false)
   const [mobileTab, setMobileTab] = useState<"details" | "activity">("details")
 
   const [formData, setFormData] = useState({
@@ -193,6 +210,7 @@ export function TaskDetailPanel({
     assigneeId: "",
     clientId: "",
     contactId: "",
+    requestedById: "",
   })
 
   // Fetch users for assignment
@@ -202,6 +220,7 @@ export function TaskDetailPanel({
         const response = await fetch("/api/users/assignable")
         if (response.ok) {
           const data = await response.json()
+          console.log("Fetched assignable users:", data)
           setUsers(Array.isArray(data) ? data : [])
         }
       } catch (error) {
@@ -213,7 +232,7 @@ export function TaskDetailPanel({
     }
   }, [isOpen])
 
-  // Fetch project client and contacts
+  // Fetch project client
   useEffect(() => {
     const fetchProjectClient = async () => {
       try {
@@ -221,15 +240,6 @@ export function TaskDetailPanel({
         if (response.ok) {
           const data = await response.json()
           setProjectClient(data.client)
-
-          // If client is a company, fetch contacts
-          if (data.client && data.client.type === "COMPANY") {
-            const contactsResponse = await fetch(`/api/clients/${data.client.id}/contacts`)
-            if (contactsResponse.ok) {
-              const contactsData = await contactsResponse.json()
-              setClientContacts(contactsData.contacts || [])
-            }
-          }
         }
       } catch (error) {
         console.error("Error fetching project client:", error)
@@ -239,6 +249,64 @@ export function TaskDetailPanel({
       fetchProjectClient()
     }
   }, [isOpen, projectId])
+
+  // Fetch contacts for the selected task client (not project client!)
+  useEffect(() => {
+    const fetchContactsForClient = async (clientId: string) => {
+      try {
+        console.log(`[TaskDetailPanel] Fetching contacts for client ID: ${clientId}`)
+        const contactsResponse = await fetch(`/api/clients/${clientId}/contacts`)
+        if (contactsResponse.ok) {
+          const contactsData = await contactsResponse.json()
+          // Handle both array and object formats
+          const contacts = Array.isArray(contactsData)
+            ? contactsData
+            : (contactsData.contacts || [])
+
+          console.log(`[TaskDetailPanel] Received ${contacts.length} contacts:`, contacts)
+
+          // For INDIVIDUAL clients without any contacts, fetch the client details and create pseudo-contact
+          if (contacts.length === 0) {
+            const clientResponse = await fetch(`/api/clients/${clientId}`)
+            if (clientResponse.ok) {
+              const clientData = await clientResponse.json()
+              if (clientData.type === "INDIVIDUAL") {
+                const individualContact = {
+                  id: clientData.id,
+                  name: clientData.name,
+                  email: clientData.email || null
+                }
+                console.log("[TaskDetailPanel] Creating individual pseudo-contact:", individualContact)
+                setClientContacts([individualContact])
+                return
+              }
+            }
+          }
+
+          console.log("[TaskDetailPanel] Setting client contacts:", contacts.length, "contacts")
+          setClientContacts(contacts)
+        } else {
+          console.error(`[TaskDetailPanel] Failed to fetch contacts: ${contactsResponse.status}`)
+          setClientContacts([])
+        }
+      } catch (error) {
+        console.error("[TaskDetailPanel] Error fetching contacts:", error)
+        setClientContacts([])
+      }
+    }
+
+    // Fetch contacts when task client changes (either from task data or form selection)
+    // Fall back to project client if task has no client
+    const clientId = formData.clientId || task?.client?.id || projectClient?.id
+    if (isOpen && clientId) {
+      console.log(`[TaskDetailPanel] Triggering contact fetch for clientId: ${clientId}`)
+      fetchContactsForClient(clientId)
+    } else {
+      // No client selected, clear contacts
+      console.log("[TaskDetailPanel] No client ID available, clearing contacts")
+      setClientContacts([])
+    }
+  }, [isOpen, formData.clientId, task?.client?.id, projectClient?.id])
 
   // Load task data when task changes
   useEffect(() => {
@@ -255,6 +323,7 @@ export function TaskDetailPanel({
         assigneeId: task.assignee?.id || "",
         clientId: task.client?.id || "",
         contactId: task.contact?.id || "",
+        requestedById: task.requestedBy?.id || "",
       })
       // Set assignment mode based on existing data
       if (task.client || task.contact) {
@@ -320,6 +389,7 @@ export function TaskDetailPanel({
         assigneeId: assignmentMode === "consultant" ? (formData.assigneeId || null) : null,
         clientId: assignmentMode === "client" ? (formData.clientId || null) : null,
         contactId: assignmentMode === "client" ? (formData.contactId || null) : null,
+        requestedById: formData.requestedById || null,
         startDate: formData.startDate || null,
         endDate: formData.endDate || null,
       }
@@ -683,8 +753,8 @@ export function TaskDetailPanel({
             )}
 
             {/* Mobile Details Tab Content & Desktop Content */}
-            <div className={cn("flex flex-col", mobileTab === "activity" && "hidden md:flex")}>
-            <SheetHeader className="p-4 sm:p-6 border-b">
+            <div className={cn("flex flex-col h-full", mobileTab === "activity" && "hidden md:flex")}>
+            <SheetHeader className="p-4 sm:p-6 border-b flex-shrink-0">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1 space-y-4">
                 <div className="space-y-2">
@@ -707,6 +777,7 @@ export function TaskDetailPanel({
                     )}
                     <TaskStatusBadge status={task.status} />
                     <TaskPriorityBadge priority={task.priority} />
+                    <TaskReportBadge taskId={task.id} />
                   </div>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -731,6 +802,7 @@ export function TaskDetailPanel({
                               assigneeId: task.assignee?.id || "",
                               clientId: task.client?.id || "",
                               contactId: task.contact?.id || "",
+                              requestedById: task.requestedBy?.id || "",
                             })
                           }
                         }}
@@ -749,6 +821,15 @@ export function TaskDetailPanel({
                     <>
                       <Button size="sm" onClick={() => setIsEditing(true)} className="w-full sm:w-auto">
                         Editar Tarea
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setIsAddToReportDialogOpen(true)}
+                        className="w-full sm:w-auto"
+                      >
+                        <FileText className="mr-1 h-4 w-4" />
+                        Agregar al Reporte
                       </Button>
                       {onDelete && (
                         <Button
@@ -996,6 +1077,62 @@ export function TaskDetailPanel({
                           </span>
                         </div>
                       )}
+                    </div>
+                  )}
+                </div>
+
+                <Separator />
+
+                {/* Requested By */}
+                <div className="space-y-2">
+                  <Label className="flex items-center gap-2">
+                    <User className="h-4 w-4" />
+                    Solicitado Por
+                  </Label>
+                  {isEditing ? (
+                    <>
+                      <Select
+                        value={formData.requestedById || "NONE"}
+                        onValueChange={(value) =>
+                          setFormData({
+                            ...formData,
+                            requestedById: value === "NONE" ? "" : value,
+                          })
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Seleccionar contacto" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="NONE">Ninguno</SelectItem>
+                          {clientContacts.map((contact) => (
+                            <SelectItem key={contact.id} value={contact.id}>
+                              {contact.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {clientContacts.length === 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          No hay contactos disponibles para este cliente
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <Avatar className="h-8 w-8">
+                        <AvatarFallback className="text-xs">
+                          {task.requestedBy ? getInitials(task.requestedBy.name) : "?"}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1">
+                        <span className="text-sm font-medium">
+                          {task.requestedBy?.name || "No especificado"}
+                        </span>
+                        {task.requestedBy?.email && (
+                          <p className="text-xs text-muted-foreground">{task.requestedBy.email}</p>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1439,6 +1576,16 @@ export function TaskDetailPanel({
         isOpen={isAddDependencyDialogOpen}
         onClose={() => setIsAddDependencyDialogOpen(false)}
         onAdd={handleAddDependency}
+      />
+    )}
+
+    {/* Add to Report Dialog */}
+    {task && (
+      <AddToReportDialog
+        task={task}
+        isOpen={isAddToReportDialogOpen}
+        onClose={() => setIsAddToReportDialogOpen(false)}
+        onSuccess={onUpdate}
       />
     )}
   </>

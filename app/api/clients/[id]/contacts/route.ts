@@ -26,14 +26,21 @@ export async function GET(
     // Verify client exists
     const client = await prisma.client.findUnique({
       where: { id: clientId, deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+      }
     })
 
     if (!client) {
       return NextResponse.json({ error: "Client not found" }, { status: 404 })
     }
 
-    // Fetch contacts with portal access information
-    const contacts = await prisma.clientContact.findMany({
+    console.log(`[CONTACTS API] Fetching contacts for client: ${client.name} (${client.type}) - ID: ${clientId}`)
+
+    // Fetch contacts from ClientContact table with user information
+    const clientContacts = await prisma.clientContact.findMany({
       where: {
         clientId,
         deletedAt: null,
@@ -47,6 +54,14 @@ export async function GET(
         userId: true,
         accessGrantedAt: true,
         accessRevokedAt: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+          },
+        },
       },
       orderBy: [
         { isPrimary: "desc" },
@@ -54,7 +69,29 @@ export async function GET(
       ],
     })
 
-    return NextResponse.json(contacts)
+    // Transform to include both contact info and user info (if user exists)
+    // For contacts with portal access, prefer user data
+    const allContacts = clientContacts.map(contact => ({
+      id: contact.user?.id || contact.id, // Use userId if exists, otherwise contactId
+      name: contact.user?.name || contact.name, // Prefer user name
+      email: contact.user?.email || contact.email, // Prefer user email
+      phone: contact.phone,
+      isPrimary: contact.isPrimary,
+      userId: contact.userId,
+      accessGrantedAt: contact.accessGrantedAt,
+      accessRevokedAt: contact.accessRevokedAt,
+    })).sort((a, b) => {
+      // Primary contacts first
+      if (a.isPrimary && !b.isPrimary) return -1
+      if (!a.isPrimary && b.isPrimary) return 1
+      // Then alphabetically
+      return a.name.localeCompare(b.name)
+    })
+
+    console.log(`[CONTACTS API] Returning ${allContacts.length} contacts for ${client.name}:`,
+      allContacts.map(c => ({ id: c.id, name: c.name, isPrimary: c.isPrimary })))
+
+    return NextResponse.json({ contacts: allContacts })
   } catch (error) {
     console.error("Error fetching client contacts:", error)
     return NextResponse.json(

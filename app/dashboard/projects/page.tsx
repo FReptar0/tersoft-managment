@@ -1,16 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import {
   Dialog,
   DialogContent,
@@ -23,7 +15,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Select,
   SelectContent,
@@ -31,17 +22,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Plus, Trash2, Building2, Download, Loader2, FolderOpen, FileText } from "lucide-react"
+import { Plus, Trash2, Download, Loader2, FolderOpen, Search, Grid3x3, Layers } from "lucide-react"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
-import { Pagination } from "@/components/pagination"
 import { Alert } from "@/components/ui/alert"
-import { SortableTableHead } from "@/components/sortable-table-head"
 import { EmptyState } from "@/components/empty-state"
-import { Card } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
+import { ProjectsDashboardStats } from "@/components/projects/projects-dashboard-stats"
+import { ProjectsGroupedByClient } from "@/components/projects/projects-grouped-by-client"
+import { ProjectCard } from "@/components/projects/project-card"
 
 type Project = {
   id: string
@@ -52,8 +42,14 @@ type Project = {
     name: string
     type: string
   }
+  stats: {
+    totalTasks: number
+    completedTasks: number
+    completionPercentage: number
+  }
   _count: {
     monthlyReports: number
+    tasks: number
   }
 }
 
@@ -69,21 +65,29 @@ export default function ProjectsPage() {
   const { data: session } = useSession()
   const [projects, setProjects] = useState<Project[]>([])
   const [clients, setClients] = useState<Client[]>([])
+  const [stats, setStats] = useState<{
+    totalProjects: number
+    activeProjects: number
+    completedProjects: number
+    totalHours: number
+    projectsByClient: Array<{
+      clientId: string
+      clientName: string
+      projectCount: number
+    }>
+  } | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDownloadDialogOpen, setIsDownloadDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
-  const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [searchTerm, setSearchTerm] = useState("")
   const [clientFilter, setClientFilter] = useState<string>("ALL")
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage, setItemsPerPage] = useState(20)
-  const [sortField, setSortField] = useState<string | null>(null)
-  const [sortDirection, setSortDirection] = useState<"asc" | "desc" | null>(null)
+  const [sortBy, setSortBy] = useState<"name" | "recent" | "completion" | "tasks">("name")
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc")
+  const [isGrouped, setIsGrouped] = useState(false)
   const [formData, setFormData] = useState({
     clientId: "",
     name: "",
@@ -125,9 +129,22 @@ export default function ProjectsPage() {
     }
   }
 
+  const fetchStats = async () => {
+    try {
+      const response = await fetch("/api/projects/stats")
+      if (response.ok) {
+        const data = await response.json()
+        setStats(data)
+      }
+    } catch (error) {
+      console.error("Error fetching project stats:", error)
+    }
+  }
+
   useEffect(() => {
     fetchProjects()
     fetchClients()
+    fetchStats()
   }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -148,6 +165,7 @@ export default function ProjectsPage() {
         setValidationErrors({})
         toast.success("¡Proyecto creado exitosamente!")
         fetchProjects()
+        fetchStats()
       } else {
         const error = await response.json()
 
@@ -177,6 +195,13 @@ export default function ProjectsPage() {
     setIsDeleteDialogOpen(true)
   }
 
+  const handleDeleteClick = (projectId: string) => {
+    const project = projects.find((p) => p.id === projectId)
+    if (project) {
+      openDeleteDialog(project)
+    }
+  }
+
   const handleDelete = async () => {
     if (!selectedProject) return
 
@@ -190,6 +215,7 @@ export default function ProjectsPage() {
         setSelectedProject(null)
         toast.success("Proyecto eliminado exitosamente")
         fetchProjects()
+        fetchStats()
       } else {
         const error = await response.json()
         toast.error(error.error || "Error al eliminar el proyecto")
@@ -197,34 +223,6 @@ export default function ProjectsPage() {
     } catch (error) {
       console.error("Error deleting project:", error)
       toast.error("Ocurrió un error al eliminar el proyecto")
-    }
-  }
-
-  const handleBulkDelete = async () => {
-    if (selectedIds.size === 0) return
-
-    try {
-      const deletePromises = Array.from(selectedIds).map(id =>
-        fetch(`/api/projects/${id}`, { method: "DELETE" })
-      )
-
-      const results = await Promise.all(deletePromises)
-      const successCount = results.filter(r => r.ok).length
-      const failCount = results.length - successCount
-
-      setIsBulkDeleteDialogOpen(false)
-      setSelectedIds(new Set())
-
-      if (failCount === 0) {
-        toast.success(`${successCount} proyecto${successCount !== 1 ? 's' : ''} eliminado${successCount !== 1 ? 's' : ''} exitosamente`)
-      } else {
-        toast.warning(`${successCount} eliminado${successCount !== 1 ? 's' : ''}, ${failCount} fallido${failCount !== 1 ? 's' : ''}`)
-      }
-
-      fetchProjects()
-    } catch (error) {
-      console.error("Error deleting projects:", error)
-      toast.error("Ocurrió un error al eliminar los proyectos")
     }
   }
 
@@ -270,94 +268,64 @@ export default function ProjectsPage() {
 
   const canDownloadBulk = session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
 
-  // Filter projects
-  const filteredProjects = projects.filter(project => {
-    const matchesSearch = project.name.toLowerCase().includes(searchTerm.toLowerCase())
+  // Filter and sort projects
+  const sortedProjects = useMemo(() => {
+    // First filter
+    const filtered = projects.filter((project) => {
+      const matchesSearch = project.name
+        .toLowerCase()
+        .includes(searchTerm.toLowerCase())
 
-    const matchesClient =
-      clientFilter === "ALL" ||
-      project.client.id === clientFilter
+      const matchesClient =
+        clientFilter === "ALL" || project.client.id === clientFilter
 
-    return matchesSearch && matchesClient
-  })
+      return matchesSearch && matchesClient
+    })
 
-  // Sort projects
-  const sortedProjects = sortField && sortDirection
-    ? [...filteredProjects].sort((a, b) => {
-        let aVal: any
-        let bVal: any
+    // Then sort
+    const sorted = [...filtered]
 
-        switch (sortField) {
-          case "name":
-            aVal = a.name.toLowerCase()
-            bVal = b.name.toLowerCase()
-            break
-          case "client":
-            aVal = a.client.name.toLowerCase()
-            bVal = b.client.name.toLowerCase()
-            break
-          default:
-            return 0
-        }
-
-        if (sortDirection === "asc") {
-          return aVal > bVal ? 1 : aVal < bVal ? -1 : 0
-        } else {
-          return aVal < bVal ? 1 : aVal > bVal ? -1 : 0
-        }
-      })
-    : filteredProjects
-
-  // Pagination
-  const totalPages = Math.ceil(sortedProjects.length / itemsPerPage)
-  const paginatedProjects = sortedProjects.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  )
-
-  // Handle sorting
-  const handleSort = (field: string) => {
-    if (sortField === field) {
-      if (sortDirection === "asc") {
-        setSortDirection("desc")
-      } else if (sortDirection === "desc") {
-        setSortField(null)
-        setSortDirection(null)
-      }
-    } else {
-      setSortField(field)
-      setSortDirection("asc")
+    switch (sortBy) {
+      case "name":
+        sorted.sort((a, b) => a.name.localeCompare(b.name))
+        break
+      case "recent":
+        sorted.sort((a, b) => {
+          // Since we don't have createdAt in the type, we'll use the order from API
+          // which is already sorted by createdAt desc
+          return 0
+        })
+        break
+      case "completion":
+        sorted.sort(
+          (a, b) =>
+            b.stats.completionPercentage - a.stats.completionPercentage
+        )
+        break
+      case "tasks":
+        sorted.sort((a, b) => b.stats.totalTasks - a.stats.totalTasks)
+        break
     }
-  }
 
-  // Reset to page 1 when filters change
-  const handleSearchChange = (value: string) => {
-    setSearchTerm(value)
-    setCurrentPage(1)
-  }
+    return sortOrder === "desc" ? sorted.reverse() : sorted
+  }, [projects, searchTerm, clientFilter, sortBy, sortOrder])
 
-  const handleClientFilterChange = (value: string) => {
-    setClientFilter(value)
-    setCurrentPage(1)
-  }
-
-  const handleItemsPerPageChange = (value: number) => {
-    setItemsPerPage(value)
-    setCurrentPage(1)
-  }
+  // Check if user can delete projects
+  const canDelete =
+    session?.user?.role === "SUPERADMIN" ||
+    session?.user?.role === "ADMIN" ||
+    session?.user?.role === "SUPERVISOR"
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold">Proyectos</h1>
-          <p className="text-muted-foreground mt-2">Administrar proyectos de clientes</p>
-        </div>
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <h1 className="text-3xl font-bold">Proyectos</h1>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="w-full sm:w-auto">
+            <Button>
               <Plus className="mr-2 h-4 w-4" />
-              Agregar Proyecto
+              Nuevo Proyecto
             </Button>
           </DialogTrigger>
           <DialogContent>
@@ -462,283 +430,120 @@ export default function ProjectsPage() {
           description="Crea tu primer proyecto para comenzar a registrar actividades y generar reportes. Los proyectos están vinculados a clientes."
           action={{
             label: "Agregar Proyecto",
-            onClick: () => setIsDialogOpen(true)
+            onClick: () => setIsDialogOpen(true),
           }}
         />
-      ) : !error && !isLoading && (
-        <>
-          {/* Search and Filter UI */}
-          <div className="flex gap-4">
-            <Input
-              placeholder="Buscar por nombre del proyecto..."
-              value={searchTerm}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              className="max-w-sm"
-            />
-            <Select value={clientFilter} onValueChange={handleClientFilterChange}>
-              <SelectTrigger className="w-[240px]">
-                <SelectValue placeholder="Filtrar por cliente" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todos los clientes</SelectItem>
-                {clients.map((client) => (
-                  <SelectItem key={client.id} value={client.id}>
-                    {client.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {(searchTerm || clientFilter !== "ALL") && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  handleSearchChange("")
-                  handleClientFilterChange("ALL")
+      ) : (
+        !error &&
+        !isLoading && (
+          <>
+            {/* Dashboard Stats */}
+            {stats && <ProjectsDashboardStats stats={stats} />}
+
+            {/* Controls Bar */}
+            <div className="flex flex-col sm:flex-row gap-4">
+              {/* Search */}
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar proyectos..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+
+              {/* Client Filter */}
+              <Select value={clientFilter} onValueChange={setClientFilter}>
+                <SelectTrigger className="w-full sm:w-48">
+                  <SelectValue placeholder="Filtrar por cliente" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Todos los clientes</SelectItem>
+                  {clients.map((client) => (
+                    <SelectItem key={client.id} value={client.id}>
+                      {client.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {/* Sort Dropdown */}
+              <Select
+                value={`${sortBy}-${sortOrder}`}
+                onValueChange={(value) => {
+                  const [sort, order] = value.split("-")
+                  setSortBy(sort as typeof sortBy)
+                  setSortOrder(order as typeof sortOrder)
                 }}
               >
-                Limpiar filtros
-              </Button>
-            )}
-          </div>
+                <SelectTrigger className="w-full sm:w-56">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="name-asc">Nombre (A-Z)</SelectItem>
+                  <SelectItem value="name-desc">Nombre (Z-A)</SelectItem>
+                  <SelectItem value="recent-desc">Más reciente</SelectItem>
+                  <SelectItem value="recent-asc">Más antiguo</SelectItem>
+                  <SelectItem value="completion-desc">
+                    Mayor completitud
+                  </SelectItem>
+                  <SelectItem value="completion-asc">
+                    Menor completitud
+                  </SelectItem>
+                  <SelectItem value="tasks-desc">Más tareas</SelectItem>
+                  <SelectItem value="tasks-asc">Menos tareas</SelectItem>
+                </SelectContent>
+              </Select>
 
-          {/* Bulk Actions Bar */}
-          {selectedIds.size > 0 && (
-            <div className="flex items-center gap-4 p-4 bg-accent rounded-md border">
-              <span className="text-sm font-medium">{selectedIds.size} seleccionado{selectedIds.size !== 1 ? 's' : ''}</span>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => setIsBulkDeleteDialogOpen(true)}
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Eliminar seleccionados
-              </Button>
+              {/* Group Toggle Button */}
               <Button
                 variant="outline"
-                size="sm"
-                onClick={() => setSelectedIds(new Set())}
+                size="default"
+                onClick={() => setIsGrouped(!isGrouped)}
+                className="w-full sm:w-auto"
               >
-                Cancelar
+                {isGrouped ? (
+                  <>
+                    <Grid3x3 className="h-4 w-4 mr-2" />
+                    Mostrar todo
+                  </>
+                ) : (
+                  <>
+                    <Layers className="h-4 w-4 mr-2" />
+                    Agrupar por cliente
+                  </>
+                )}
               </Button>
             </div>
-          )}
 
-          {/* Desktop Table View */}
-          <div className="hidden md:block bg-card rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-12">
-                    <Checkbox
-                      checked={paginatedProjects.length > 0 && paginatedProjects.every(p => selectedIds.has(p.id))}
-                      onChange={(e) => {
-                        const newSet = new Set(selectedIds)
-                        if (e.target.checked) {
-                          paginatedProjects.forEach(p => newSet.add(p.id))
-                        } else {
-                          paginatedProjects.forEach(p => newSet.delete(p.id))
-                        }
-                        setSelectedIds(newSet)
-                      }}
-                      aria-label="Seleccionar todos"
-                    />
-                  </TableHead>
-                  <SortableTableHead
-                    label="Nombre del Proyecto"
-                    field="name"
-                    currentSortField={sortField}
-                    sortDirection={sortDirection}
-                    onSort={handleSort}
-                  />
-                  <SortableTableHead
-                    label="Cliente"
-                    field="client"
-                    currentSortField={sortField}
-                    sortDirection={sortDirection}
-                    onSort={handleSort}
-                  />
-                  <TableHead>Descripción</TableHead>
-                  <TableHead>Reportes</TableHead>
-                  <TableHead className="text-right">Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {paginatedProjects.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      {filteredProjects.length === 0 ? (
-                        "No se encontraron proyectos que coincidan con los filtros"
-                      ) : (
-                        "No hay proyectos en esta página"
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  paginatedProjects.map((project) => (
-                  <TableRow
-                    key={project.id}
-                    className="cursor-pointer hover:bg-muted/50"
-                    onClick={() => router.push(`/dashboard/projects/${project.id}`)}
-                  >
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <Checkbox
-                        checked={selectedIds.has(project.id)}
-                        onChange={(e) => {
-                          const newSet = new Set(selectedIds)
-                          if (e.target.checked) {
-                            newSet.add(project.id)
-                          } else {
-                            newSet.delete(project.id)
-                          }
-                          setSelectedIds(newSet)
-                        }}
-                        aria-label={`Seleccionar ${project.name}`}
-                      />
-                    </TableCell>
-                    <TableCell className="font-medium">{project.name}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Building2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                        {project.client.name}
-                      </div>
-                    </TableCell>
-                    <TableCell className="max-w-md truncate">
-                      {project.description || "-"}
-                    </TableCell>
-                    <TableCell>{project._count.monthlyReports}</TableCell>
-                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex justify-end gap-2">
-                        {canDownloadBulk && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openDownloadDialog(project)}
-                            title="Descargar todos los reportes de un período"
-                          >
-                            <Download className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openDeleteDialog(project)}
-                          title="Eliminar proyecto"
-                        >
-                          <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-          {filteredProjects.length > 0 && (
-            <Pagination
-              currentPage={currentPage}
-              totalPages={totalPages}
-              totalItems={filteredProjects.length}
-              itemsPerPage={itemsPerPage}
-              onPageChange={setCurrentPage}
-              onItemsPerPageChange={handleItemsPerPageChange}
-            />
-          )}
-        </div>
-
-          {/* Mobile Card View */}
-          <div className="md:hidden space-y-3">
-            {paginatedProjects.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                {filteredProjects.length === 0 ? (
-                  "No se encontraron proyectos que coincidan con los filtros"
-                ) : (
-                  "No hay proyectos en esta página"
-                )}
+            {/* Projects Display */}
+            {sortedProjects.length === 0 ? (
+              <div className="text-center py-12">
+                <p className="text-muted-foreground">
+                  No se encontraron proyectos que coincidan con los filtros
+                </p>
               </div>
-            ) : (
-              paginatedProjects.map((project) => (
-                <Card
-                  key={project.id}
-                  className="p-4 cursor-pointer hover:bg-muted/50 active:bg-muted"
-                  onClick={() => router.push(`/dashboard/projects/${project.id}`)}
-                >
-                  <div className="space-y-3">
-                    {/* Header with name and checkbox */}
-                    <div className="flex items-start gap-3">
-                      <div onClick={(e) => e.stopPropagation()} className="pt-1">
-                        <Checkbox
-                          checked={selectedIds.has(project.id)}
-                          onChange={(e) => {
-                            const newSet = new Set(selectedIds)
-                            if (e.target.checked) {
-                              newSet.add(project.id)
-                            } else {
-                              newSet.delete(project.id)
-                            }
-                            setSelectedIds(newSet)
-                          }}
-                          aria-label={`Seleccionar ${project.name}`}
-                        />
-                      </div>
-                      <div className="flex-1">
-                        <h3 className="font-semibold text-base">{project.name}</h3>
-                        <div className="flex items-center gap-2 mt-1">
-                          <Building2 className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-                          <span className="text-sm text-muted-foreground">{project.client.name}</span>
-                        </div>
-                      </div>
-                      <Badge variant="info" className="text-xs">
-                        {project._count.monthlyReports} {project._count.monthlyReports === 1 ? 'reporte' : 'reportes'}
-                      </Badge>
-                    </div>
-
-                    {/* Description */}
-                    {project.description && (
-                      <p className="text-sm text-muted-foreground line-clamp-2">
-                        {project.description}
-                      </p>
-                    )}
-
-                    {/* Actions */}
-                    <div className="flex items-center justify-end gap-2 pt-2 border-t" onClick={(e) => e.stopPropagation()}>
-                      {canDownloadBulk && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openDownloadDialog(project)}
-                          className="h-8"
-                        >
-                          <Download className="h-4 w-4 mr-1 text-blue-600 dark:text-blue-400" />
-                          <span className="text-xs">Descargar</span>
-                        </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => openDeleteDialog(project)}
-                        className="h-8"
-                      >
-                        <Trash2 className="h-4 w-4 mr-1 text-red-600 dark:text-red-400" />
-                        <span className="text-xs">Eliminar</span>
-                      </Button>
-                    </div>
-                  </div>
-                </Card>
-              ))
-            )}
-            {filteredProjects.length > 0 && (
-              <Pagination
-                currentPage={currentPage}
-                totalPages={totalPages}
-                totalItems={filteredProjects.length}
-                itemsPerPage={itemsPerPage}
-                onPageChange={setCurrentPage}
-                onItemsPerPageChange={handleItemsPerPageChange}
+            ) : isGrouped ? (
+              <ProjectsGroupedByClient
+                projects={sortedProjects}
+                onDelete={handleDeleteClick}
+                canDelete={canDelete}
               />
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {sortedProjects.map((project) => (
+                  <ProjectCard
+                    key={project.id}
+                    project={project}
+                    onDelete={handleDeleteClick}
+                    canDelete={canDelete}
+                  />
+                ))}
+              </div>
             )}
-          </div>
-        </>
+          </>
+        )
       )}
 
       <Dialog open={isDownloadDialogOpen} onOpenChange={setIsDownloadDialogOpen}>
@@ -836,36 +641,6 @@ export default function ProjectsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Bulk Delete Confirmation Dialog */}
-      <Dialog open={isBulkDeleteDialogOpen} onOpenChange={setIsBulkDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Eliminar Múltiples Proyectos</DialogTitle>
-            <DialogDescription>
-              Esta acción eliminará permanentemente {selectedIds.size} proyecto{selectedIds.size !== 1 ? 's' : ''} y todos sus datos asociados.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <Alert variant="warning">
-              <strong>Advertencia:</strong> Esta acción no se puede deshacer. Se eliminarán:
-              <ul className="list-disc ml-5 mt-2">
-                <li>{selectedIds.size} proyecto{selectedIds.size !== 1 ? 's' : ''}</li>
-                <li>Todos los reportes mensuales de estos proyectos</li>
-                <li>Todas las actividades registradas en esos reportes</li>
-                <li>Historial completo de estos proyectos</li>
-              </ul>
-            </Alert>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setIsBulkDeleteDialogOpen(false)}>
-              Cancelar
-            </Button>
-            <Button type="button" variant="destructive" onClick={handleBulkDelete}>
-              Eliminar {selectedIds.size} Proyecto{selectedIds.size !== 1 ? 's' : ''}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

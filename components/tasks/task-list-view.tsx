@@ -14,6 +14,8 @@ import { Progress } from "@/components/ui/progress"
 import { TaskStatusBadge } from "./task-status-badge"
 import { TaskPriorityBadge } from "./task-priority-badge"
 import { TaskDetailPanel } from "./task-detail-panel"
+import { AddToReportDialog } from "./add-to-report-dialog"
+import { TaskReportBadge } from "./task-report-badge"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import {
@@ -25,6 +27,7 @@ import {
   Plus,
   GripVertical,
   AlertTriangle,
+  FileText,
 } from "lucide-react"
 import {
   DropdownMenu,
@@ -66,6 +69,7 @@ type Task = {
   progress: number
   startDate: string | null
   endDate: string | null
+  completedAt: string | null
   parentTaskId: string | null
   order?: number
   assignee: {
@@ -83,6 +87,11 @@ type Task = {
     name: string
     email: string | null
   } | null
+  requestedBy: {
+    id: string
+    name: string
+    email: string | null
+  } | null
   creator: {
     id: string
     name: string
@@ -93,6 +102,14 @@ type Task = {
     name: string
     wbsCode: string | null
   } | null
+  project: {
+    id: string
+    name: string
+    client: {
+      id: string
+      name: string
+    }
+  }
   _count: {
     subtasks: number
   }
@@ -163,6 +180,8 @@ export function TaskListView({
 }: TaskListViewProps) {
   const [expandedTasks, setExpandedTasks] = useState<Set<string>>(new Set())
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
+  const [isAddToReportDialogOpen, setIsAddToReportDialogOpen] = useState(false)
+  const [taskToAddToReport, setTaskToAddToReport] = useState<Task | null>(null)
 
   const handleDeleteTaskClick = async (taskId: string) => {
     if (!onDeleteTask) return
@@ -462,7 +481,7 @@ export function TaskListView({
 
           {/* Status */}
           <TableCell>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <TaskStatusBadge status={task.status} />
               {showCriticalPath && criticalPathData?.taskMetrics[task.id]?.isCritical && (
                 <Badge variant="error" className="text-xs">
@@ -471,6 +490,11 @@ export function TaskListView({
                 </Badge>
               )}
             </div>
+          </TableCell>
+
+          {/* Reportes */}
+          <TableCell>
+            <TaskReportBadge taskId={task.id} />
           </TableCell>
 
           {/* Priority */}
@@ -541,6 +565,10 @@ export function TaskListView({
                   <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onCreateSubtask?.(task); }}>
                     <Plus className="mr-2 h-4 w-4" />
                     Agregar Subtarea
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); setTaskToAddToReport(task); setIsAddToReportDialogOpen(true); }}>
+                    <FileText className="mr-2 h-4 w-4" />
+                    Agregar al Reporte
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -629,7 +657,7 @@ export function TaskListView({
 
           {/* Status */}
           <TableCell>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <TaskStatusBadge status={task.status} />
               {showCriticalPath && criticalPathData?.taskMetrics[task.id]?.isCritical && (
                 <Badge variant="error" className="text-xs">
@@ -638,6 +666,11 @@ export function TaskListView({
                 </Badge>
               )}
             </div>
+          </TableCell>
+
+          {/* Reportes */}
+          <TableCell>
+            <TaskReportBadge taskId={task.id} />
           </TableCell>
 
           {/* Priority */}
@@ -702,11 +735,15 @@ export function TaskListView({
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEditTask?.(task); }}>
                   <Edit className="mr-2 h-4 w-4" />
-                  Edit
+                  Editar
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onCreateSubtask?.(task); }}>
                   <Plus className="mr-2 h-4 w-4" />
-                  Add Subtask
+                  Agregar Subtarea
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); setTaskToAddToReport(task); setIsAddToReportDialogOpen(true); }}>
+                  <FileText className="mr-2 h-4 w-4" />
+                  Agregar al Reporte
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -714,7 +751,7 @@ export function TaskListView({
                   className="text-destructive"
                 >
                   <Trash2 className="mr-2 h-4 w-4" />
-                  Delete
+                  Eliminar
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -753,6 +790,7 @@ export function TaskListView({
                 <TableHead>Tarea</TableHead>
                 <TableHead>Asignado</TableHead>
                 <TableHead>Estado</TableHead>
+                <TableHead>Reportes</TableHead>
                 <TableHead>Prioridad</TableHead>
                 <TableHead>Progreso</TableHead>
                 <TableHead>Fecha Inicio</TableHead>
@@ -778,6 +816,7 @@ export function TaskListView({
                   <TableHead>Tarea</TableHead>
                   <TableHead>Asignado</TableHead>
                   <TableHead>Estado</TableHead>
+                  <TableHead>Reportes</TableHead>
                   <TableHead>Prioridad</TableHead>
                   <TableHead>Progreso</TableHead>
                   <TableHead>Fecha Inicio</TableHead>
@@ -815,6 +854,8 @@ export function TaskListView({
             onEditTask={onEditTask}
             onCreateSubtask={onCreateSubtask}
             onDeleteTask={handleDeleteTaskClick}
+            setTaskToAddToReport={setTaskToAddToReport}
+            setIsAddToReportDialogOpen={setIsAddToReportDialogOpen}
             criticalPathData={criticalPathData}
             showCriticalPath={showCriticalPath}
             clientMode={clientMode}
@@ -835,6 +876,21 @@ export function TaskListView({
           onTaskNavigate={(task) => setSelectedTask(task)}
         />
       )}
+
+      {/* Add to Report Dialog */}
+      {taskToAddToReport && (
+        <AddToReportDialog
+          task={taskToAddToReport}
+          isOpen={isAddToReportDialogOpen}
+          onClose={() => {
+            setIsAddToReportDialogOpen(false)
+            setTaskToAddToReport(null)
+          }}
+          onSuccess={() => {
+            onTaskUpdate()
+          }}
+        />
+      )}
     </>
   )
 }
@@ -852,6 +908,8 @@ const MobileTaskCard = ({
   onEditTask,
   onCreateSubtask,
   onDeleteTask,
+  setTaskToAddToReport,
+  setIsAddToReportDialogOpen,
   criticalPathData,
   showCriticalPath = true,
   clientMode = false,
@@ -867,6 +925,8 @@ const MobileTaskCard = ({
   onEditTask?: (task: Task) => void
   onCreateSubtask?: (task: Task) => void
   onDeleteTask?: (taskId: string) => Promise<void>
+  setTaskToAddToReport: (task: Task) => void
+  setIsAddToReportDialogOpen: (open: boolean) => void
   criticalPathData?: CriticalPathData | null
   showCriticalPath?: boolean
   clientMode?: boolean
@@ -942,6 +1002,11 @@ const MobileTaskCard = ({
             <TaskPriorityBadge priority={task.priority} />
           </div>
 
+          {/* Reportes */}
+          <div className="mt-2">
+            <TaskReportBadge taskId={task.id} />
+          </div>
+
           {/* Progress */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-sm">
@@ -985,7 +1050,7 @@ const MobileTaskCard = ({
 
           {/* Actions */}
           {!clientMode && (
-            <div className="flex items-center justify-end gap-2 pt-2 border-t">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t flex-wrap">
               <Button
                 variant="ghost"
                 size="sm"
@@ -993,10 +1058,21 @@ const MobileTaskCard = ({
                   e.stopPropagation()
                   onEditTask?.(task)
                 }}
-                className="flex-1"
               >
                 <Edit className="h-4 w-4 mr-2" />
                 Editar
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setTaskToAddToReport(task)
+                  setIsAddToReportDialogOpen(true)
+                }}
+              >
+                <FileText className="h-4 w-4 mr-2" />
+                Reporte
               </Button>
               {hasChildren && (
                 <Button
@@ -1006,7 +1082,6 @@ const MobileTaskCard = ({
                     e.stopPropagation()
                     onCreateSubtask?.(task)
                   }}
-                  className="flex-1"
                 >
                   <Plus className="h-4 w-4 mr-2" />
                   Subtarea
@@ -1043,6 +1118,8 @@ const MobileTaskCard = ({
           onEditTask={onEditTask}
           onCreateSubtask={onCreateSubtask}
           onDeleteTask={onDeleteTask}
+          setTaskToAddToReport={setTaskToAddToReport}
+          setIsAddToReportDialogOpen={setIsAddToReportDialogOpen}
           criticalPathData={criticalPathData}
           showCriticalPath={showCriticalPath}
           clientMode={clientMode}
