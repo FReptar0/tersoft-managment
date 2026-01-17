@@ -15,7 +15,7 @@ import { TaskStatusBadge } from "./task-status-badge"
 import { TaskPriorityBadge } from "./task-priority-badge"
 import { TaskDetailPanel } from "./task-detail-panel"
 import { AddToReportDialog } from "./add-to-report-dialog"
-import { TaskReportBadge } from "./task-report-badge"
+
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import {
@@ -37,6 +37,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import { format } from "date-fns"
+import { parseDate } from "@/lib/time-utils"
 import {
   DndContext,
   closestCenter,
@@ -492,11 +493,6 @@ export function TaskListView({
             </div>
           </TableCell>
 
-          {/* Reportes */}
-          <TableCell>
-            <TaskReportBadge taskId={task.id} />
-          </TableCell>
-
           {/* Priority */}
           <TableCell>
             <TaskPriorityBadge priority={task.priority} />
@@ -514,12 +510,12 @@ export function TaskListView({
 
           {/* Fecha de inicio */}
           <TableCell className="text-sm text-muted-foreground">
-            {task.startDate ? format(new Date(task.startDate), "MMM d, yyyy") : "-"}
+            {task.startDate && parseDate(task.startDate) ? format(parseDate(task.startDate)!, "MMM d, yyyy") : "-"}
           </TableCell>
 
           {/* Fecha de cierre */}
           <TableCell className="text-sm text-muted-foreground">
-            {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "-"}
+            {task.endDate && parseDate(task.endDate) ? format(parseDate(task.endDate)!, "MMM d, yyyy") : "-"}
           </TableCell>
 
           {/* Slack/Float */}
@@ -668,11 +664,6 @@ export function TaskListView({
             </div>
           </TableCell>
 
-          {/* Reportes */}
-          <TableCell>
-            <TaskReportBadge taskId={task.id} />
-          </TableCell>
-
           {/* Priority */}
           <TableCell>
             <TaskPriorityBadge priority={task.priority} />
@@ -690,12 +681,12 @@ export function TaskListView({
 
           {/* Fecha de inicio */}
           <TableCell className="text-sm text-muted-foreground">
-            {task.startDate ? format(new Date(task.startDate), "MMM d, yyyy") : "-"}
+            {task.startDate && parseDate(task.startDate) ? format(parseDate(task.startDate)!, "MMM d, yyyy") : "-"}
           </TableCell>
 
           {/* Fecha de cierre */}
           <TableCell className="text-sm text-muted-foreground">
-            {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "-"}
+            {task.endDate && parseDate(task.endDate) ? format(parseDate(task.endDate)!, "MMM d, yyyy") : "-"}
           </TableCell>
 
           {/* Slack/Float */}
@@ -790,7 +781,6 @@ export function TaskListView({
                 <TableHead>Tarea</TableHead>
                 <TableHead>Asignado</TableHead>
                 <TableHead>Estado</TableHead>
-                <TableHead>Reportes</TableHead>
                 <TableHead>Prioridad</TableHead>
                 <TableHead>Progreso</TableHead>
                 <TableHead>Fecha Inicio</TableHead>
@@ -816,7 +806,6 @@ export function TaskListView({
                   <TableHead>Tarea</TableHead>
                   <TableHead>Asignado</TableHead>
                   <TableHead>Estado</TableHead>
-                  <TableHead>Reportes</TableHead>
                   <TableHead>Prioridad</TableHead>
                   <TableHead>Progreso</TableHead>
                   <TableHead>Fecha Inicio</TableHead>
@@ -1002,11 +991,6 @@ const MobileTaskCard = ({
             <TaskPriorityBadge priority={task.priority} />
           </div>
 
-          {/* Reportes */}
-          <div className="mt-2">
-            <TaskReportBadge taskId={task.id} />
-          </div>
-
           {/* Progress */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-sm">
@@ -1021,13 +1005,13 @@ const MobileTaskCard = ({
             <div>
               <span className="text-muted-foreground block text-xs">Inicio</span>
               <span className="font-medium">
-                {task.startDate ? format(new Date(task.startDate), "MMM d, yyyy") : "-"}
+                {task.startDate && parseDate(task.startDate) ? format(parseDate(task.startDate)!, "MMM d, yyyy") : "-"}
               </span>
             </div>
             <div>
               <span className="text-muted-foreground block text-xs">Fin</span>
               <span className="font-medium">
-                {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "-"}
+                {task.endDate && parseDate(task.endDate) ? format(parseDate(task.endDate)!, "MMM d, yyyy") : "-"}
               </span>
             </div>
           </div>

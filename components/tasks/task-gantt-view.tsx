@@ -32,6 +32,7 @@ import { toast } from "sonner"
 import { TaskStatusBadge } from "./task-status-badge"
 import { TaskPriorityBadge } from "./task-priority-badge"
 import { format, differenceInDays } from "date-fns"
+import { parseDate } from "@/lib/time-utils"
 
 type TaskStatus = "TODO" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "DONE" | "CANCELLED"
 type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT"
@@ -288,8 +289,8 @@ export function TaskGanttView({
         return {
           id: task.id,
           name: task.wbsCode ? `${task.wbsCode} - ${task.name}` : task.name,
-          startAt: new Date(task.startDate!),
-          endAt: new Date(task.endDate!),
+          startAt: parseDate(task.startDate)!,
+          endAt: parseDate(task.endDate)!,
           // Use red color for critical tasks, otherwise use status color
           status: isCritical
             ? { id: "CRITICAL", name: "Critical", color: "#ef4444" }
@@ -602,7 +603,7 @@ export function TaskGanttView({
                 .map((task) => {
                   const isCritical = criticalPathData?.taskMetrics[task.id]?.isCritical || false
                   const duration = task.startDate && task.endDate
-                    ? differenceInDays(new Date(task.endDate), new Date(task.startDate))
+                    ? differenceInDays(parseDate(task.endDate)!, parseDate(task.startDate)!)
                     : 0
 
                   return (
@@ -659,13 +660,13 @@ export function TaskGanttView({
                               <div className="flex items-center justify-between">
                                 <span className="text-muted-foreground">Inicio:</span>
                                 <span className="font-medium">
-                                  {task.startDate ? format(new Date(task.startDate), "MMM d, yyyy") : "-"}
+                                  {task.startDate && parseDate(task.startDate) ? format(parseDate(task.startDate)!, "MMM d, yyyy") : "-"}
                                 </span>
                               </div>
                               <div className="flex items-center justify-between mt-1">
                                 <span className="text-muted-foreground">Fin:</span>
                                 <span className="font-medium">
-                                  {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "-"}
+                                  {task.endDate && parseDate(task.endDate) ? format(parseDate(task.endDate)!, "MMM d, yyyy") : "-"}
                                 </span>
                               </div>
                             </div>

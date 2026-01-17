@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma"
+import { parseDate } from "@/lib/time-utils"
 
 /**
  * Calculates the average progress of all child tasks
@@ -122,8 +123,8 @@ export async function constrainChildrenDatesRecursive(
     // Skip children without dates
     if (!child.startDate || !child.endDate) continue
 
-    const childStart = new Date(child.startDate)
-    const childEnd = new Date(child.endDate)
+    const childStart = parseDate(child.startDate.toString())!
+    const childEnd = parseDate(child.endDate.toString())!
 
     let needsUpdate = false
     let newStartDate = childStart

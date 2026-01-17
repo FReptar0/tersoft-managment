@@ -59,3 +59,33 @@ export function formatHours(hours: number): string {
   }
   return `${hours.toFixed(2)} hours (${h}h ${m}m)`
 }
+
+/**
+ * Parse a date string safely to avoid timezone issues.
+ * When parsing "YYYY-MM-DD" strings, JavaScript interprets them as UTC midnight,
+ * which can shift to the previous day in timezones behind UTC.
+ * This function handles both ISO strings with time and date-only strings correctly.
+ * 
+ * @param dateString - Date string in YYYY-MM-DD or ISO format
+ * @returns Date object in local timezone, or undefined if input is empty
+ */
+export function parseDate(dateString: string | null | undefined): Date | undefined {
+  if (!dateString) return undefined
+  
+  // If it's just a date (YYYY-MM-DD), parse it as local time
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
+    const [year, month, day] = dateString.split('-').map(Number)
+    return new Date(year, month - 1, day)
+  }
+  
+  // If it's an ISO string with time component, extract just the date part and parse as local
+  // This handles "2024-01-17T00:00:00.000Z" format
+  if (dateString.includes('T')) {
+    const datePart = dateString.split('T')[0]
+    const [year, month, day] = datePart.split('-').map(Number)
+    return new Date(year, month - 1, day)
+  }
+  
+  // Fallback to standard Date parsing
+  return new Date(dateString)
+}

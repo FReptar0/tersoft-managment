@@ -23,6 +23,14 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command"
 import { Calendar as CalendarComponent } from "@/components/ui/calendar"
 import { Progress } from "@/components/ui/progress"
 import { TaskStatusBadge } from "./task-status-badge"
@@ -57,8 +65,11 @@ import {
   ArrowRight,
   Link2,
   MessageSquare,
+  ChevronsUpDown,
+  Check,
 } from "lucide-react"
 import { format } from "date-fns"
+import { parseDate } from "@/lib/time-utils"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
@@ -197,6 +208,9 @@ export function TaskDetailPanel({
   const [isAddDependencyDialogOpen, setIsAddDependencyDialogOpen] = useState(false)
   const [isAddToReportDialogOpen, setIsAddToReportDialogOpen] = useState(false)
   const [mobileTab, setMobileTab] = useState<"details" | "activity">("details")
+  const [assigneePopoverOpen, setAssigneePopoverOpen] = useState(false)
+  const [requestedByPopoverOpen, setRequestedByPopoverOpen] = useState(false)
+  const [contactPopoverOpen, setContactPopoverOpen] = useState(false)
 
   const [formData, setFormData] = useState({
     name: "",
@@ -777,7 +791,7 @@ export function TaskDetailPanel({
                     )}
                     <TaskStatusBadge status={task.status} />
                     <TaskPriorityBadge priority={task.priority} />
-                    <TaskReportBadge taskId={task.id} />
+                    <TaskReportBadge taskId={task.id} preload />
                   </div>
                 </div>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -982,27 +996,64 @@ export function TaskDetailPanel({
                         Asignado a (Consultor)
                       </Label>
                       {isEditing ? (
-                        <Select
-                          value={formData.assigneeId || "UNASSIGNED"}
-                          onValueChange={(value) =>
-                            setFormData({
-                              ...formData,
-                              assigneeId: value === "UNASSIGNED" ? "" : value,
-                            })
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder="Seleccionar consultor" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="UNASSIGNED">Sin asignar</SelectItem>
-                            {users.map((user) => (
-                              <SelectItem key={user.id} value={user.id}>
-                                {user.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <Popover open={assigneePopoverOpen} onOpenChange={setAssigneePopoverOpen}>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              role="combobox"
+                              aria-expanded={assigneePopoverOpen}
+                              className="w-full justify-between font-normal"
+                            >
+                              {formData.assigneeId
+                                ? users.find((user) => user.id === formData.assigneeId)?.name || "Seleccionar consultor"
+                                : "Sin asignar"}
+                              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-[300px] p-0" align="start">
+                            <Command>
+                              <CommandInput placeholder="Buscar consultor..." />
+                              <CommandList>
+                                <CommandEmpty>No se encontraron consultores.</CommandEmpty>
+                                <CommandGroup>
+                                  <CommandItem
+                                    value="sin-asignar"
+                                    onSelect={() => {
+                                      setFormData({ ...formData, assigneeId: "" })
+                                      setAssigneePopoverOpen(false)
+                                    }}
+                                  >
+                                    <Check
+                                      className={cn(
+                                        "mr-2 h-4 w-4",
+                                        !formData.assigneeId ? "opacity-100" : "opacity-0"
+                                      )}
+                                    />
+                                    Sin asignar
+                                  </CommandItem>
+                                  {users.map((user) => (
+                                    <CommandItem
+                                      key={user.id}
+                                      value={user.name}
+                                      onSelect={() => {
+                                        setFormData({ ...formData, assigneeId: user.id })
+                                        setAssigneePopoverOpen(false)
+                                      }}
+                                    >
+                                      <Check
+                                        className={cn(
+                                          "mr-2 h-4 w-4",
+                                          formData.assigneeId === user.id ? "opacity-100" : "opacity-0"
+                                        )}
+                                      />
+                                      {user.name}
+                                    </CommandItem>
+                                  ))}
+                                </CommandGroup>
+                              </CommandList>
+                            </Command>
+                          </PopoverContent>
+                        </Popover>
                       ) : (
                         <div className="flex items-center gap-2">
                           <Avatar className="h-8 w-8">
@@ -1034,29 +1085,64 @@ export function TaskDetailPanel({
                               className="bg-muted cursor-not-allowed"
                             />
                           ) : projectClient?.type === "COMPANY" ? (
-                            <Select
-                              value={formData.contactId || "COMPANY_ONLY"}
-                              onValueChange={(value) =>
-                                setFormData({
-                                  ...formData,
-                                  contactId: value === "COMPANY_ONLY" ? "" : value,
-                                })
-                              }
-                            >
-                              <SelectTrigger>
-                                <SelectValue placeholder="Seleccionar contacto" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="COMPANY_ONLY">
-                                  {projectClient.name} (Empresa)
-                                </SelectItem>
-                                {clientContacts.map((contact) => (
-                                  <SelectItem key={contact.id} value={contact.id}>
-                                    {projectClient.name} - {contact.name}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                            <Popover open={contactPopoverOpen} onOpenChange={setContactPopoverOpen}>
+                              <PopoverTrigger asChild>
+                                <Button
+                                  variant="outline"
+                                  role="combobox"
+                                  aria-expanded={contactPopoverOpen}
+                                  className="w-full justify-between font-normal"
+                                >
+                                  {formData.contactId
+                                    ? `${projectClient.name} - ${clientContacts.find((c) => c.id === formData.contactId)?.name || "Contacto"}`
+                                    : `${projectClient.name} (Empresa)`}
+                                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-[300px] p-0" align="start">
+                                <Command>
+                                  <CommandInput placeholder="Buscar contacto..." />
+                                  <CommandList>
+                                    <CommandEmpty>No se encontraron contactos.</CommandEmpty>
+                                    <CommandGroup>
+                                      <CommandItem
+                                        value={`${projectClient.name} empresa`}
+                                        onSelect={() => {
+                                          setFormData({ ...formData, contactId: "" })
+                                          setContactPopoverOpen(false)
+                                        }}
+                                      >
+                                        <Check
+                                          className={cn(
+                                            "mr-2 h-4 w-4",
+                                            !formData.contactId ? "opacity-100" : "opacity-0"
+                                          )}
+                                        />
+                                        {projectClient.name} (Empresa)
+                                      </CommandItem>
+                                      {clientContacts.map((contact) => (
+                                        <CommandItem
+                                          key={contact.id}
+                                          value={`${projectClient.name} ${contact.name}`}
+                                          onSelect={() => {
+                                            setFormData({ ...formData, contactId: contact.id })
+                                            setContactPopoverOpen(false)
+                                          }}
+                                        >
+                                          <Check
+                                            className={cn(
+                                              "mr-2 h-4 w-4",
+                                              formData.contactId === contact.id ? "opacity-100" : "opacity-0"
+                                            )}
+                                          />
+                                          {projectClient.name} - {contact.name}
+                                        </CommandItem>
+                                      ))}
+                                    </CommandGroup>
+                                  </CommandList>
+                                </Command>
+                              </PopoverContent>
+                            </Popover>
                           ) : (
                             <p className="text-sm text-muted-foreground">
                               No hay información del cliente disponible
@@ -1091,27 +1177,64 @@ export function TaskDetailPanel({
                   </Label>
                   {isEditing ? (
                     <>
-                      <Select
-                        value={formData.requestedById || "NONE"}
-                        onValueChange={(value) =>
-                          setFormData({
-                            ...formData,
-                            requestedById: value === "NONE" ? "" : value,
-                          })
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Seleccionar contacto" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="NONE">Ninguno</SelectItem>
-                          {clientContacts.map((contact) => (
-                            <SelectItem key={contact.id} value={contact.id}>
-                              {contact.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <Popover open={requestedByPopoverOpen} onOpenChange={setRequestedByPopoverOpen}>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            role="combobox"
+                            aria-expanded={requestedByPopoverOpen}
+                            className="w-full justify-between font-normal"
+                          >
+                            {formData.requestedById
+                              ? clientContacts.find((contact) => contact.id === formData.requestedById)?.name || "Seleccionar contacto"
+                              : "Ninguno"}
+                            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-[300px] p-0" align="start">
+                          <Command>
+                            <CommandInput placeholder="Buscar contacto..." />
+                            <CommandList>
+                              <CommandEmpty>No se encontraron contactos.</CommandEmpty>
+                              <CommandGroup>
+                                <CommandItem
+                                  value="ninguno"
+                                  onSelect={() => {
+                                    setFormData({ ...formData, requestedById: "" })
+                                    setRequestedByPopoverOpen(false)
+                                  }}
+                                >
+                                  <Check
+                                    className={cn(
+                                      "mr-2 h-4 w-4",
+                                      !formData.requestedById ? "opacity-100" : "opacity-0"
+                                    )}
+                                  />
+                                  Ninguno
+                                </CommandItem>
+                                {clientContacts.map((contact) => (
+                                  <CommandItem
+                                    key={contact.id}
+                                    value={contact.name}
+                                    onSelect={() => {
+                                      setFormData({ ...formData, requestedById: contact.id })
+                                      setRequestedByPopoverOpen(false)
+                                    }}
+                                  >
+                                    <Check
+                                      className={cn(
+                                        "mr-2 h-4 w-4",
+                                        formData.requestedById === contact.id ? "opacity-100" : "opacity-0"
+                                      )}
+                                    />
+                                    {contact.name}
+                                  </CommandItem>
+                                ))}
+                              </CommandGroup>
+                            </CommandList>
+                          </Command>
+                        </PopoverContent>
+                      </Popover>
                       {clientContacts.length === 0 && (
                         <p className="text-xs text-muted-foreground">
                           No hay contactos disponibles para este cliente
@@ -1156,7 +1279,7 @@ export function TaskDetailPanel({
                           >
                             <Calendar className="mr-2 h-4 w-4" />
                             {formData.startDate ? (
-                              format(new Date(formData.startDate), "PPP")
+                              format(parseDate(formData.startDate)!, "PPP")
                             ) : (
                               <span>Seleccionar fecha</span>
                             )}
@@ -1165,12 +1288,22 @@ export function TaskDetailPanel({
                         <PopoverContent className="w-auto p-0" align="start">
                           <CalendarComponent
                             mode="single"
-                            selected={formData.startDate ? new Date(formData.startDate) : undefined}
+                            selected={parseDate(formData.startDate)}
                             onSelect={(date) => {
-                              setFormData({
-                                ...formData,
-                                startDate: date ? format(date, "yyyy-MM-dd") : ""
-                              })
+                              const newStartDate = date ? format(date, "yyyy-MM-dd") : ""
+                              // If new start date is after current end date, clear end date
+                              if (newStartDate && formData.endDate && newStartDate > formData.endDate) {
+                                setFormData({
+                                  ...formData,
+                                  startDate: newStartDate,
+                                  endDate: ""
+                                })
+                              } else {
+                                setFormData({
+                                  ...formData,
+                                  startDate: newStartDate
+                                })
+                              }
                             }}
                             initialFocus
                           />
@@ -1179,7 +1312,7 @@ export function TaskDetailPanel({
                     ) : (
                       <p className="text-sm">
                         {task.startDate
-                          ? format(new Date(task.startDate), "MMM d, yyyy")
+                          ? format(parseDate(task.startDate)!, "MMM d, yyyy")
                           : "Sin definir"}
                       </p>
                     )}
@@ -1202,7 +1335,7 @@ export function TaskDetailPanel({
                           >
                             <Calendar className="mr-2 h-4 w-4" />
                             {formData.endDate ? (
-                              format(new Date(formData.endDate), "PPP")
+                              format(parseDate(formData.endDate)!, "PPP")
                             ) : (
                               <span>Seleccionar fecha</span>
                             )}
@@ -1211,12 +1344,25 @@ export function TaskDetailPanel({
                         <PopoverContent className="w-auto p-0" align="start">
                           <CalendarComponent
                             mode="single"
-                            selected={formData.endDate ? new Date(formData.endDate) : undefined}
+                            selected={parseDate(formData.endDate)}
                             onSelect={(date) => {
                               setFormData({
                                 ...formData,
                                 endDate: date ? format(date, "yyyy-MM-dd") : ""
                               })
+                            }}
+                            disabled={(date) => {
+                              // Disable dates before start date
+                              if (formData.startDate) {
+                                const startDate = parseDate(formData.startDate)
+                                if (startDate) {
+                                  // Set time to start of day for comparison
+                                  const startOfStartDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate())
+                                  const compareDate = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+                                  return compareDate < startOfStartDate
+                                }
+                              }
+                              return false
                             }}
                             initialFocus
                           />
@@ -1224,7 +1370,7 @@ export function TaskDetailPanel({
                       </Popover>
                     ) : (
                       <p className="text-sm">
-                        {task.endDate ? format(new Date(task.endDate), "MMM d, yyyy") : "Sin definir"}
+                        {task.endDate ? format(parseDate(task.endDate)!, "MMM d, yyyy") : "Sin definir"}
                       </p>
                     )}
                   </div>
@@ -1500,7 +1646,7 @@ export function TaskDetailPanel({
                                       {subtask.endDate && (
                                         <span className="flex items-center gap-1">
                                           <Calendar className="h-3 w-3" />
-                                          {format(new Date(subtask.endDate), "MMM d")}
+                                          {format(parseDate(subtask.endDate)!, "MMM d")}
                                         </span>
                                       )}
                                     </div>

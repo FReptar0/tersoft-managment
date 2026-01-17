@@ -15,6 +15,14 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command"
 import { Calendar as CalendarComponent } from "@/components/ui/calendar"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -27,10 +35,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { toast } from "sonner"
-import { Loader2, AlertCircle, Calendar } from "lucide-react"
+import { Loader2, AlertCircle, Calendar, ChevronsUpDown, Check } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { generateNextWbsCode, validateWbsCode, validateSubtaskDates } from "@/lib/wbs-utils"
 import { format } from "date-fns"
+import { parseDate } from "@/lib/time-utils"
 import { cn } from "@/lib/utils"
 
 type TaskStatus = "TODO" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "DONE" | "CANCELLED"
@@ -105,6 +114,8 @@ export function TaskDialog({
   const [allTasks, setAllTasks] = useState<Task[]>([])
   const [clientContacts, setClientContacts] = useState<ClientContact[]>([])
   const [dateError, setDateError] = useState<string | null>(null)
+  const [assigneePopoverOpen, setAssigneePopoverOpen] = useState(false)
+  const [requestedByPopoverOpen, setRequestedByPopoverOpen] = useState(false)
   const [formData, setFormData] = useState({
     name: "",
     description: "",
@@ -397,7 +408,7 @@ export function TaskDialog({
                     >
                       <Calendar className="mr-2 h-4 w-4" />
                       {formData.startDate ? (
-                        format(new Date(formData.startDate), "PPP")
+                        format(parseDate(formData.startDate)!, "PPP")
                       ) : (
                         <span>Seleccionar fecha</span>
                       )}
@@ -406,12 +417,22 @@ export function TaskDialog({
                   <PopoverContent className="w-auto p-0" align="start">
                     <CalendarComponent
                       mode="single"
-                      selected={formData.startDate ? new Date(formData.startDate) : undefined}
+                      selected={parseDate(formData.startDate)}
                       onSelect={(date) => {
-                        setFormData({
-                          ...formData,
-                          startDate: date ? format(date, "yyyy-MM-dd") : ""
-                        })
+                        const newStartDate = date ? format(date, "yyyy-MM-dd") : ""
+                        // If new start date is after current end date, clear end date
+                        if (newStartDate && formData.endDate && newStartDate > formData.endDate) {
+                          setFormData({
+                            ...formData,
+                            startDate: newStartDate,
+                            endDate: ""
+                          })
+                        } else {
+                          setFormData({
+                            ...formData,
+                            startDate: newStartDate
+                          })
+                        }
                       }}
                       initialFocus
                     />
@@ -433,7 +454,7 @@ export function TaskDialog({
                     >
                       <Calendar className="mr-2 h-4 w-4" />
                       {formData.endDate ? (
-                        format(new Date(formData.endDate), "PPP")
+                        format(parseDate(formData.endDate)!, "PPP")
                       ) : (
                         <span>Seleccionar fecha</span>
                       )}
@@ -442,12 +463,24 @@ export function TaskDialog({
                   <PopoverContent className="w-auto p-0" align="start">
                     <CalendarComponent
                       mode="single"
-                      selected={formData.endDate ? new Date(formData.endDate) : undefined}
+                      selected={parseDate(formData.endDate)}
                       onSelect={(date) => {
                         setFormData({
                           ...formData,
                           endDate: date ? format(date, "yyyy-MM-dd") : ""
                         })
+                      }}
+                      disabled={(date) => {
+                        // Disable dates before start date
+                        if (formData.startDate) {
+                          const startDate = parseDate(formData.startDate)
+                          if (startDate) {
+                            const startOfStartDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate())
+                            const compareDate = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+                            return compareDate < startOfStartDate
+                          }
+                        }
+                        return false
                       }}
                       initialFocus
                     />
@@ -463,7 +496,7 @@ export function TaskDialog({
             )}
             {parentTask && (parentTask.startDate || parentTask.endDate) && !dateError && (
               <p className="text-xs text-muted-foreground">
-                Fechas de la tarea padre: {parentTask.startDate ? new Date(parentTask.startDate).toLocaleDateString('es-ES') : "Sin inicio"} - {parentTask.endDate ? new Date(parentTask.endDate).toLocaleDateString('es-ES') : "Sin fin"}
+                Fechas de la tarea padre: {parentTask.startDate ? parseDate(parentTask.startDate)!.toLocaleDateString('es-ES') : "Sin inicio"} - {parentTask.endDate ? parseDate(parentTask.endDate)!.toLocaleDateString('es-ES') : "Sin fin"}
               </p>
             )}
           </div>
@@ -472,24 +505,64 @@ export function TaskDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="assigneeId">Asignado a</Label>
-              <Select
-                value={formData.assigneeId || "UNASSIGNED"}
-                onValueChange={(value) =>
-                  setFormData({ ...formData, assigneeId: value === "UNASSIGNED" ? "" : value })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Seleccionar responsable" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="UNASSIGNED">Sin asignar</SelectItem>
-                  {users.map((user) => (
-                    <SelectItem key={user.id} value={user.id}>
-                      {user.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Popover open={assigneePopoverOpen} onOpenChange={setAssigneePopoverOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={assigneePopoverOpen}
+                    className="w-full justify-between font-normal"
+                  >
+                    {formData.assigneeId
+                      ? users.find((user) => user.id === formData.assigneeId)?.name || "Seleccionar responsable"
+                      : "Sin asignar"}
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[250px] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Buscar usuario..." />
+                    <CommandList>
+                      <CommandEmpty>No se encontraron usuarios.</CommandEmpty>
+                      <CommandGroup>
+                        <CommandItem
+                          value="sin-asignar"
+                          onSelect={() => {
+                            setFormData({ ...formData, assigneeId: "" })
+                            setAssigneePopoverOpen(false)
+                          }}
+                        >
+                          <Check
+                            className={cn(
+                              "mr-2 h-4 w-4",
+                              !formData.assigneeId ? "opacity-100" : "opacity-0"
+                            )}
+                          />
+                          Sin asignar
+                        </CommandItem>
+                        {users.map((user) => (
+                          <CommandItem
+                            key={user.id}
+                            value={user.name}
+                            onSelect={() => {
+                              setFormData({ ...formData, assigneeId: user.id })
+                              setAssigneePopoverOpen(false)
+                            }}
+                          >
+                            <Check
+                              className={cn(
+                                "mr-2 h-4 w-4",
+                                formData.assigneeId === user.id ? "opacity-100" : "opacity-0"
+                              )}
+                            />
+                            {user.name}
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
             </div>
 
             <div className="space-y-2">
@@ -518,24 +591,64 @@ export function TaskDialog({
           {clientContacts.length > 0 && (
             <div className="space-y-2">
               <Label htmlFor="requestedById">Solicitado Por</Label>
-              <Select
-                value={formData.requestedById || "NONE"}
-                onValueChange={(value) =>
-                  setFormData({ ...formData, requestedById: value === "NONE" ? "" : value })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Seleccionar contacto" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="NONE">Ninguno</SelectItem>
-                  {clientContacts.map((contact) => (
-                    <SelectItem key={contact.id} value={contact.id}>
-                      {contact.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Popover open={requestedByPopoverOpen} onOpenChange={setRequestedByPopoverOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={requestedByPopoverOpen}
+                    className="w-full justify-between font-normal"
+                  >
+                    {formData.requestedById
+                      ? clientContacts.find((contact) => contact.id === formData.requestedById)?.name || "Seleccionar contacto"
+                      : "Ninguno"}
+                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[300px] p-0" align="start">
+                  <Command>
+                    <CommandInput placeholder="Buscar contacto..." />
+                    <CommandList>
+                      <CommandEmpty>No se encontraron contactos.</CommandEmpty>
+                      <CommandGroup>
+                        <CommandItem
+                          value="ninguno"
+                          onSelect={() => {
+                            setFormData({ ...formData, requestedById: "" })
+                            setRequestedByPopoverOpen(false)
+                          }}
+                        >
+                          <Check
+                            className={cn(
+                              "mr-2 h-4 w-4",
+                              !formData.requestedById ? "opacity-100" : "opacity-0"
+                            )}
+                          />
+                          Ninguno
+                        </CommandItem>
+                        {clientContacts.map((contact) => (
+                          <CommandItem
+                            key={contact.id}
+                            value={contact.name}
+                            onSelect={() => {
+                              setFormData({ ...formData, requestedById: contact.id })
+                              setRequestedByPopoverOpen(false)
+                            }}
+                          >
+                            <Check
+                              className={cn(
+                                "mr-2 h-4 w-4",
+                                formData.requestedById === contact.id ? "opacity-100" : "opacity-0"
+                              )}
+                            />
+                            {contact.name}
+                          </CommandItem>
+                        ))}
+                      </CommandGroup>
+                    </CommandList>
+                  </Command>
+                </PopoverContent>
+              </Popover>
               <p className="text-xs text-muted-foreground">
                 Selecciona el contacto del cliente que solicitó esta tarea
               </p>

@@ -3,6 +3,7 @@ import autoTable from "jspdf-autotable"
 import * as XLSX from "xlsx-js-style"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
+import { parseDate } from "@/lib/time-utils"
 
 type TaskForExport = {
   id: string
@@ -145,8 +146,8 @@ export function exportToCSV(tasks: TaskForExport[], projectName: string) {
     statusTranslations[task.status] || task.status,
     priorityTranslations[task.priority] || task.priority,
     task.progress.toString(),
-    task.startDate ? format(new Date(task.startDate), "dd/MM/yyyy") : "",
-    task.endDate ? format(new Date(task.endDate), "dd/MM/yyyy") : "",
+    task.startDate && parseDate(task.startDate) ? format(parseDate(task.startDate)!, "dd/MM/yyyy") : "",
+    task.endDate && parseDate(task.endDate) ? format(parseDate(task.endDate)!, "dd/MM/yyyy") : "",
     task.assignee?.name || "Sin asignar",
     formatDependencies(task),
   ])
@@ -235,8 +236,8 @@ export function exportToXLSX(tasks: TaskForExport[], projectName: string, client
     statusTranslations[task.status] || task.status,
     priorityTranslations[task.priority] || task.priority,
     task.progress,
-    task.startDate ? format(new Date(task.startDate), "dd/MM/yyyy") : "",
-    task.endDate ? format(new Date(task.endDate), "dd/MM/yyyy") : "",
+    task.startDate && parseDate(task.startDate) ? format(parseDate(task.startDate)!, "dd/MM/yyyy") : "",
+    task.endDate && parseDate(task.endDate) ? format(parseDate(task.endDate)!, "dd/MM/yyyy") : "",
     task.assignee?.name || "Sin asignar",
     formatDependencies(task),
   ])
@@ -537,8 +538,8 @@ export async function exportToPDF(tasks: TaskForExport[], projectName: string, c
     statusTranslations[task.status] || task.status,
     priorityTranslations[task.priority] || task.priority,
     `${task.progress}%`,
-    task.startDate ? format(new Date(task.startDate), "dd/MM/yy") : "-",
-    task.endDate ? format(new Date(task.endDate), "dd/MM/yy") : "-",
+    task.startDate && parseDate(task.startDate) ? format(parseDate(task.startDate)!, "dd/MM/yy") : "-",
+    task.endDate && parseDate(task.endDate) ? format(parseDate(task.endDate)!, "dd/MM/yy") : "-",
     (task.assignee?.name || "Sin asignar").length > 18
       ? (task.assignee?.name || "Sin asignar").substring(0, 15) + "..."
       : (task.assignee?.name || "Sin asignar"),
