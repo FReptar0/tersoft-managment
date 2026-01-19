@@ -24,7 +24,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Plus, Trash2, ArrowLeft, Mail, Phone, Edit, UserCheck, UserX, Shield } from "lucide-react"
+import { Plus, Trash2, ArrowLeft, Mail, Phone, Edit, UserCheck, UserX, Shield, Key, RefreshCw } from "lucide-react"
 import Link from "next/link"
 import { FormError } from "@/components/form-error"
 import { Breadcrumb } from "@/components/breadcrumb"
@@ -55,7 +55,9 @@ export default function ClientDetailPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isEditContactDialogOpen, setIsEditContactDialogOpen] = useState(false)
   const [isDeleteContactDialogOpen, setIsDeleteContactDialogOpen] = useState(false)
+  const [isRevokeAccessDialogOpen, setIsRevokeAccessDialogOpen] = useState(false)
   const [contactToDelete, setContactToDelete] = useState<string | null>(null)
+  const [contactToRevokeAccess, setContactToRevokeAccess] = useState<string | null>(null)
   const [contactToEdit, setContactToEdit] = useState<Contact | null>(null)
   const [contactForm, setContactForm] = useState({
     name: "",
@@ -285,21 +287,26 @@ export default function ClientDetailPage() {
     }
   }
 
-  const handleRevokeAccess = async (contactId: string) => {
-    if (!confirm("¿Estás seguro de que deseas revocar el acceso a este contacto? Ya no podrá iniciar sesión.")) {
-      return
-    }
+  const openRevokeAccessDialog = (contactId: string) => {
+    setContactToRevokeAccess(contactId)
+    setIsRevokeAccessDialogOpen(true)
+  }
 
-    setActionLoading(contactId)
+  const handleRevokeAccess = async () => {
+    if (!contactToRevokeAccess) return
+
+    setActionLoading(contactToRevokeAccess)
     try {
       const response = await fetch(`/api/clients/${params.id}/contacts/manage`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contactId })
+        body: JSON.stringify({ contactId: contactToRevokeAccess })
       })
 
       if (response.ok) {
         toast.success("Acceso revocado exitosamente")
+        setIsRevokeAccessDialogOpen(false)
+        setContactToRevokeAccess(null)
         fetchClient()
       } else {
         const error = await response.json()
@@ -308,6 +315,31 @@ export default function ClientDetailPage() {
     } catch (error) {
       console.error("Error revoking access:", error)
       toast.error("Ocurrió un error al revocar acceso")
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  const handleResetPassword = async (contactId: string) => {
+    setActionLoading(contactId)
+    try {
+      const response = await fetch(`/api/clients/${params.id}/contacts/manage`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contactId })
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        toast.success(`Contraseña reiniciada. Nueva contraseña temporal: ${data.temporaryPassword}`)
+        fetchClient()
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al reiniciar contraseña")
+      }
+    } catch (error) {
+      console.error("Error resetting password:", error)
+      toast.error("Ocurrió un error al reiniciar contraseña")
     } finally {
       setActionLoading(null)
     }
@@ -322,113 +354,117 @@ export default function ClientDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Breadcrumb items={[
         { label: "Dashboard", href: "/dashboard" },
         { label: "Clientes", href: "/dashboard/clients" },
         { label: client.name }
       ]} />
 
-      <div className="flex items-center gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
         <Link href="/dashboard/clients">
-          <Button variant="ghost" size="sm">
+          <Button variant="ghost" size="sm" className="w-fit">
             <ArrowLeft className="h-4 w-4 mr-2" />
             Volver
           </Button>
         </Link>
         <div>
-          <h1 className="text-3xl font-bold">{client.name}</h1>
-          <p className="text-muted-foreground mt-2">
-            {client.type === "COMPANY" ? "Empresa" : "Individual"}
+          <h1 className="text-2xl sm:text-3xl font-bold break-words">{client.name}</h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            {client.type === "COMPANY" ? "Empresa" : "Cliente Individual"}
           </p>
         </div>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card>
+      <div className="grid gap-4 sm:gap-6 grid-cols-1 lg:grid-cols-2">
+        {/* Información del Cliente */}
+        <Card className="h-fit">
           <CardHeader>
             <CardTitle>Información del Cliente</CardTitle>
             <CardDescription>Actualizar datos del cliente</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleUpdateClient} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="type">Tipo</Label>
-                <Select
-                  value={client.type}
-                  onValueChange={(value) => {
-                    setClient({ ...client, type: value })
-                    setValidationErrors({ ...validationErrors, type: "" })
-                  }}
-                >
-                  <SelectTrigger className={validationErrors.type ? "border-destructive" : ""}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="INDIVIDUAL">Individual</SelectItem>
-                    <SelectItem value="COMPANY">Empresa</SelectItem>
-                  </SelectContent>
-                </Select>
-                <FormError message={validationErrors.type} />
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="type">Tipo</Label>
+                  <Select
+                    value={client.type}
+                    onValueChange={(value) => {
+                      setClient({ ...client, type: value })
+                      setValidationErrors({ ...validationErrors, type: "" })
+                    }}
+                  >
+                    <SelectTrigger className={validationErrors.type ? "border-destructive" : ""}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="INDIVIDUAL">Individual</SelectItem>
+                      <SelectItem value="COMPANY">Empresa</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FormError message={validationErrors.type} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="name">
+                    {client.type === "INDIVIDUAL" ? "Nombre Completo" : "Nombre de la Empresa"}
+                  </Label>
+                  <Input
+                    id="name"
+                    value={client.name}
+                    onChange={(e) => {
+                      setClient({ ...client, name: e.target.value })
+                      setValidationErrors({ ...validationErrors, name: "" })
+                    }}
+                    required
+                    className={validationErrors.name ? "border-destructive" : ""}
+                  />
+                  <FormError message={validationErrors.name} />
+                </div>
+                {client.type === "INDIVIDUAL" && client.contacts.length > 0 && (
+                  <>
+                    <div className="space-y-2">
+                      <Label htmlFor="email">Email</Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        value={client.contacts[0].email || ""}
+                        onChange={(e) => {
+                          const updatedContacts = [...client.contacts]
+                          updatedContacts[0] = { ...updatedContacts[0], email: e.target.value }
+                          setClient({ ...client, contacts: updatedContacts })
+                          setValidationErrors({ ...validationErrors, email: "" })
+                        }}
+                        className={validationErrors.email ? "border-destructive" : ""}
+                      />
+                      <FormError message={validationErrors.email} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="phone">Teléfono</Label>
+                      <Input
+                        id="phone"
+                        value={client.contacts[0].phone || ""}
+                        onChange={(e) => {
+                          const updatedContacts = [...client.contacts]
+                          updatedContacts[0] = { ...updatedContacts[0], phone: e.target.value }
+                          setClient({ ...client, contacts: updatedContacts })
+                          setValidationErrors({ ...validationErrors, phone: "" })
+                        }}
+                        className={validationErrors.phone ? "border-destructive" : ""}
+                      />
+                      <FormError message={validationErrors.phone} />
+                    </div>
+                  </>
+                )}
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="name">
-                  {client.type === "INDIVIDUAL" ? "Nombre Completo" : "Nombre de la Empresa"}
-                </Label>
-                <Input
-                  id="name"
-                  value={client.name}
-                  onChange={(e) => {
-                    setClient({ ...client, name: e.target.value })
-                    setValidationErrors({ ...validationErrors, name: "" })
-                  }}
-                  required
-                  className={validationErrors.name ? "border-destructive" : ""}
-                />
-                <FormError message={validationErrors.name} />
-              </div>
-              {client.type === "INDIVIDUAL" && client.contacts.length > 0 && (
-                <>
-                  <div className="space-y-2">
-                    <Label htmlFor="email">Email</Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      value={client.contacts[0].email || ""}
-                      onChange={(e) => {
-                        const updatedContacts = [...client.contacts]
-                        updatedContacts[0] = { ...updatedContacts[0], email: e.target.value }
-                        setClient({ ...client, contacts: updatedContacts })
-                        setValidationErrors({ ...validationErrors, email: "" })
-                      }}
-                      className={validationErrors.email ? "border-destructive" : ""}
-                    />
-                    <FormError message={validationErrors.email} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="phone">Phone</Label>
-                    <Input
-                      id="phone"
-                      value={client.contacts[0].phone || ""}
-                      onChange={(e) => {
-                        const updatedContacts = [...client.contacts]
-                        updatedContacts[0] = { ...updatedContacts[0], phone: e.target.value }
-                        setClient({ ...client, contacts: updatedContacts })
-                        setValidationErrors({ ...validationErrors, phone: "" })
-                      }}
-                      className={validationErrors.phone ? "border-destructive" : ""}
-                    />
-                    <FormError message={validationErrors.phone} />
-                  </div>
-                </>
-              )}
-              <Button type="submit">Actualizar Cliente</Button>
+              <Button type="submit" className="w-full sm:w-auto">Actualizar Cliente</Button>
             </form>
           </CardContent>
         </Card>
 
+        {/* Para INDIVIDUAL: Card de Acceso al Portal */}
         {client.type === "INDIVIDUAL" && client.contacts.length > 0 && (
-          <Card>
+          <Card className="h-fit">
             <CardHeader>
               <CardTitle>Acceso al Portal</CardTitle>
               <CardDescription>Gestionar acceso del cliente al portal</CardDescription>
@@ -445,22 +481,23 @@ export default function ClientDetailPage() {
                         contact.accessRevokedAt ? (
                           <Badge variant="error">Acceso Revocado</Badge>
                         ) : (
-                          <Badge variant="default" className="bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">Activo</Badge>
+                          <Badge variant="success">Activo</Badge>
                         )
                       ) : (
-                        <Badge variant="default">Sin Acceso</Badge>
+                        <Badge variant="warning">Sin Acceso</Badge>
                       )}
                     </div>
 
                     {contact.email ? (
-                      <div className="flex gap-2">
+                      <div className="flex flex-col sm:flex-row gap-2">
                         {contact.userId ? (
                           <>
                             {!contact.accessRevokedAt && (
                               <Button
                                 variant="outline"
-                                onClick={() => handleRevokeAccess(contact.id)}
+                                onClick={() => openRevokeAccessDialog(contact.id)}
                                 disabled={actionLoading === contact.id}
+                                className="w-full sm:w-auto"
                               >
                                 <UserX className="h-4 w-4 mr-2" />
                                 Revocar Acceso al Portal
@@ -471,6 +508,7 @@ export default function ClientDetailPage() {
                           <Button
                             onClick={() => handleGrantAccess(contact.id)}
                             disabled={actionLoading === contact.id}
+                            className="w-full sm:w-auto"
                           >
                             <UserCheck className="h-4 w-4 mr-2" />
                             Conceder Acceso al Portal
@@ -478,13 +516,13 @@ export default function ClientDetailPage() {
                         )}
                       </div>
                     ) : (
-                      <p className="text-sm text-amber-600 bg-amber-50 p-3 rounded-md">
+                      <div className="text-sm text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 p-3 rounded-md border border-amber-200 dark:border-amber-800">
                         El cliente debe tener un correo electrónico para poder acceder al portal
-                      </p>
+                      </div>
                     )}
 
                     {contact.userId && !contact.accessRevokedAt && (
-                      <div className="text-sm text-muted-foreground bg-blue-50 dark:bg-blue-900/20 p-3 rounded-md">
+                      <div className="text-sm text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 p-3 rounded-md border border-blue-200 dark:border-blue-800">
                         <p>Este cliente puede iniciar sesión en el portal para ver sus proyectos y reportes.</p>
                       </div>
                     )}
@@ -495,22 +533,23 @@ export default function ClientDetailPage() {
           </Card>
         )}
 
+        {/* Para COMPANY: Card de Contactos */}
         {client.type === "COMPANY" && (
-          <Card>
+          <Card className="h-fit">
             <CardHeader>
-              <div className="flex justify-between items-center">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
                 <div>
                   <CardTitle>Contactos</CardTitle>
                   <CardDescription>Administrar contactos de la empresa</CardDescription>
                 </div>
               <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
                 <DialogTrigger asChild>
-                  <Button size="sm">
+                  <Button size="sm" className="w-full sm:w-auto">
                     <Plus className="h-4 w-4 mr-2" />
-                    Agregar
+                    Agregar Contacto
                   </Button>
                 </DialogTrigger>
-                <DialogContent>
+                <DialogContent className="sm:max-w-md">
                   <form onSubmit={handleAddContact}>
                     <DialogHeader>
                       <DialogTitle>Agregar Contacto</DialogTitle>
@@ -576,8 +615,16 @@ export default function ClientDetailPage() {
                         <Label htmlFor="isPrimary">Contacto Principal</Label>
                       </div>
                     </div>
-                    <DialogFooter>
-                      <Button type="submit">Agregar Contacto</Button>
+                    <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
+                      <Button 
+                        type="button" 
+                        variant="outline" 
+                        onClick={() => setIsDialogOpen(false)}
+                        className="w-full sm:w-auto"
+                      >
+                        Cancelar
+                      </Button>
+                      <Button type="submit" className="w-full sm:w-auto">Agregar Contacto</Button>
                     </DialogFooter>
                   </form>
                 </DialogContent>
@@ -586,63 +633,89 @@ export default function ClientDetailPage() {
           </CardHeader>
           <CardContent>
             {client.type === "COMPANY" && client.contacts.length === 0 && (
-              <div className="text-sm text-amber-600 bg-amber-50 p-3 rounded-md mb-4">
+              <div className="text-sm text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 p-3 rounded-md mb-4 border border-amber-200 dark:border-amber-800">
                 Los clientes tipo empresa deben tener al menos un contacto
               </div>
             )}
-            <div className="space-y-3">
+            <div className="space-y-3 sm:space-y-4">
               {client.contacts.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Aún no hay contactos</p>
               ) : (
                 client.contacts.map((contact) => (
                   <div
                     key={contact.id}
-                    className="flex items-start justify-between p-3 border rounded-lg"
+                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3 sm:p-4 border rounded-lg hover:bg-muted/50 transition-colors"
                   >
-                    <div className="space-y-1 flex-1">
+                    <div className="space-y-1 flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="font-medium">{contact.name}</p>
                         {contact.isPrimary && (
-                          <Badge variant="default" className="text-xs">Principal</Badge>
+                          <Badge variant="default" className="text-xs shrink-0">Principal</Badge>
                         )}
                         {contact.userId && (
                           contact.accessRevokedAt ? (
-                            <Badge variant="error" className="text-xs">Acceso Revocado</Badge>
+                            <Badge variant="error" className="text-xs shrink-0">Acceso Revocado</Badge>
                           ) : (
-                            <Badge variant="default" className="text-xs bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">Activo</Badge>
+                            <Badge variant="success" className="text-xs shrink-0">Activo</Badge>
                           )
                         )}
                         {!contact.userId && contact.email && (
-                          <Badge variant="default" className="text-xs">Sin Acceso</Badge>
+                          <Badge variant="warning" className="text-xs shrink-0">Sin Acceso</Badge>
                         )}
                       </div>
-                      {contact.email && (
-                        <p className="text-sm text-gray-600 flex items-center gap-2">
-                          <Mail className="h-3 w-3" />
-                          {contact.email}
-                        </p>
-                      )}
-                      {contact.phone && (
-                        <p className="text-sm text-gray-600 flex items-center gap-2">
-                          <Phone className="h-3 w-3" />
-                          {contact.phone}
-                        </p>
-                      )}
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-sm text-muted-foreground">
+                        {contact.email && (
+                          <span className="flex items-center gap-1.5">
+                            <Mail className="h-3.5 w-3.5" />
+                            {contact.email}
+                          </span>
+                        )}
+                        {contact.phone && (
+                          <span className="flex items-center gap-1.5">
+                            <Phone className="h-3.5 w-3.5" />
+                            {contact.phone}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex gap-1 flex-wrap">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       {contact.userId ? (
                         <>
-                          {!contact.isPrimary && !contact.accessRevokedAt && (
+                          {contact.accessRevokedAt ? (
                             <Button
-                              variant="outline"
                               size="sm"
-                              onClick={() => handleRevokeAccess(contact.id)}
+                              onClick={() => handleGrantAccess(contact.id)}
                               disabled={actionLoading === contact.id}
-                              title="Revocar acceso al portal"
+                              title="Restaurar acceso al portal"
                             >
-                              <UserX className="h-4 w-4 mr-1" />
-                              Revocar
+                              <RefreshCw className="h-4 w-4 mr-1.5" />
+                              Restaurar
                             </Button>
+                          ) : (
+                            <>
+                              {!contact.isPrimary && (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => openRevokeAccessDialog(contact.id)}
+                                  disabled={actionLoading === contact.id}
+                                  title="Revocar acceso al portal"
+                                >
+                                  <UserX className="h-4 w-4 mr-1.5" />
+                                  Revocar
+                                </Button>
+                              )}
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleResetPassword(contact.id)}
+                                disabled={actionLoading === contact.id}
+                                title="Reiniciar contraseña"
+                              >
+                                <Key className="h-4 w-4 mr-1.5" />
+                                Reiniciar
+                              </Button>
+                            </>
                           )}
                         </>
                       ) : (
@@ -654,7 +727,7 @@ export default function ClientDetailPage() {
                               disabled={actionLoading === contact.id}
                               title="Conceder acceso al portal"
                             >
-                              <UserCheck className="h-4 w-4 mr-1" />
+                              <UserCheck className="h-4 w-4 mr-1.5" />
                               Conceder Acceso
                             </Button>
                           )}
@@ -662,19 +735,21 @@ export default function ClientDetailPage() {
                       )}
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="icon"
                         onClick={() => openEditContactDialog(contact)}
                         title="Editar contacto"
+                        className="h-8 w-8"
                       >
                         <Edit className="h-4 w-4" />
                       </Button>
                       <Button
                         variant="ghost"
-                        size="sm"
+                        size="icon"
                         onClick={() => openDeleteContactDialog(contact.id)}
                         title="Eliminar contacto"
+                        className="h-8 w-8 text-destructive hover:text-destructive"
                       >
-                        <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                        <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
                   </div>
@@ -754,15 +829,16 @@ export default function ClientDetailPage() {
                 <Label htmlFor="editIsPrimary">Contacto Principal</Label>
               </div>
             </div>
-            <DialogFooter>
+            <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setIsEditContactDialogOpen(false)}
+                className="w-full sm:w-auto"
               >
                 Cancelar
               </Button>
-              <Button type="submit">Actualizar Contacto</Button>
+              <Button type="submit" className="w-full sm:w-auto">Actualizar Contacto</Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -770,19 +846,39 @@ export default function ClientDetailPage() {
 
       {/* Delete Contact Confirmation Dialog */}
       <Dialog open={isDeleteContactDialogOpen} onOpenChange={setIsDeleteContactDialogOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Eliminar Contacto</DialogTitle>
             <DialogDescription>
-              ¿Estás seguro de que deseas eliminar este contacto?
+              ¿Estás seguro de que deseas eliminar este contacto? Esta acción no se puede deshacer.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsDeleteContactDialogOpen(false)}>
+          <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
+            <Button variant="outline" onClick={() => setIsDeleteContactDialogOpen(false)} className="w-full sm:w-auto">
               Cancelar
             </Button>
-            <Button variant="destructive" onClick={handleDeleteContact}>
+            <Button variant="destructive" onClick={handleDeleteContact} className="w-full sm:w-auto">
               Eliminar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Revoke Access Confirmation Dialog */}
+      <Dialog open={isRevokeAccessDialogOpen} onOpenChange={setIsRevokeAccessDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Revocar Acceso</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que deseas revocar el acceso a este contacto? Ya no podrá iniciar sesión en el portal.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-col-reverse sm:flex-row gap-2">
+            <Button variant="outline" onClick={() => setIsRevokeAccessDialogOpen(false)} className="w-full sm:w-auto">
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={handleRevokeAccess} className="w-full sm:w-auto">
+              Revocar Acceso
             </Button>
           </DialogFooter>
         </DialogContent>

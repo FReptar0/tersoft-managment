@@ -16,7 +16,9 @@ export async function GET() {
         deletedAt: null,
       },
       include: {
-        contacts: true,
+        contacts: {
+          where: { deletedAt: null },
+        },
         projects: {
           where: {
             deletedAt: null,

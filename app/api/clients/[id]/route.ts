@@ -18,7 +18,9 @@ export async function GET(
     const client = await prisma.client.findUnique({
       where: { id },
       include: {
-        contacts: true,
+        contacts: {
+          where: { deletedAt: null },
+        },
         projects: true,
       },
     })
@@ -60,7 +62,9 @@ export async function PUT(
         type,
       },
       include: {
-        contacts: true,
+        contacts: {
+          where: { deletedAt: null },
+        },
       },
     })
 
@@ -80,7 +84,9 @@ export async function PUT(
     const updatedClient = await prisma.client.findUnique({
       where: { id },
       include: {
-        contacts: true,
+        contacts: {
+          where: { deletedAt: null },
+        },
       },
     })
 

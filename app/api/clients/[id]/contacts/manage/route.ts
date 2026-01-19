@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requireAuth } from "@/lib/auth-utils"
 import bcrypt from "bcryptjs"
-import { sendAccessGrantedEmail } from "@/lib/email"
+import { sendAccessGrantedEmail, sendPasswordResetEmail } from "@/lib/email"
 
 // Grant access to a contact (create user account)
 export async function POST(
@@ -42,10 +42,10 @@ export async function POST(
       )
     }
 
-    // Check if contact already has user account
-    if (contact.userId) {
+    // Check if contact already has active access
+    if (contact.userId && !contact.accessRevokedAt) {
       return NextResponse.json(
-        { error: "Contact already has access" },
+        { error: "Contact already has active access" },
         { status: 400 }
       )
     }
@@ -54,30 +54,49 @@ export async function POST(
     const temporaryPassword = Math.random().toString(36).slice(-8)
     const hashedPassword = await bcrypt.hash(temporaryPassword, 10)
 
-    // Create user account
-    const user = await prisma.user.create({
-      data: {
-        email: contact.email,
-        name: contact.name,
-        password: hashedPassword,
-        role: "CLIENT",
-        mustChangePassword: true,
-      }
-    })
+    let userId: string
 
-    // Link contact to user
+    // If user account exists (was revoked), re-grant access and reset password
+    if (contact.userId) {
+      // Update existing user with new password
+      await prisma.user.update({
+        where: { id: contact.userId },
+        data: {
+          password: hashedPassword,
+          mustChangePassword: true,
+          email: contact.email, // Update email in case it changed
+          name: contact.name, // Update name in case it changed
+        }
+      })
+      userId = contact.userId
+    } else {
+      // Create new user account
+      const user = await prisma.user.create({
+        data: {
+          email: contact.email,
+          name: contact.name,
+          password: hashedPassword,
+          role: "CLIENT",
+          mustChangePassword: true,
+        }
+      })
+      userId = user.id
+    }
+
+    // Update contact to grant/re-grant access
     await prisma.clientContact.update({
       where: { id: contactId },
       data: {
-        userId: user.id,
+        userId,
         accessGrantedAt: new Date(),
         accessRevokedAt: null,
       }
     })
 
-    // Send welcome email with temporary password
+    // Send welcome/restore email with temporary password
+    const isRegranting = contact.userId !== null
     try {
-      await sendAccessGrantedEmail(contact.email, contact.name, temporaryPassword)
+      await sendAccessGrantedEmail(contact.email, contact.name, temporaryPassword, isRegranting)
     } catch (emailError) {
       console.error("Error sending access granted email:", emailError)
       // Don't fail the request if email fails
@@ -91,6 +110,88 @@ export async function POST(
     console.error("Error granting access:", error)
     return NextResponse.json(
       { error: "Failed to grant access" },
+      { status: 500 }
+    )
+  }
+}
+
+// Reset password for a contact
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const authResult = await requireAuth(["CLIENT", "SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+    }
+    const { session } = authResult
+
+    const { id: clientId } = await params
+
+    // For CLIENT role, verify user is primary contact of this client
+    if (session?.user?.role === "CLIENT") {
+      if (session.user.clientId !== clientId || !session.user.isPrimaryContact) {
+        return NextResponse.json(
+          { error: "Only primary contacts can reset passwords" },
+          { status: 403 }
+        )
+      }
+    }
+
+    const { contactId } = await request.json()
+
+    // Get contact
+    const contact = await prisma.clientContact.findUnique({
+      where: { id: contactId, clientId },
+      include: {
+        user: true
+      }
+    })
+
+    if (!contact || !contact.email) {
+      return NextResponse.json(
+        { error: "Contact not found or has no email" },
+        { status: 400 }
+      )
+    }
+
+    if (!contact.userId || contact.accessRevokedAt) {
+      return NextResponse.json(
+        { error: "Contact does not have active access" },
+        { status: 400 }
+      )
+    }
+
+    // Generate new temporary password
+    const temporaryPassword = Math.random().toString(36).slice(-8)
+    const hashedPassword = await bcrypt.hash(temporaryPassword, 10)
+
+    // Update user password
+    await prisma.user.update({
+      where: { id: contact.userId },
+      data: {
+        password: hashedPassword,
+        mustChangePassword: true,
+      }
+    })
+
+    // Send password reset email
+    try {
+      await sendPasswordResetEmail(contact.email, contact.name, temporaryPassword)
+    } catch (emailError) {
+      console.error("Error sending password reset email:", emailError)
+      // Don't fail the request if email fails
+    }
+
+    return NextResponse.json({
+      message: "Password reset successfully",
+      temporaryPassword // Return to show in UI
+    })
+  } catch (error) {
+    console.error("Error resetting password:", error)
+    return NextResponse.json(
+      { error: "Failed to reset password" },
       { status: 500 }
     )
   }
