@@ -82,6 +82,7 @@ function daysBetween(start: Date, end: Date): number {
  */
 export function calculateCriticalPath(tasks: TaskNode[]): CriticalPathResult {
   // Filter out tasks without dates - they can't participate in critical path
+  // Also filter out tasks with negative duration (end date before start date)
   const validTasks = tasks.filter((t) => t.startDate && t.endDate && t.duration > 0)
 
   if (validTasks.length === 0) {
@@ -96,8 +97,15 @@ export function calculateCriticalPath(tasks: TaskNode[]): CriticalPathResult {
 
   // Step 1: Build task map for quick lookup
   const taskMap = new Map(validTasks.map((t) => [t.id, t]))
+  const validTaskIds = new Set(validTasks.map((t) => t.id))
 
-  // Step 2: Forward Pass - Calculate Early Start/Finish
+  // Step 2: Clean up dependencies - remove references to invalid tasks
+  validTasks.forEach((task) => {
+    task.predecessors = task.predecessors.filter((pred) => validTaskIds.has(pred.id))
+    task.successors = task.successors.filter((succ) => validTaskIds.has(succ.id))
+  })
+
+  // Step 3: Forward Pass - Calculate Early Start/Finish
   const ES = new Map<string, Date>()
   const EF = new Map<string, Date>()
 
@@ -170,12 +178,12 @@ export function calculateCriticalPath(tasks: TaskNode[]): CriticalPathResult {
   // Calculate early dates for all tasks
   validTasks.forEach((t) => calculateEarlyDates(t.id))
 
-  // Step 3: Determine project end date (max EF of all tasks)
+  // Step 4: Determine project end date (max EF of all tasks)
   const projectEndDate = new Date(Math.max(...Array.from(EF.values()).map((d) => d.getTime())))
 
   const projectStartDate = new Date(Math.min(...Array.from(ES.values()).map((d) => d.getTime())))
 
-  // Step 4: Backward Pass - Calculate Late Start/Finish
+  // Step 5: Backward Pass - Calculate Late Start/Finish
   const LS = new Map<string, Date>()
   const LF = new Map<string, Date>()
 
@@ -245,7 +253,7 @@ export function calculateCriticalPath(tasks: TaskNode[]): CriticalPathResult {
   // Calculate late dates for all tasks
   validTasks.forEach((t) => calculateLateDates(t.id))
 
-  // Step 5: Calculate Slack and Identify Critical Path
+  // Step 6: Calculate Slack and Identify Critical Path
   const taskMetrics: Record<string, TaskMetrics> = {}
   const criticalPath: string[] = []
 
