@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Users as UsersIcon, Plus, Pencil, Trash2, Loader2 } from "lucide-react"
+import { Users as UsersIcon, Plus, Pencil, Trash2, Loader2, Key } from "lucide-react"
 import { toast } from "sonner"
 import { useSession } from "next-auth/react"
 import { LoadingSpinner } from "@/components/loading-spinner"
@@ -63,6 +63,8 @@ export default function UsersPage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false)
+  const [isResetPasswordDialogOpen, setIsResetPasswordDialogOpen] = useState(false)
+  const [isResettingPassword, setIsResettingPassword] = useState(false)
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [searchTerm, setSearchTerm] = useState("")
@@ -275,6 +277,48 @@ export default function UsersPage() {
     }
   }
 
+  const openResetPasswordDialog = (user: User) => {
+    setSelectedUser(user)
+    setIsResetPasswordDialogOpen(true)
+  }
+
+  const handleResetPassword = async () => {
+    if (!selectedUser) return
+
+    setIsResettingPassword(true)
+    try {
+      const response = await fetch(`/api/users/${selectedUser.id}/reset-password`, {
+        method: "POST",
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        setIsResetPasswordDialogOpen(false)
+        setSelectedUser(null)
+
+        if (data.emailSent) {
+          toast.success(
+            `Contraseña restablecida exitosamente. Se ha enviado un correo a ${selectedUser.email} con las nuevas credenciales.`,
+            { duration: 5000 }
+          )
+        } else {
+          toast.warning(
+            `Contraseña restablecida, pero hubo un error al enviar el correo. Por favor, contacta al usuario directamente.`,
+            { duration: 7000 }
+          )
+        }
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al restablecer contraseña")
+      }
+    } catch (error) {
+      console.error("Error resetting password:", error)
+      toast.error("Ocurrió un error al restablecer la contraseña")
+    } finally {
+      setIsResettingPassword(false)
+    }
+  }
+
   const canCreateUsers = session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
   const canEditUser = (user: User) => {
     // SUPERADMIN cannot be edited by anyone (there's only one)
@@ -292,6 +336,28 @@ export default function UsersPage() {
     if (session?.user?.role === "SUPERADMIN") return true // SUPERADMIN can delete anyone except SUPERADMIN
     if (session?.user?.role === "ADMIN") return user.role !== "ADMIN" // ADMIN can't delete other ADMIN users
     if (session?.user?.role === "SUPERVISOR") return user.role === "CONSULTANT"
+    return false
+  }
+  const canResetPassword = (user: User) => {
+    // SUPERADMIN password cannot be reset
+    if (user.role === "SUPERADMIN") return false
+
+    // Cannot reset your own password (should use change password)
+    if (user.id === session?.user?.id) return false
+
+    // SUPERADMIN can reset anyone's password (except another SUPERADMIN)
+    if (session?.user?.role === "SUPERADMIN") return true
+
+    // ADMIN can reset SUPERVISOR and CONSULTANT passwords
+    if (session?.user?.role === "ADMIN") {
+      return user.role === "SUPERVISOR" || user.role === "CONSULTANT"
+    }
+
+    // SUPERVISOR can reset CONSULTANT passwords only
+    if (session?.user?.role === "SUPERVISOR") {
+      return user.role === "CONSULTANT"
+    }
+
     return false
   }
   const availableRoles = session?.user?.role === "SUPERADMIN"
@@ -593,6 +659,17 @@ export default function UsersPage() {
                     </TableCell>
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-2">
+                        {canResetPassword(user) && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openResetPasswordDialog(user)}
+                            title="Restablecer contraseña"
+                            disabled={isResettingPassword}
+                          >
+                            <Key className="h-4 w-4 text-blue-600" />
+                          </Button>
+                        )}
                         {canDeleteUser(user) && (
                           <Button
                             variant="ghost"
@@ -693,21 +770,39 @@ export default function UsersPage() {
                     </div>
 
                     {/* Actions */}
-                    {canDeleteUser(user) && (
-                      <div className="flex items-center justify-end gap-2 pt-2 border-t">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            openDeleteDialog(user)
-                          }}
-                          title="Eliminar usuario"
-                          className="w-full sm:w-auto"
-                        >
-                          <Trash2 className="h-4 w-4 text-red-600 mr-2" />
-                          Eliminar
-                        </Button>
+                    {(canResetPassword(user) || canDeleteUser(user)) && (
+                      <div className="flex flex-col sm:flex-row items-stretch gap-2 pt-3 border-t">
+                        {canResetPassword(user) && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openResetPasswordDialog(user)
+                            }}
+                            title="Restablecer contraseña"
+                            disabled={isResettingPassword}
+                            className="w-full"
+                          >
+                            <Key className="h-4 w-4 mr-2" />
+                            Restablecer Contraseña
+                          </Button>
+                        )}
+                        {canDeleteUser(user) && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openDeleteDialog(user)
+                            }}
+                            title="Eliminar usuario"
+                            className="w-full text-red-600 hover:text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-4 w-4 mr-2" />
+                            Eliminar
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -733,15 +828,15 @@ export default function UsersPage() {
       )}
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent>
-          <form onSubmit={handleSubmit}>
+        <DialogContent className="sm:max-w-[500px]">
+          <form onSubmit={handleSubmit} className="flex flex-col h-full">
             <DialogHeader>
               <DialogTitle>Crear Nuevo Usuario</DialogTitle>
               <DialogDescription>
                 Agregar un nuevo {session?.user?.role === "ADMIN" ? "supervisor o consultor" : "consultor"} al sistema
               </DialogDescription>
             </DialogHeader>
-            <div className="space-y-4 py-4">
+            <div className="space-y-4 py-4 overflow-y-auto flex-1 -mx-6 px-6">
               <Alert variant="info">
                 <strong>Nota:</strong> Se generará automáticamente una contraseña temporal que se enviará al correo del usuario.
                 El usuario deberá cambiarla en su primer inicio de sesión.
@@ -849,15 +944,15 @@ export default function UsersPage() {
 
       {/* Edit User Dialog */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent>
-          <form onSubmit={handleEditSubmit}>
+        <DialogContent className="sm:max-w-[500px]">
+          <form onSubmit={handleEditSubmit} className="flex flex-col h-full">
             <DialogHeader>
               <DialogTitle>Editar Usuario</DialogTitle>
               <DialogDescription>
                 Actualizar la información del usuario
               </DialogDescription>
             </DialogHeader>
-            <div className="space-y-4 py-4">
+            <div className="space-y-4 py-4 overflow-y-auto flex-1 -mx-6 px-6">
               <div className="space-y-2">
                 <Label htmlFor="edit-name">Nombre Completo *</Label>
                 <Input
@@ -979,14 +1074,14 @@ export default function UsersPage() {
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle>Eliminar Usuario</DialogTitle>
             <DialogDescription>
               Esta acción eliminará permanentemente este usuario y todos sus datos asociados.
             </DialogDescription>
           </DialogHeader>
-          <div className="py-4">
+          <div className="py-4 overflow-y-auto flex-1 -mx-6 px-6">
             {selectedUser && (
               <>
                 <Alert variant="warning">
@@ -1018,14 +1113,14 @@ export default function UsersPage() {
 
       {/* Bulk Delete Confirmation Dialog */}
       <Dialog open={isBulkDeleteDialogOpen} onOpenChange={setIsBulkDeleteDialogOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
             <DialogTitle>Eliminar Múltiples Usuarios</DialogTitle>
             <DialogDescription>
               Esta acción eliminará permanentemente {selectedIds.size} usuario{selectedIds.size !== 1 ? 's' : ''} y todos sus datos asociados.
             </DialogDescription>
           </DialogHeader>
-          <div className="py-4">
+          <div className="py-4 overflow-y-auto flex-1 -mx-6 px-6">
             <Alert variant="warning">
               <strong>Advertencia:</strong> Esta acción no se puede deshacer. Se eliminarán:
               <ul className="list-disc ml-5 mt-2">
@@ -1041,6 +1136,68 @@ export default function UsersPage() {
             </Button>
             <Button type="button" variant="destructive" onClick={handleBulkDelete}>
               Eliminar {selectedIds.size} Usuario{selectedIds.size !== 1 ? 's' : ''}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reset Password Confirmation Dialog */}
+      <Dialog open={isResetPasswordDialogOpen} onOpenChange={setIsResetPasswordDialogOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Restablecer Contraseña</DialogTitle>
+            <DialogDescription>
+              Se generará una nueva contraseña temporal para este usuario.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 overflow-y-auto flex-1 -mx-6 px-6">
+            {selectedUser && (
+              <>
+                <Alert variant="info">
+                  <strong>Información:</strong> Al confirmar esta acción:
+                  <ul className="list-disc ml-5 mt-2">
+                    <li>Se generará automáticamente una contraseña temporal segura</li>
+                    <li>Se enviará un correo electrónico a <strong>{selectedUser.email}</strong> con las nuevas credenciales</li>
+                    <li>El usuario deberá cambiar la contraseña en su próximo inicio de sesión</li>
+                    <li>La contraseña actual dejará de funcionar inmediatamente</li>
+                  </ul>
+                </Alert>
+                <div className="mt-4 p-4 bg-muted rounded-lg space-y-2">
+                  <p className="text-sm font-medium">Usuario a restablecer:</p>
+                  <div className="space-y-1">
+                    <p className="text-sm"><strong>Nombre:</strong> {selectedUser.name}</p>
+                    <p className="text-sm"><strong>Email:</strong> {selectedUser.email}</p>
+                    <p className="text-sm"><strong>Rol:</strong> {selectedUser.role}</p>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setIsResetPasswordDialogOpen(false)
+                setSelectedUser(null)
+              }}
+              disabled={isResettingPassword}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={handleResetPassword}
+              disabled={isResettingPassword}
+            >
+              {isResettingPassword ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Restableciendo...
+                </>
+              ) : (
+                "Confirmar Restablecimiento"
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

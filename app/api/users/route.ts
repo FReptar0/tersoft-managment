@@ -19,15 +19,15 @@ export async function GET() {
     }
 
     // Build where clause based on role
-    // SUPERADMIN can see all users including other SUPERADMIN
-    // ADMIN can see all users except SUPERADMIN
-    // SUPERVISOR can only see CONSULTANT users
-    // Filter out soft-deleted users
+    // SUPERADMIN can see all internal users (ADMIN, SUPERVISOR, CONSULTANT) - not CLIENT
+    // ADMIN can see SUPERVISOR and CONSULTANT - not SUPERADMIN or CLIENT
+    // SUPERVISOR can only see CONSULTANT users - not CLIENT
+    // Filter out soft-deleted users and CLIENT role (managed separately via clients page)
     const whereClause = session.user.role === "SUPERADMIN"
-      ? { deletedAt: null } // SUPERADMIN sees all non-deleted users
+      ? { deletedAt: null, role: { notIn: [UserRole.CLIENT] } } // SUPERADMIN sees all except CLIENT
       : session.user.role === "ADMIN"
-      ? { role: { not: UserRole.SUPERADMIN }, deletedAt: null } // ADMIN sees all except SUPERADMIN
-      : { role: UserRole.CONSULTANT, deletedAt: null } // SUPERVISOR only sees CONSULTANT
+      ? { role: { notIn: [UserRole.SUPERADMIN, UserRole.CLIENT] }, deletedAt: null } // ADMIN sees all except SUPERADMIN and CLIENT
+      : { role: UserRole.CONSULTANT, deletedAt: null } // SUPERVISOR only sees CONSULTANT (not CLIENT)
 
     const users = await prisma.user.findMany({
       where: whereClause,
