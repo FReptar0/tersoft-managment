@@ -79,7 +79,7 @@ export function AddDependencyDialog({
 }: AddDependencyDialogProps) {
   const [predecessorId, setPredecessorId] = useState("")
   const [dependencyType, setDependencyType] = useState("FINISH_TO_START")
-  const [lagDays, setLagDays] = useState(0)
+  const [lagDays, setLagDays] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
@@ -172,13 +172,13 @@ export function AddDependencyDialog({
         predecessorId,
         dependentId: task.id,
         dependencyType,
-        lagDays,
+        lagDays: parseInt(lagDays) || 0,
       })
       onClose()
       // Reset form
       setPredecessorId("")
       setDependencyType("FINISH_TO_START")
-      setLagDays(0)
+      setLagDays("")
       setSearchQuery("")
       setStatusFilter("all")
     } catch (error) {
@@ -209,9 +209,9 @@ export function AddDependencyDialog({
             <Label htmlFor="predecessor">Tarea Predecesora *</Label>
             
             {/* Filters Row */}
-            <div className="flex gap-2 mb-2">
+            <div className="grid grid-cols-2 gap-2 mb-2">
               <Select value={groupBy} onValueChange={(v) => setGroupBy(v as GroupBy)}>
-                <SelectTrigger className="w-[140px]">
+                <SelectTrigger className="w-full">
                   <SelectValue placeholder="Agrupar por" />
                 </SelectTrigger>
                 <SelectContent>
@@ -222,8 +222,8 @@ export function AddDependencyDialog({
               </Select>
 
               <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
-                <SelectTrigger className="w-[140px]">
-                  <Filter className="h-4 w-4 mr-2" />
+                <SelectTrigger className="w-full">
+                  <Filter className="h-4 w-4 mr-2 shrink-0" />
                   <SelectValue placeholder="Filtrar" />
                 </SelectTrigger>
                 <SelectContent>
@@ -256,7 +256,7 @@ export function AddDependencyDialog({
                   <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-[500px] p-0" align="start">
+              <PopoverContent className="w-[calc(100vw-3rem)] sm:w-[500px] p-0" align="start">
                 <Command shouldFilter={false}>
                   <CommandInput
                     placeholder="Buscar por nombre o código WBS..."
@@ -338,40 +338,40 @@ export function AddDependencyDialog({
           <div className="space-y-2">
             <Label htmlFor="dependency-type">Tipo de Dependencia</Label>
             <Select value={dependencyType} onValueChange={setDependencyType}>
-              <SelectTrigger id="dependency-type">
+              <SelectTrigger id="dependency-type" className="w-full !h-11 py-3">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="FINISH_TO_START">
-                  <div>
-                    <div className="font-medium">Fin a Inicio (FS)</div>
-                    <div className="text-xs text-muted-foreground">
-                      La más común - Esta tarea inicia cuando la predecesora termina
-                    </div>
+              <SelectContent className="max-w-[calc(100vw-3rem)] sm:max-w-none">
+                <SelectItem value="FINISH_TO_START" textValue="Fin a Inicio (FS)">
+                  <div className="flex flex-col">
+                    <span className="font-medium">Fin a Inicio (FS)</span>
+                    <span className="text-xs text-muted-foreground">
+                      La más común - Inicia cuando la predecesora termina
+                    </span>
                   </div>
                 </SelectItem>
-                <SelectItem value="START_TO_START">
-                  <div>
-                    <div className="font-medium">Inicio a Inicio (SS)</div>
-                    <div className="text-xs text-muted-foreground">
+                <SelectItem value="START_TO_START" textValue="Inicio a Inicio (SS)">
+                  <div className="flex flex-col">
+                    <span className="font-medium">Inicio a Inicio (SS)</span>
+                    <span className="text-xs text-muted-foreground">
                       Ambas tareas inician al mismo tiempo
-                    </div>
+                    </span>
                   </div>
                 </SelectItem>
-                <SelectItem value="FINISH_TO_FINISH">
-                  <div>
-                    <div className="font-medium">Fin a Fin (FF)</div>
-                    <div className="text-xs text-muted-foreground">
+                <SelectItem value="FINISH_TO_FINISH" textValue="Fin a Fin (FF)">
+                  <div className="flex flex-col">
+                    <span className="font-medium">Fin a Fin (FF)</span>
+                    <span className="text-xs text-muted-foreground">
                       Ambas tareas terminan al mismo tiempo
-                    </div>
+                    </span>
                   </div>
                 </SelectItem>
-                <SelectItem value="START_TO_FINISH">
-                  <div>
-                    <div className="font-medium">Inicio a Fin (SF)</div>
-                    <div className="text-xs text-muted-foreground">
-                      Poco común - Esta tarea termina cuando la predecesora inicia
-                    </div>
+                <SelectItem value="START_TO_FINISH" textValue="Inicio a Fin (SF)">
+                  <div className="flex flex-col">
+                    <span className="font-medium">Inicio a Fin (SF)</span>
+                    <span className="text-xs text-muted-foreground">
+                      Poco común - Termina cuando la predecesora inicia
+                    </span>
                   </div>
                 </SelectItem>
               </SelectContent>
@@ -384,7 +384,7 @@ export function AddDependencyDialog({
               id="lag-days"
               type="number"
               value={lagDays}
-              onChange={(e) => setLagDays(parseInt(e.target.value) || 0)}
+              onChange={(e) => setLagDays(e.target.value)}
               min={0}
               placeholder="0"
             />
