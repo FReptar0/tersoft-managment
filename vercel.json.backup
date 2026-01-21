@@ -11,10 +11,6 @@
     {
       "path": "/api/cron/executive-summary",
       "schedule": "0 9 * * 1"
-    },
-    {
-      "path": "/api/cron/test",
-      "schedule": "0 * * * *"
     }
   ]
 }
