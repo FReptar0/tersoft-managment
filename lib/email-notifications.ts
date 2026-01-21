@@ -42,6 +42,13 @@ export type SendTaskReminderEmailParams = {
   isDueToday: boolean
 }
 
+export type SendDailyTasksGroupedEmailParams = {
+  to: string
+  userName: string
+  dueTomorrowTasks: TaskWithRelations[]
+  dueTodayTasks: TaskWithRelations[]
+}
+
 export type SendWeeklySummaryEmailParams = {
   to: string
   userName: string
@@ -205,6 +212,194 @@ export async function sendTaskReminderEmail({
     return { success: true }
   } catch (error) {
     console.error("Error sending task reminder email:", error)
+    return { success: false, error }
+  }
+}
+
+// ============================================================================
+// DAILY TASKS GROUPED EMAIL (MULTIPLE TASKS IN ONE EMAIL)
+// ============================================================================
+
+/**
+ * Sends a daily reminder email with all tasks due tomorrow and today grouped together
+ * This prevents email spam by sending one email per user instead of one per task
+ */
+export async function sendDailyTasksGroupedEmail({
+  to,
+  userName,
+  dueTomorrowTasks,
+  dueTodayTasks,
+}: SendDailyTasksGroupedEmailParams): Promise<{ success: boolean; error?: unknown }> {
+  try {
+    const hasDueTomorrow = dueTomorrowTasks.length > 0
+    const hasDueToday = dueTodayTasks.length > 0
+
+    // Determine email subject and header
+    const subject = hasDueToday
+      ? `⚠️ Tienes ${dueTodayTasks.length} tarea${dueTodayTasks.length > 1 ? "s" : ""} que vence${dueTodayTasks.length > 1 ? "n" : ""} HOY`
+      : `📅 Recordatorio: ${dueTomorrowTasks.length} tarea${dueTomorrowTasks.length > 1 ? "s" : ""} vence${dueTomorrowTasks.length > 1 ? "n" : ""} mañana`
+
+    const tasksUrl = getTasksUrl()
+    const dashboardUrl = getDashboardUrl()
+
+    // Generate HTML for due today tasks
+    const dueTodayHtml = hasDueToday
+      ? dueTodayTasks
+          .map(
+            (task) => `
+        <tr style="border-bottom: 1px solid #eee; background-color: #fff3cd;">
+          <td style="padding: 12px 8px; vertical-align: top;">
+            <strong style="color: #333;">${task.name}</strong>
+            ${task.wbsCode ? `<br><span style="font-size: 12px; color: #999;">${task.wbsCode}</span>` : ""}
+          </td>
+          <td style="padding: 12px 8px; vertical-align: top; color: #666;">
+            ${task.project.name}
+          </td>
+          <td style="padding: 12px 8px; vertical-align: top;">
+            <span style="background-color: ${getPriorityBgColor(task.priority)}; color: ${getPriorityColor(task.priority)}; padding: 3px 8px; border-radius: 3px; font-size: 11px; font-weight: bold; white-space: nowrap;">
+              ${getPriorityLabel(task.priority)}
+            </span>
+          </td>
+          <td style="padding: 12px 8px; vertical-align: top;">
+            <span style="color: #666; font-size: 12px;">${getStatusLabel(task.status)}</span>
+          </td>
+        </tr>
+      `
+          )
+          .join("")
+      : ""
+
+    // Generate HTML for due tomorrow tasks
+    const dueTomorrowHtml = hasDueTomorrow
+      ? dueTomorrowTasks
+          .map(
+            (task) => `
+        <tr style="border-bottom: 1px solid #eee;">
+          <td style="padding: 12px 8px; vertical-align: top;">
+            <strong style="color: #333;">${task.name}</strong>
+            ${task.wbsCode ? `<br><span style="font-size: 12px; color: #999;">${task.wbsCode}</span>` : ""}
+          </td>
+          <td style="padding: 12px 8px; vertical-align: top; color: #666;">
+            ${task.project.name}
+          </td>
+          <td style="padding: 12px 8px; vertical-align: top;">
+            <span style="background-color: ${getPriorityBgColor(task.priority)}; color: ${getPriorityColor(task.priority)}; padding: 3px 8px; border-radius: 3px; font-size: 11px; font-weight: bold; white-space: nowrap;">
+              ${getPriorityLabel(task.priority)}
+            </span>
+          </td>
+          <td style="padding: 12px 8px; vertical-align: top;">
+            <span style="color: #666; font-size: 12px;">${getStatusLabel(task.status)}</span>
+          </td>
+        </tr>
+      `
+          )
+          .join("")
+      : ""
+
+    await resend.emails.send({
+      from: "Tersoft Management <noreply@tersoft.mx>",
+      to,
+      subject,
+      html: `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>${subject}</title>
+          </head>
+          <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 700px; margin: 0 auto; padding: 20px;">
+            <div style="background-color: #f4f4f4; padding: 20px; border-radius: 10px;">
+              <h1 style="color: #428BCA; margin-bottom: 10px;">📅 Recordatorio Diario de Tareas</h1>
+
+              <p>Hola <strong>${userName}</strong>,</p>
+
+              <p>Este es tu recordatorio diario de tareas próximas a vencer:</p>
+
+              ${hasDueToday ? `
+              <!-- Due Today Section -->
+              <div style="background-color: #fff; padding: 20px; border-radius: 5px; margin: 20px 0; border-left: 4px solid #dc3545;">
+                <h2 style="color: #dc3545; margin-top: 0; font-size: 16px; margin-bottom: 10px;">
+                  ⚠️ Tareas que Vencen HOY (${dueTodayTasks.length})
+                </h2>
+
+                <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                  <thead>
+                    <tr style="background-color: #f8f9fa; border-bottom: 2px solid #dee2e6;">
+                      <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Tarea</th>
+                      <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Proyecto</th>
+                      <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Prioridad</th>
+                      <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${dueTodayHtml}
+                  </tbody>
+                </table>
+              </div>
+              ` : ""}
+
+              ${hasDueTomorrow ? `
+              <!-- Due Tomorrow Section -->
+              <div style="background-color: #fff; padding: 20px; border-radius: 5px; margin: 20px 0; border-left: 4px solid #ffc107;">
+                <h2 style="color: #ffc107; margin-top: 0; font-size: 16px; margin-bottom: 10px;">
+                  📅 Tareas que Vencen Mañana (${dueTomorrowTasks.length})
+                </h2>
+
+                <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                  <thead>
+                    <tr style="background-color: #f8f9fa; border-bottom: 2px solid #dee2e6;">
+                      <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Tarea</th>
+                      <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Proyecto</th>
+                      <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Prioridad</th>
+                      <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${dueTomorrowHtml}
+                  </tbody>
+                </table>
+              </div>
+              ` : ""}
+
+              <!-- Summary Stats -->
+              <div style="background-color: #e7f3ff; border-left: 4px solid #428BCA; padding: 15px; margin: 20px 0;">
+                <p style="margin: 0; font-size: 14px;">
+                  <strong>Resumen:</strong>
+                  ${hasDueToday ? `<br><span style="color: #dc3545;">• Vencen hoy: ${dueTodayTasks.length}</span>` : ""}
+                  ${hasDueTomorrow ? `<br><span style="color: #ffc107;">• Vencen mañana: ${dueTomorrowTasks.length}</span>` : ""}
+                </p>
+              </div>
+
+              <p style="margin-top: 30px; text-align: center;">
+                <a href="${tasksUrl}"
+                   style="background-color: #428BCA; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; display: inline-block; font-weight: bold; margin-right: 10px;">
+                  Ver Mis Tareas
+                </a>
+                <a href="${dashboardUrl}"
+                   style="background-color: #6c757d; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; display: inline-block; font-weight: bold;">
+                  Ir al Dashboard
+                </a>
+              </p>
+
+              <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
+
+              <p style="color: #666; font-size: 12px; margin: 0;">
+                Este es un recordatorio automático del sistema de gestión de tareas.
+              </p>
+
+              <p style="color: #666; font-size: 12px; margin: 10px 0 0 0;">
+                © ${new Date().getFullYear()} Tersoft Management. Todos los derechos reservados.
+              </p>
+            </div>
+          </body>
+        </html>
+      `,
+    })
+
+    return { success: true }
+  } catch (error) {
+    console.error("Error sending daily tasks grouped email:", error)
     return { success: false, error }
   }
 }

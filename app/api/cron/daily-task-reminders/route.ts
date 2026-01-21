@@ -5,7 +5,7 @@ import {
   getDueTodayTasks,
   groupTasksByAssignee,
 } from "@/lib/cron-utils"
-import { sendTaskReminderEmail } from "@/lib/email-notifications"
+import { sendDailyTasksGroupedEmail } from "@/lib/email-notifications"
 
 /**
  * Daily Task Reminders Cron Job
@@ -17,9 +17,10 @@ import { sendTaskReminderEmail } from "@/lib/email-notifications"
  * This cron job:
  * 1. Queries tasks due tomorrow (day-before reminder)
  * 2. Queries tasks due today (due-date reminder)
- * 3. Sends individual email reminders to assignees
- * 4. Excludes CLIENT role users from notifications
- * 5. Logs results for monitoring
+ * 3. Groups tasks by assignee to send ONE email per user (not one per task)
+ * 4. Sends consolidated email with all user's tasks
+ * 5. Excludes CLIENT role users from notifications
+ * 6. Logs results for monitoring
  *
  * Security: Requires CRON_SECRET in Authorization header
  */
@@ -29,6 +30,7 @@ interface CronLogResult {
   timestamp: string
   dueTomorrowCount: number
   dueTodayCount: number
+  usersNotified: number
   emailsSent: number
   emailsFailed: number
   tasksProcessed: number
@@ -65,6 +67,7 @@ export async function GET(request: NextRequest) {
       timestamp: new Date().toISOString(),
       dueTomorrowCount: 0,
       dueTodayCount: 0,
+      usersNotified: 0,
       emailsSent: 0,
       emailsFailed: 0,
       tasksProcessed: 0,
@@ -104,37 +107,72 @@ export async function GET(request: NextRequest) {
     )
 
     // ========================================================================
-    // SEND REMINDERS FOR TASKS DUE TOMORROW
+    // GROUP TASKS BY ASSIGNEE
     // ========================================================================
-    for (const task of dueTomorrowTasks) {
-      // Skip if no assignee (shouldn't happen due to query filter, but safeguard)
-      if (!task.assignee) {
+    // Combine both task lists and group by user
+    const allTasks = [...dueTomorrowTasks, ...dueTodayTasks]
+    const tasksByUser = groupTasksByAssignee(allTasks)
+
+    logResult.usersNotified = tasksByUser.size
+
+    console.log(
+      JSON.stringify({
+        level: "info",
+        cronType: "daily-task-reminders",
+        timestamp: new Date().toISOString(),
+        message: "Tasks grouped by assignee",
+        usersNotified: logResult.usersNotified,
+      })
+    )
+
+    // ========================================================================
+    // SEND ONE CONSOLIDATED EMAIL PER USER
+    // ========================================================================
+    for (const [userId, userTasks] of tasksByUser) {
+      const user = userTasks[0].assignee
+
+      if (!user) {
         console.warn(
           JSON.stringify({
             level: "warn",
             cronType: "daily-task-reminders",
             timestamp: new Date().toISOString(),
-            message: "Task has no assignee, skipping",
-            taskId: task.id,
-            taskName: task.name,
+            message: "User not found for tasks, skipping",
+            userId,
+          })
+        )
+        continue
+      }
+
+      // Separate this user's tasks into tomorrow vs today
+      const userDueTomorrow = userTasks.filter((task) =>
+        dueTomorrowTasks.some((t) => t.id === task.id)
+      )
+      const userDueToday = userTasks.filter((task) =>
+        dueTodayTasks.some((t) => t.id === task.id)
+      )
+
+      // Skip if user has no tasks (shouldn't happen, but safeguard)
+      if (userDueTomorrow.length === 0 && userDueToday.length === 0) {
+        console.warn(
+          JSON.stringify({
+            level: "warn",
+            cronType: "daily-task-reminders",
+            timestamp: new Date().toISOString(),
+            message: "User has no tasks after filtering, skipping",
+            userId,
+            userName: user.name,
           })
         )
         continue
       }
 
       try {
-        const result = await sendTaskReminderEmail({
-          to: task.assignee.email,
-          taskName: task.name,
-          assigneeName: task.assignee.name,
-          projectName: task.project.name,
-          projectId: task.project.id,
-          endDate: task.endDate!,
-          status: task.status,
-          priority: task.priority,
-          wbsCode: task.wbsCode,
-          description: task.description,
-          isDueToday: false, // This is a "day before" reminder
+        const result = await sendDailyTasksGroupedEmail({
+          to: user.email,
+          userName: user.name,
+          dueTomorrowTasks: userDueTomorrow,
+          dueTodayTasks: userDueToday,
         })
 
         if (result.success) {
@@ -144,16 +182,18 @@ export async function GET(request: NextRequest) {
               level: "info",
               cronType: "daily-task-reminders",
               timestamp: new Date().toISOString(),
-              message: "Day-before reminder sent successfully",
-              taskId: task.id,
-              taskName: task.name,
-              email: task.assignee.email,
+              message: "Daily tasks reminder sent successfully",
+              userId,
+              userName: user.name,
+              email: user.email,
+              dueTomorrowCount: userDueTomorrow.length,
+              dueTodayCount: userDueToday.length,
             })
           )
         } else {
           logResult.emailsFailed++
           logResult.errors.push({
-            email: task.assignee.email,
+            email: user.email,
             error: result.error
               ? JSON.stringify(result.error)
               : "Unknown error",
@@ -163,10 +203,10 @@ export async function GET(request: NextRequest) {
               level: "error",
               cronType: "daily-task-reminders",
               timestamp: new Date().toISOString(),
-              message: "Failed to send day-before reminder",
-              taskId: task.id,
-              taskName: task.name,
-              email: task.assignee.email,
+              message: "Failed to send daily tasks reminder",
+              userId,
+              userName: user.name,
+              email: user.email,
               error: result.error,
             })
           )
@@ -174,7 +214,7 @@ export async function GET(request: NextRequest) {
       } catch (error) {
         logResult.emailsFailed++
         logResult.errors.push({
-          email: task.assignee.email,
+          email: user.email,
           error: error instanceof Error ? error.message : "Unknown error",
         })
         console.error(
@@ -182,103 +222,10 @@ export async function GET(request: NextRequest) {
             level: "error",
             cronType: "daily-task-reminders",
             timestamp: new Date().toISOString(),
-            message: "Exception while sending day-before reminder",
-            taskId: task.id,
-            taskName: task.name,
-            email: task.assignee.email,
-            error: error instanceof Error ? error.message : "Unknown error",
-            stack: error instanceof Error ? error.stack : undefined,
-          })
-        )
-      }
-
-      // Small delay between emails to avoid rate limiting (10ms)
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-
-    // ========================================================================
-    // SEND REMINDERS FOR TASKS DUE TODAY
-    // ========================================================================
-    for (const task of dueTodayTasks) {
-      // Skip if no assignee (shouldn't happen due to query filter, but safeguard)
-      if (!task.assignee) {
-        console.warn(
-          JSON.stringify({
-            level: "warn",
-            cronType: "daily-task-reminders",
-            timestamp: new Date().toISOString(),
-            message: "Task has no assignee, skipping",
-            taskId: task.id,
-            taskName: task.name,
-          })
-        )
-        continue
-      }
-
-      try {
-        const result = await sendTaskReminderEmail({
-          to: task.assignee.email,
-          taskName: task.name,
-          assigneeName: task.assignee.name,
-          projectName: task.project.name,
-          projectId: task.project.id,
-          endDate: task.endDate!,
-          status: task.status,
-          priority: task.priority,
-          wbsCode: task.wbsCode,
-          description: task.description,
-          isDueToday: true, // This is a "due today" reminder
-        })
-
-        if (result.success) {
-          logResult.emailsSent++
-          console.log(
-            JSON.stringify({
-              level: "info",
-              cronType: "daily-task-reminders",
-              timestamp: new Date().toISOString(),
-              message: "Due-today reminder sent successfully",
-              taskId: task.id,
-              taskName: task.name,
-              email: task.assignee.email,
-            })
-          )
-        } else {
-          logResult.emailsFailed++
-          logResult.errors.push({
-            email: task.assignee.email,
-            error: result.error
-              ? JSON.stringify(result.error)
-              : "Unknown error",
-          })
-          console.error(
-            JSON.stringify({
-              level: "error",
-              cronType: "daily-task-reminders",
-              timestamp: new Date().toISOString(),
-              message: "Failed to send due-today reminder",
-              taskId: task.id,
-              taskName: task.name,
-              email: task.assignee.email,
-              error: result.error,
-            })
-          )
-        }
-      } catch (error) {
-        logResult.emailsFailed++
-        logResult.errors.push({
-          email: task.assignee.email,
-          error: error instanceof Error ? error.message : "Unknown error",
-        })
-        console.error(
-          JSON.stringify({
-            level: "error",
-            cronType: "daily-task-reminders",
-            timestamp: new Date().toISOString(),
-            message: "Exception while sending due-today reminder",
-            taskId: task.id,
-            taskName: task.name,
-            email: task.assignee.email,
+            message: "Exception while sending daily tasks reminder",
+            userId,
+            userName: user.name,
+            email: user.email,
             error: error instanceof Error ? error.message : "Unknown error",
             stack: error instanceof Error ? error.stack : undefined,
           })
@@ -301,6 +248,7 @@ export async function GET(request: NextRequest) {
         summary: {
           dueTomorrowCount: logResult.dueTomorrowCount,
           dueTodayCount: logResult.dueTodayCount,
+          usersNotified: logResult.usersNotified,
           tasksProcessed: logResult.tasksProcessed,
           emailsSent: logResult.emailsSent,
           emailsFailed: logResult.emailsFailed,
@@ -316,6 +264,7 @@ export async function GET(request: NextRequest) {
       success: true,
       dueTomorrowCount: logResult.dueTomorrowCount,
       dueTodayCount: logResult.dueTodayCount,
+      usersNotified: logResult.usersNotified,
       tasksProcessed: logResult.tasksProcessed,
       emailsSent: logResult.emailsSent,
       emailsFailed: logResult.emailsFailed,
