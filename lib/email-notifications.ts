@@ -25,6 +25,60 @@ import {
 const resend = new Resend(process.env.RESEND_API_KEY)
 
 // ============================================================================
+// BATCH SENDING UTILITIES
+// ============================================================================
+
+/**
+ * Sends emails in batches to avoid rate limits
+ * Resend allows up to 100 emails per batch request
+ */
+export async function sendEmailBatch(
+  emails: Array<{
+    from: string
+    to: string
+    subject: string
+    html: string
+  }>
+): Promise<{ success: boolean; sent: number; failed: number; errors: any[] }> {
+  const BATCH_SIZE = 100
+  const results = {
+    success: true,
+    sent: 0,
+    failed: 0,
+    errors: [] as any[],
+  }
+
+  // Split emails into batches of 100
+  for (let i = 0; i < emails.length; i += BATCH_SIZE) {
+    const batch = emails.slice(i, i + BATCH_SIZE)
+
+    try {
+      // Resend batch API
+      await resend.batch.send(batch)
+      results.sent += batch.length
+
+      console.log(`Batch sent successfully: ${batch.length} emails`)
+    } catch (error) {
+      console.error("Batch send error:", error)
+      results.failed += batch.length
+      results.errors.push({
+        batchIndex: i / BATCH_SIZE,
+        count: batch.length,
+        error: error instanceof Error ? error.message : "Unknown error",
+      })
+      results.success = false
+    }
+
+    // Rate limiting: wait 500ms between batches (ensures < 2 req/s)
+    if (i + BATCH_SIZE < emails.length) {
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    }
+  }
+
+  return results
+}
+
+// ============================================================================
 // TYPE DEFINITIONS
 // ============================================================================
 
@@ -47,6 +101,13 @@ export type SendDailyTasksGroupedEmailParams = {
   userName: string
   dueTomorrowTasks: TaskWithRelations[]
   dueTodayTasks: TaskWithRelations[]
+}
+
+export type EmailData = {
+  from: string
+  to: string
+  subject: string
+  html: string
 }
 
 export type SendWeeklySummaryEmailParams = {
@@ -221,26 +282,25 @@ export async function sendTaskReminderEmail({
 // ============================================================================
 
 /**
- * Sends a daily reminder email with all tasks due tomorrow and today grouped together
- * This prevents email spam by sending one email per user instead of one per task
+ * Prepares daily reminder email data without sending
+ * Used for batch sending to avoid rate limits
  */
-export async function sendDailyTasksGroupedEmail({
+export function prepareDailyTasksGroupedEmail({
   to,
   userName,
   dueTomorrowTasks,
   dueTodayTasks,
-}: SendDailyTasksGroupedEmailParams): Promise<{ success: boolean; error?: unknown }> {
-  try {
-    const hasDueTomorrow = dueTomorrowTasks.length > 0
-    const hasDueToday = dueTodayTasks.length > 0
+}: SendDailyTasksGroupedEmailParams): EmailData {
+  const hasDueTomorrow = dueTomorrowTasks.length > 0
+  const hasDueToday = dueTodayTasks.length > 0
 
-    // Determine email subject and header
-    const subject = hasDueToday
-      ? `⚠️ Tienes ${dueTodayTasks.length} tarea${dueTodayTasks.length > 1 ? "s" : ""} que vence${dueTodayTasks.length > 1 ? "n" : ""} HOY`
-      : `📅 Recordatorio: ${dueTomorrowTasks.length} tarea${dueTomorrowTasks.length > 1 ? "s" : ""} vence${dueTomorrowTasks.length > 1 ? "n" : ""} mañana`
+  // Determine email subject and header
+  const subject = hasDueToday
+    ? `⚠️ Tienes ${dueTodayTasks.length} tarea${dueTodayTasks.length > 1 ? "s" : ""} que vence${dueTodayTasks.length > 1 ? "n" : ""} HOY`
+    : `📅 Recordatorio: ${dueTomorrowTasks.length} tarea${dueTomorrowTasks.length > 1 ? "s" : ""} vence${dueTomorrowTasks.length > 1 ? "n" : ""} mañana`
 
-    const tasksUrl = getTasksUrl()
-    const dashboardUrl = getDashboardUrl()
+  const tasksUrl = getTasksUrl()
+  const dashboardUrl = getDashboardUrl()
 
     // Generate HTML for due today tasks
     const dueTodayHtml = hasDueToday
@@ -296,7 +356,7 @@ export async function sendDailyTasksGroupedEmail({
           .join("")
       : ""
 
-    await resend.emails.send({
+    return {
       from: "Tersoft Management <noreply@tersoft.mx>",
       to,
       subject,
@@ -395,8 +455,29 @@ export async function sendDailyTasksGroupedEmail({
           </body>
         </html>
       `,
+    }
+}
+
+/**
+ * Sends a daily reminder email with all tasks due tomorrow and today grouped together
+ * This prevents email spam by sending one email per user instead of one per task
+ * @deprecated Use prepareDailyTasksGroupedEmail + sendEmailBatch instead
+ */
+export async function sendDailyTasksGroupedEmail({
+  to,
+  userName,
+  dueTomorrowTasks,
+  dueTodayTasks,
+}: SendDailyTasksGroupedEmailParams): Promise<{ success: boolean; error?: unknown }> {
+  try {
+    const emailData = prepareDailyTasksGroupedEmail({
+      to,
+      userName,
+      dueTomorrowTasks,
+      dueTodayTasks,
     })
 
+    await resend.emails.send(emailData)
     return { success: true }
   } catch (error) {
     console.error("Error sending daily tasks grouped email:", error)

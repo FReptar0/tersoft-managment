@@ -5,7 +5,11 @@ import {
   getDueTodayTasks,
   groupTasksByAssignee,
 } from "@/lib/cron-utils"
-import { sendDailyTasksGroupedEmail } from "@/lib/email-notifications"
+import {
+  prepareDailyTasksGroupedEmail,
+  sendEmailBatch,
+  type EmailData,
+} from "@/lib/email-notifications"
 
 /**
  * Daily Task Reminders Cron Job
@@ -126,8 +130,10 @@ export async function GET(request: NextRequest) {
     )
 
     // ========================================================================
-    // SEND ONE CONSOLIDATED EMAIL PER USER
+    // PREPARE ALL EMAILS (without sending yet)
     // ========================================================================
+    const emailsToSend: EmailData[] = []
+
     for (const [userId, userTasks] of tasksByUser) {
       const user = userTasks[0].assignee
 
@@ -167,74 +173,67 @@ export async function GET(request: NextRequest) {
         continue
       }
 
-      try {
-        const result = await sendDailyTasksGroupedEmail({
-          to: user.email,
+      // Prepare email data (don't send yet)
+      const emailData = prepareDailyTasksGroupedEmail({
+        to: user.email,
+        userName: user.name,
+        dueTomorrowTasks: userDueTomorrow,
+        dueTodayTasks: userDueToday,
+      })
+
+      emailsToSend.push(emailData)
+
+      console.log(
+        JSON.stringify({
+          level: "info",
+          cronType: "daily-task-reminders",
+          timestamp: new Date().toISOString(),
+          message: "Email prepared for user",
+          userId,
           userName: user.name,
-          dueTomorrowTasks: userDueTomorrow,
-          dueTodayTasks: userDueToday,
-        })
-
-        if (result.success) {
-          logResult.emailsSent++
-          console.log(
-            JSON.stringify({
-              level: "info",
-              cronType: "daily-task-reminders",
-              timestamp: new Date().toISOString(),
-              message: "Daily tasks reminder sent successfully",
-              userId,
-              userName: user.name,
-              email: user.email,
-              dueTomorrowCount: userDueTomorrow.length,
-              dueTodayCount: userDueToday.length,
-            })
-          )
-        } else {
-          logResult.emailsFailed++
-          logResult.errors.push({
-            email: user.email,
-            error: result.error
-              ? JSON.stringify(result.error)
-              : "Unknown error",
-          })
-          console.error(
-            JSON.stringify({
-              level: "error",
-              cronType: "daily-task-reminders",
-              timestamp: new Date().toISOString(),
-              message: "Failed to send daily tasks reminder",
-              userId,
-              userName: user.name,
-              email: user.email,
-              error: result.error,
-            })
-          )
-        }
-      } catch (error) {
-        logResult.emailsFailed++
-        logResult.errors.push({
           email: user.email,
-          error: error instanceof Error ? error.message : "Unknown error",
+          dueTomorrowCount: userDueTomorrow.length,
+          dueTodayCount: userDueToday.length,
         })
-        console.error(
-          JSON.stringify({
-            level: "error",
-            cronType: "daily-task-reminders",
-            timestamp: new Date().toISOString(),
-            message: "Exception while sending daily tasks reminder",
-            userId,
-            userName: user.name,
-            email: user.email,
-            error: error instanceof Error ? error.message : "Unknown error",
-            stack: error instanceof Error ? error.stack : undefined,
-          })
-        )
-      }
-
-      // Small delay between emails to avoid rate limiting (10ms)
-      await new Promise((resolve) => setTimeout(resolve, 10))
+      )
     }
+
+    // ========================================================================
+    // SEND ALL EMAILS IN BATCHES (avoid rate limits)
+    // ========================================================================
+    console.log(
+      JSON.stringify({
+        level: "info",
+        cronType: "daily-task-reminders",
+        timestamp: new Date().toISOString(),
+        message: "Sending emails in batches",
+        totalEmails: emailsToSend.length,
+      })
+    )
+
+    const batchResult = await sendEmailBatch(emailsToSend)
+
+    logResult.emailsSent = batchResult.sent
+    logResult.emailsFailed = batchResult.failed
+
+    if (batchResult.errors.length > 0) {
+      logResult.errors = batchResult.errors.map((err) => ({
+        email: `Batch ${err.batchIndex}`,
+        error: err.error,
+      }))
+    }
+
+    console.log(
+      JSON.stringify({
+        level: "info",
+        cronType: "daily-task-reminders",
+        timestamp: new Date().toISOString(),
+        message: "Batch sending completed",
+        emailsSent: batchResult.sent,
+        emailsFailed: batchResult.failed,
+        errors: batchResult.errors.length,
+      })
+    )
 
     // ========================================================================
     // LOG FINAL RESULTS
