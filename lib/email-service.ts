@@ -32,24 +32,24 @@ export async function sendWelcomeEmail({
     const roleName = roleNames[role as keyof typeof roleNames] || role
 
     await resend.emails.send({
-      from: "Tersoft Management <noreply@tersoft.mx>",
+      from: "Nexwork <noreply@nexwork.app>",
       to,
-      subject: "Bienvenido a Tersoft Management - Tus credenciales de acceso",
+      subject: "Bienvenido a Nexwork - Tus credenciales de acceso",
       html: `
         <!DOCTYPE html>
         <html>
           <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>Bienvenido a Tersoft Management</title>
+            <title>Bienvenido a Nexwork</title>
           </head>
           <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
             <div style="background-color: #f4f4f4; padding: 20px; border-radius: 10px;">
-              <h1 style="color: #428BCA; margin-bottom: 20px;">¡Bienvenido a Tersoft Management!</h1>
+              <h1 style="color: #428BCA; margin-bottom: 20px;">¡Bienvenido a Nexwork!</h1>
 
               <p>Hola <strong>${name}</strong>,</p>
 
-              <p>Se ha creado una cuenta para ti en Tersoft Management con el rol de <strong>${roleName}</strong>.</p>
+              <p>Se ha creado una cuenta para ti en Nexwork con el rol de <strong>${roleName}</strong>.</p>
 
               <div style="background-color: #fff; padding: 20px; border-radius: 5px; margin: 20px 0;">
                 <h2 style="color: #428BCA; margin-top: 0;">Tus credenciales de acceso:</h2>
@@ -80,7 +80,7 @@ export async function sendWelcomeEmail({
               </p>
 
               <p style="color: #666; font-size: 12px; margin: 10px 0 0 0;">
-                © ${new Date().getFullYear()} Tersoft Management. Todos los derechos reservados.
+                © ${new Date().getFullYear()} Nexwork. Todos los derechos reservados.
               </p>
             </div>
           </body>
@@ -120,9 +120,9 @@ export async function sendPasswordResetEmail({
     const roleName = roleNames[role as keyof typeof roleNames] || role
 
     await resend.emails.send({
-      from: "Tersoft Management <noreply@tersoft.mx>",
+      from: "Nexwork <noreply@nexwork.app>",
       to,
-      subject: "Tu contraseña ha sido restablecida - Tersoft Management",
+      subject: "Tu contraseña ha sido restablecida - Nexwork",
       html: `
         <!DOCTYPE html>
         <html>
@@ -137,7 +137,7 @@ export async function sendPasswordResetEmail({
 
               <p>Hola <strong>${name}</strong>,</p>
 
-              <p>Tu contraseña de Tersoft Management ha sido restablecida por un administrador.</p>
+              <p>Tu contraseña de Nexwork ha sido restablecida por un administrador.</p>
 
               <div style="background-color: #fff; padding: 20px; border-radius: 5px; margin: 20px 0;">
                 <h2 style="color: #428BCA; margin-top: 0;">Tu nueva contraseña temporal:</h2>
@@ -165,7 +165,7 @@ export async function sendPasswordResetEmail({
               </p>
 
               <p style="color: #666; font-size: 12px; margin: 10px 0 0 0;">
-                © ${new Date().getFullYear()} Tersoft Management. Todos los derechos reservados.
+                © ${new Date().getFullYear()} Nexwork. Todos los derechos reservados.
               </p>
             </div>
           </body>

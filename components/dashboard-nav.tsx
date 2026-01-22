@@ -3,12 +3,13 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { Building2, FolderOpen, FileText, Users, LogOut, UserCircle, X } from "lucide-react"
+import { Building2, FolderOpen, FileText, Users, LogOut, UserCircle, X, LayoutDashboard } from "lucide-react"
 import { signOut, useSession } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
 
 const navigation = [
+  { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
   { name: "Clientes", href: "/dashboard/clients", icon: Building2, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
   { name: "Proyectos", href: "/dashboard/projects", icon: FolderOpen, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
   { name: "Reportes", href: "/dashboard/reports", icon: FileText, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
@@ -30,8 +31,8 @@ export function DashboardNav({ onNavigate }: { onNavigate?: () => void }) {
       {/* Header with close button on mobile */}
       <div className="flex items-center justify-between p-6 border-b">
         <div>
-          <h1 className="text-2xl font-bold text-blue-600 dark:text-blue-400">TERP</h1>
-          <p className="text-sm text-muted-foreground">Gestión de Actividades</p>
+          <h1 className="text-2xl font-bold text-blue-600 dark:text-blue-400">Nexwork</h1>
+          <p className="text-sm text-muted-foreground">Project Management</p>
         </div>
         <Button
           variant="ghost"

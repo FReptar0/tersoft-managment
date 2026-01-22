@@ -60,7 +60,7 @@ const COMPANY_INFO = {
   postalCode: "C.P. 03020",
   phone: "Tel. 5639 5440",
   delegation: "Del. Benito Juárez",
-  website: "www.tersoft.mx",
+  website: "www.nexwork.app",
 }
 
 export type GeneratedPDF = {

@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TERP Gestión de Actividades",
-  description: "Sistema de gestión de actividades de consultoría y reportes mensuales",
+  title: "Nexwork - Project Management",
+  description: "Comprehensive project management system for consulting activities and monthly reports",
 };
 
 export default function RootLayout({

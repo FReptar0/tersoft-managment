@@ -18,7 +18,7 @@ import {
  * Email Notification Templates
  *
  * This module provides email template functions for the automated notification system.
- * All emails are in Spanish and follow the Tersoft Management branding.
+ * All emails are in Spanish and follow the Nexwork branding.
  */
 
 // Initialize Resend with API key from environment
@@ -197,7 +197,7 @@ export async function sendTaskReminderEmail({
       : "Esta tarea vence <strong>mañana</strong>"
 
     await resend.emails.send({
-      from: "Tersoft Management <noreply@tersoft.mx>",
+      from: "Nexwork <noreply@nexwork.app>",
       to,
       subject,
       html: `
@@ -262,7 +262,7 @@ export async function sendTaskReminderEmail({
               </p>
 
               <p style="color: #666; font-size: 12px; margin: 10px 0 0 0;">
-                © ${new Date().getFullYear()} Tersoft Management. Todos los derechos reservados.
+                © ${new Date().getFullYear()} Nexwork. Todos los derechos reservados.
               </p>
             </div>
           </body>
@@ -357,7 +357,7 @@ export function prepareDailyTasksGroupedEmail({
       : ""
 
     return {
-      from: "Tersoft Management <noreply@tersoft.mx>",
+      from: "Nexwork <noreply@nexwork.app>",
       to,
       subject,
       html: `
@@ -449,7 +449,7 @@ export function prepareDailyTasksGroupedEmail({
               </p>
 
               <p style="color: #666; font-size: 12px; margin: 10px 0 0 0;">
-                © ${new Date().getFullYear()} Tersoft Management. Todos los derechos reservados.
+                © ${new Date().getFullYear()} Nexwork. Todos los derechos reservados.
               </p>
             </div>
           </body>
@@ -574,7 +574,7 @@ export async function sendWeeklySummaryEmail({
       `
 
     await resend.emails.send({
-      from: "Tersoft Management <noreply@tersoft.mx>",
+      from: "Nexwork <noreply@nexwork.app>",
       to,
       subject,
       html: `
@@ -665,7 +665,7 @@ export async function sendWeeklySummaryEmail({
               </p>
 
               <p style="color: #666; font-size: 12px; margin: 10px 0 0 0;">
-                © ${new Date().getFullYear()} Tersoft Management. Todos los derechos reservados.
+                © ${new Date().getFullYear()} Nexwork. Todos los derechos reservados.
               </p>
             </div>
           </body>
@@ -769,7 +769,7 @@ export async function sendExecutiveSummaryEmail({
       `
 
     await resend.emails.send({
-      from: "Tersoft Management <noreply@tersoft.mx>",
+      from: "Nexwork <noreply@nexwork.app>",
       to,
       subject,
       html: `
@@ -880,7 +880,7 @@ export async function sendExecutiveSummaryEmail({
               </p>
 
               <p style="color: #666; font-size: 12px; margin: 10px 0 0 0;">
-                © ${new Date().getFullYear()} Tersoft Management. Todos los derechos reservados.
+                © ${new Date().getFullYear()} Nexwork. Todos los derechos reservados.
               </p>
             </div>
           </body>

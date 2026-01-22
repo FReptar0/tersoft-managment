@@ -10,19 +10,19 @@ export async function sendAccessGrantedEmail(
 ) {
   try {
     const subject = isReset
-      ? "Portal Access Restored - Tersoft Management"
-      : "Portal Access Granted - Tersoft Management"
+      ? "Portal Access Restored - Nexwork"
+      : "Portal Access Granted - Nexwork"
 
     const title = isReset
       ? "Your Portal Access Has Been Restored"
       : "Welcome to the Client Portal"
 
     const message = isReset
-      ? "Your access to the Tersoft Management client portal has been restored."
-      : "You have been granted access to the Tersoft Management client portal."
+      ? "Your access to the Nexwork client portal has been restored."
+      : "You have been granted access to the Nexwork client portal."
 
     await resend.emails.send({
-      from: process.env.EMAIL_FROM || "noreply@tersoft.com",
+      from: process.env.EMAIL_FROM || "noreply@nexwork.app",
       to,
       subject,
       html: `
@@ -51,9 +51,9 @@ export async function sendPasswordResetEmail(
 ) {
   try {
     await resend.emails.send({
-      from: process.env.EMAIL_FROM || "noreply@tersoft.com",
+      from: process.env.EMAIL_FROM || "noreply@nexwork.app",
       to,
-      subject: "Password Reset - Tersoft Management",
+      subject: "Password Reset - Nexwork",
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h1 style="color: #333;">Password Reset</h1>
