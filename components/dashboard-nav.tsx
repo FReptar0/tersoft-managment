@@ -45,7 +45,11 @@ export function DashboardNav({ onNavigate }: { onNavigate?: () => void }) {
       </div>
       <nav className="flex-1 space-y-1 px-3 py-4">
         {filteredNavigation.map((item) => {
-          const isActive = pathname?.startsWith(item.href)
+          // Dashboard should only be active when exactly on /dashboard
+          // Other pages should be active when path starts with their href
+          const isActive = item.href === "/dashboard"
+            ? pathname === "/dashboard"
+            : pathname?.startsWith(item.href)
           return (
             <Link
               key={item.name}

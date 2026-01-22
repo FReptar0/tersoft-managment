@@ -1,5 +1,6 @@
 import { Resend } from "resend"
 
+// TODO: Update email addresses to @nexwork.app when ready to rebrand for external use
 // Initialize Resend with API key from environment
 const resend = new Resend(process.env.RESEND_API_KEY)
 
@@ -32,7 +33,7 @@ export async function sendWelcomeEmail({
     const roleName = roleNames[role as keyof typeof roleNames] || role
 
     await resend.emails.send({
-      from: "Nexwork <noreply@nexwork.app>",
+      from: "Nexwork <noreply@tersoft.mx>",
       to,
       subject: "Bienvenido a Nexwork - Tus credenciales de acceso",
       html: `
@@ -120,7 +121,7 @@ export async function sendPasswordResetEmail({
     const roleName = roleNames[role as keyof typeof roleNames] || role
 
     await resend.emails.send({
-      from: "Nexwork <noreply@nexwork.app>",
+      from: "Nexwork <noreply@tersoft.mx>",
       to,
       subject: "Tu contraseña ha sido restablecida - Nexwork",
       html: `

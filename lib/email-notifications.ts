@@ -21,6 +21,7 @@ import {
  * All emails are in Spanish and follow the Nexwork branding.
  */
 
+// TODO: Update email addresses to @nexwork.app when ready to rebrand for external use
 // Initialize Resend with API key from environment
 const resend = new Resend(process.env.RESEND_API_KEY)
 
@@ -197,7 +198,7 @@ export async function sendTaskReminderEmail({
       : "Esta tarea vence <strong>mañana</strong>"
 
     await resend.emails.send({
-      from: "Nexwork <noreply@nexwork.app>",
+      from: "Nexwork <noreply@tersoft.mx>",
       to,
       subject,
       html: `
@@ -357,7 +358,7 @@ export function prepareDailyTasksGroupedEmail({
       : ""
 
     return {
-      from: "Nexwork <noreply@nexwork.app>",
+      from: "Nexwork <noreply@tersoft.mx>",
       to,
       subject,
       html: `
@@ -574,7 +575,7 @@ export async function sendWeeklySummaryEmail({
       `
 
     await resend.emails.send({
-      from: "Nexwork <noreply@nexwork.app>",
+      from: "Nexwork <noreply@tersoft.mx>",
       to,
       subject,
       html: `
@@ -769,7 +770,7 @@ export async function sendExecutiveSummaryEmail({
       `
 
     await resend.emails.send({
-      from: "Nexwork <noreply@nexwork.app>",
+      from: "Nexwork <noreply@tersoft.mx>",
       to,
       subject,
       html: `

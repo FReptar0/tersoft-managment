@@ -1,5 +1,6 @@
 import { Resend } from "resend"
 
+// TODO: Update email addresses to @nexwork.app when ready to rebrand for external use
 const resend = new Resend(process.env.RESEND_API_KEY)
 
 export async function sendAccessGrantedEmail(
@@ -22,7 +23,7 @@ export async function sendAccessGrantedEmail(
       : "You have been granted access to the Nexwork client portal."
 
     await resend.emails.send({
-      from: process.env.EMAIL_FROM || "noreply@nexwork.app",
+      from: process.env.EMAIL_FROM || "noreply@tersoft.com",
       to,
       subject,
       html: `
@@ -51,7 +52,7 @@ export async function sendPasswordResetEmail(
 ) {
   try {
     await resend.emails.send({
-      from: process.env.EMAIL_FROM || "noreply@nexwork.app",
+      from: process.env.EMAIL_FROM || "noreply@tersoft.com",
       to,
       subject: "Password Reset - Nexwork",
       html: `
