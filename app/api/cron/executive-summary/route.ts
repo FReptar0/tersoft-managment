@@ -127,6 +127,12 @@ export async function GET(request: NextRequest) {
         timestamp: new Date().toISOString(),
         message: "Executive users found",
         executivesCount: logResult.executivesCount,
+        executives: executives.map((e) => ({
+          id: e.id,
+          name: e.name,
+          email: e.email,
+          role: e.role,
+        })),
       })
     )
 
@@ -312,7 +318,29 @@ export async function GET(request: NextRequest) {
     // ========================================================================
     const weekDateRange = getWeekDateRange()
 
+    console.log(
+      JSON.stringify({
+        level: "info",
+        cronType: "executive-summary",
+        timestamp: new Date().toISOString(),
+        message: "Starting to send executive summaries",
+        totalExecutives: executives.length,
+      })
+    )
+
     for (const exec of executives) {
+      console.log(
+        JSON.stringify({
+          level: "info",
+          cronType: "executive-summary",
+          timestamp: new Date().toISOString(),
+          message: "Attempting to send executive summary",
+          executiveId: exec.id,
+          executiveName: exec.name,
+          executiveEmail: exec.email,
+          executiveRole: exec.role,
+        })
+      )
       try {
         const result = await sendExecutiveSummaryEmail({
           to: exec.email,
