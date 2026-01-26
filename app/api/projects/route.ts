@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requireAuth, getClientFilter } from "@/lib/auth-utils"
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const authResult = await requireAuth()
     if (!authResult.authorized) {
@@ -10,14 +10,25 @@ export async function GET() {
     }
     const { session } = authResult
 
-    const projects = await prisma.project.findMany({
-      where: {
+    // Check for typeIsNull query parameter
+    const { searchParams } = new URL(request.url)
+    const typeIsNull = searchParams.get('typeIsNull') === 'true'
+
+    const whereClause: any = {
+      deletedAt: null,
+      client: {
         deletedAt: null,
-        client: {
-          deletedAt: null,
-        },
-        ...getClientFilter(session),
       },
+      ...getClientFilter(session),
+    }
+
+    // Add type filter if requested
+    if (typeIsNull) {
+      whereClause.type = null
+    }
+
+    const projects = await prisma.project.findMany({
+      where: whereClause,
       include: {
         client: {
           include: {
@@ -61,6 +72,17 @@ export async function GET() {
         },
       }
     })
+
+    // For typeIsNull requests, return simpler format for migration UI
+    if (typeIsNull) {
+      const simplifiedProjects = projects.map((project) => ({
+        id: project.id,
+        name: project.name,
+        clientName: project.client.name,
+        type: project.type
+      }))
+      return NextResponse.json({ projects: simplifiedProjects })
+    }
 
     return NextResponse.json(projectsWithStats)
   } catch (error) {
