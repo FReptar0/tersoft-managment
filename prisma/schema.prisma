@@ -63,6 +63,18 @@ enum DependencyType {
   START_TO_FINISH
 }
 
+enum ProjectStatus {
+  DRAFT
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum ProjectType {
+  INTERNAL
+  IMPLEMENTATION
+}
+
 model User {
   id                        String    @id @default(cuid())
   name                      String
@@ -75,11 +87,12 @@ model User {
   updatedAt                 DateTime  @updatedAt
   deletedAt                 DateTime?
 
-  monthlyReports MonthlyReport[]
-  assignedTasks  Task[]          @relation("AssignedTasks")
-  createdTasks   Task[]          @relation("TaskCreator")
-  taskComments   TaskComment[]
-  clientContact  ClientContact?
+  monthlyReports      MonthlyReport[]
+  assignedTasks       Task[]          @relation("AssignedTasks")
+  createdTasks        Task[]          @relation("TaskCreator")
+  taskComments        TaskComment[]
+  clientContact       ClientContact?
+  responsibleProjects Project[]       @relation("ProjectResponsible")
 
   @@index([email])
   @@index([deletedAt])
@@ -127,20 +140,29 @@ model ClientContact {
 }
 
 model Project {
-  id          String    @id @default(cuid())
-  clientId    String
-  name        String
-  description String?
-  startDate   DateTime?
-  endDate     DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  deletedAt   DateTime?
+  id              String         @id @default(cuid())
+  clientId        String
+  name            String
+  description     String?
+  startDate       DateTime?
+  endDate         DateTime?
+  realFinishDate  DateTime?
+  status          ProjectStatus  @default(DRAFT)
+  type            ProjectType?
+  responsibleId   String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  deletedAt       DateTime?
 
   client         Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  responsible    User?           @relation("ProjectResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
   monthlyReports MonthlyReport[]
   tasks          Task[]
 
+  @@index([clientId])
+  @@index([responsibleId])
+  @@index([status])
+  @@index([type])
   @@map("projects")
 }
 

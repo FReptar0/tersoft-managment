@@ -4,6 +4,8 @@ import { auth } from "@/lib/auth"
 import { TaskStatus, TaskPriority } from "@prisma/client"
 import { updateParentProgressRecursive, constrainChildrenDatesRecursive } from "@/lib/task-utils"
 import { generateNextWbsCode } from "@/lib/wbs-utils"
+import { handleTaskCompletion, canRevertTaskDone } from "@/lib/task-completion"
+import { areProjectDatesLocked } from "@/lib/project-validation"
 
 // GET /api/projects/[id]/tasks - List all tasks for a project
 export async function GET(
@@ -410,6 +412,40 @@ export async function PUT(
       )
     }
 
+    // Get project to check lock status
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      select: { id: true, type: true, status: true }
+    })
+
+    // Check if reverting DONE status
+    if (
+      existingTask.status === TaskStatus.DONE &&
+      updates.status !== undefined &&
+      updates.status !== TaskStatus.DONE
+    ) {
+      const canRevert = await canRevertTaskDone(taskId)
+      if (!canRevert) {
+        return NextResponse.json(
+          {
+            error: "No se puede revertir el estado DONE: El proyecto está publicado y bloqueado"
+          },
+          { status: 403 }
+        )
+      }
+    }
+
+    // Check if modifying dates on locked project
+    const isModifyingDates = updates.startDate !== undefined || updates.endDate !== undefined
+    if (isModifyingDates && project && areProjectDatesLocked(project)) {
+      return NextResponse.json(
+        {
+          error: "No se pueden modificar las fechas: El proyecto está publicado y bloqueado"
+        },
+        { status: 403 }
+      )
+    }
+
     // Check if task has children
     const hasChildren = existingTask._count.subtasks > 0
 
@@ -516,39 +552,19 @@ export async function PUT(
       updateData.completedAt = new Date()
     }
 
-    // Handle status changes that cascade to children
-    if (updates.status !== undefined && existingTask.status !== updates.status && hasChildren) {
-      // Cascade DONE status to all children
-      if (updates.status === "DONE") {
-        updateData.completedAt = new Date()
+    // Handle task completion cascade
+    let completionResult = null
+    if (updates.status === "DONE" && existingTask.status !== "DONE") {
+      // Use new completion handler which sets completedAt and cascades to subtasks
+      completionResult = await handleTaskCompletion(taskId)
+      // Parent progress will be 100 since all children are now 100
+      updateData.progress = 100
+    }
 
-        const markChildrenDone = async (parentId: string) => {
-          const children = await prisma.task.findMany({
-            where: { parentTaskId: parentId, deletedAt: null },
-          })
-
-          for (const child of children) {
-            // Recursively mark grandchildren
-            await markChildrenDone(child.id)
-
-            // Mark this child as DONE
-            await prisma.task.update({
-              where: { id: child.id },
-              data: {
-                status: "DONE",
-                progress: 100,
-                completedAt: new Date(),
-              },
-            })
-          }
-        }
-
-        await markChildrenDone(taskId)
-        // Parent progress will be 100 since all children are now 100
-        updateData.progress = 100
-      }
+    // Handle status changes that cascade to children (for non-DONE statuses)
+    if (updates.status !== undefined && existingTask.status !== updates.status && hasChildren && updates.status !== "DONE") {
       // Cascade BLOCKED status to all children
-      else if (updates.status === "BLOCKED") {
+      if (updates.status === "BLOCKED") {
         const markChildrenBlocked = async (parentId: string) => {
           const children = await prisma.task.findMany({
             where: { parentTaskId: parentId, deletedAt: null },
@@ -632,7 +648,7 @@ export async function PUT(
       await updateParentProgressRecursive(task.id)
     }
 
-    return NextResponse.json({ task })
+    return NextResponse.json({ task, completionResult })
   } catch (error) {
     console.error("Error updating task:", error)
     return NextResponse.json(

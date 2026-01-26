@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requireAuth } from "@/lib/auth-utils"
+import { areProjectDatesLocked } from "@/lib/project-validation"
 
 export async function GET(
   request: NextRequest,
@@ -59,7 +60,34 @@ export async function PUT(
 
     const { id } = await params
     const body = await request.json()
-    const { clientId, name, description } = body
+    const { clientId, name, description, startDate, endDate, realFinishDate, status, type, responsibleId } = body
+
+    // Get current project to check lock status
+    const currentProject = await prisma.project.findUnique({
+      where: { id },
+      select: { type: true, status: true }
+    })
+
+    if (!currentProject) {
+      return NextResponse.json({ error: "Proyecto no encontrado" }, { status: 404 })
+    }
+
+    // Check if trying to modify dates
+    const isModifyingDates =
+      startDate !== undefined ||
+      endDate !== undefined ||
+      realFinishDate !== undefined
+
+    if (isModifyingDates && areProjectDatesLocked(currentProject)) {
+      return NextResponse.json(
+        {
+          error: "No se pueden modificar las fechas: El proyecto está publicado y bloqueado",
+          projectType: currentProject.type,
+          projectStatus: currentProject.status
+        },
+        { status: 403 }
+      )
+    }
 
     const project = await prisma.project.update({
       where: { id },
@@ -67,9 +95,18 @@ export async function PUT(
         clientId,
         name,
         description: description || null,
+        ...(startDate !== undefined && { startDate: startDate ? new Date(startDate) : null }),
+        ...(endDate !== undefined && { endDate: endDate ? new Date(endDate) : null }),
+        ...(realFinishDate !== undefined && { realFinishDate: realFinishDate ? new Date(realFinishDate) : null }),
+        ...(status !== undefined && { status }),
+        ...(type !== undefined && { type }),
+        ...(responsibleId !== undefined && { responsibleId }),
       },
       include: {
         client: true,
+        responsible: {
+          select: { id: true, name: true, email: true }
+        }
       },
     })
 
