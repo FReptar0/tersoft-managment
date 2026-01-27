@@ -6,6 +6,8 @@ import { useSession } from "next-auth/react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { Breadcrumb } from "@/components/breadcrumb"
 import {
@@ -15,11 +17,16 @@ import {
   Clock,
   AlertCircle,
   FileText,
+  Edit2,
+  Rocket,
+  Lock,
 } from "lucide-react"
 import { toast } from "sonner"
 import { ProjectStats } from "@/components/projects/project-stats"
 import { TeamWorkload } from "@/components/projects/team-workload"
 import { TaskDetailPanel } from "@/components/tasks/task-detail-panel"
+import { ProjectEditDialog } from "@/components/projects/project-edit-dialog"
+import { ProjectCompletionDialog } from "@/components/project-completion-dialog"
 
 type Task = {
   id: string
@@ -104,17 +111,29 @@ type Task = {
   updatedAt?: string
 }
 
+type ProjectType = "INTERNAL" | "IMPLEMENTATION" | null
+type ProjectStatus = "DRAFT" | "ACTIVE" | "COMPLETED" | "CANCELLED"
+
 type Project = {
   id: string
   name: string
   description: string | null
   startDate: string | null
   endDate: string | null
+  realFinishDate: string | null
+  type: ProjectType
+  status: ProjectStatus
+  responsibleId: string | null
   client: {
     id: string
     name: string
     type: string
   }
+  responsible?: {
+    id: string
+    name: string
+    email: string
+  } | null
 }
 
 type ProjectStatsData = {
@@ -185,23 +204,26 @@ export default function ProjectDashboardPage() {
   const [tasks, setTasks] = useState<Task[]>([])
   const [selectedTask, setSelectedTask] = useState<Task | null>(null)
   const [isTaskPanelOpen, setIsTaskPanelOpen] = useState(false)
+  const [isPublishing, setIsPublishing] = useState(false)
+  const [showCompletionDialog, setShowCompletionDialog] = useState(false)
+  const [suggestedFinishDate, setSuggestedFinishDate] = useState<Date | null>(null)
 
   // Fetch project details
-  useEffect(() => {
-    const fetchProject = async () => {
-      try {
-        const response = await fetch(`/api/projects/${projectId}`)
-        if (!response.ok) {
-          throw new Error("Failed to fetch project")
-        }
-        const data = await response.json()
-        setProject(data)
-      } catch (error) {
-        console.error("Error fetching project:", error)
-        toast.error("Failed to load project details")
+  const fetchProject = async () => {
+    try {
+      const response = await fetch(`/api/projects/${projectId}`)
+      if (!response.ok) {
+        throw new Error("Failed to fetch project")
       }
+      const data = await response.json()
+      setProject(data)
+    } catch (error) {
+      console.error("Error fetching project:", error)
+      toast.error("Failed to load project details")
     }
+  }
 
+  useEffect(() => {
     fetchProject()
   }, [projectId])
 
@@ -296,6 +318,48 @@ export default function ProjectDashboardPage() {
     }
   }
 
+  // Handle project publish
+  const handlePublish = async () => {
+    if (!project) return
+
+    if (isPublishing) return
+
+    setIsPublishing(true)
+
+    try {
+      const res = await fetch(`/api/projects/${projectId}/publish`, {
+        method: "POST",
+      })
+
+      const data = await res.json()
+
+      if (res.ok) {
+        toast.success(data.message || "Proyecto publicado exitosamente")
+        await fetchProject()
+      } else {
+        // Show validation errors
+        if (data.errors && data.errors.length > 0) {
+          toast.error(data.error || "No se puede publicar el proyecto")
+          data.errors.forEach((error: string) => {
+            toast.error(error)
+          })
+        } else {
+          toast.error(data.error || "Error al publicar proyecto")
+        }
+      }
+    } catch (error) {
+      console.error("Error publishing project:", error)
+      toast.error("Error al publicar proyecto")
+    } finally {
+      setIsPublishing(false)
+    }
+  }
+
+  // Handle project update
+  const handleProjectUpdate = async () => {
+    await fetchProject()
+  }
+
   if (!project) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -310,8 +374,26 @@ export default function ProjectDashboardPage() {
     { label: project.name },
   ]
 
+  const isLocked = project.type === "IMPLEMENTATION" && project.status === "ACTIVE"
+  const canEdit = ["SUPERADMIN", "ADMIN", "SUPERVISOR"].includes(session?.user?.role || "")
+  const canPublish =
+    project.type === "IMPLEMENTATION" &&
+    project.status === "DRAFT" &&
+    canEdit
+
   return (
     <div className="space-y-6">
+      {/* Lock Warning Alert */}
+      {isLocked && (
+        <Alert variant="default" className="border-yellow-500 bg-yellow-50">
+          <Lock className="h-4 w-4" />
+          <AlertTitle>Proyecto Publicado y Bloqueado</AlertTitle>
+          <AlertDescription>
+            Este proyecto está publicado. Las fechas de las tareas no pueden ser modificadas y el estado DONE no puede ser revertido.
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Header with Action Buttons */}
       <div className="flex flex-col gap-4">
         <div className="space-y-1">
@@ -324,13 +406,98 @@ export default function ProjectDashboardPage() {
               </Button>
             </Link>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{project.name}</h1>
-          {project.description && (
-            <p className="text-muted-foreground">{project.description}</p>
-          )}
-          <p className="text-sm text-muted-foreground">
-            Cliente: <span className="font-medium">{project.client.name}</span>
-          </p>
+
+          {/* Project Title and Badges */}
+          <div className="flex items-start justify-between gap-4">
+            <div className="space-y-2 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{project.name}</h1>
+                {project.status && (
+                  <Badge variant={
+                    project.status === "ACTIVE" ? "success" :
+                    project.status === "COMPLETED" ? "default" :
+                    project.status === "CANCELLED" ? "error" :
+                    "warning"
+                  }>
+                    {project.status === "DRAFT" && "Borrador"}
+                    {project.status === "ACTIVE" && "Activo"}
+                    {project.status === "COMPLETED" && "Completado"}
+                    {project.status === "CANCELLED" && "Cancelado"}
+                  </Badge>
+                )}
+                {project.type && (
+                  <Badge variant="info">
+                    {project.type === "INTERNAL" ? "Interno" : "Implementación"}
+                  </Badge>
+                )}
+              </div>
+
+              {project.description && (
+                <p className="text-muted-foreground">{project.description}</p>
+              )}
+
+              <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+                <p>
+                  Cliente: <span className="font-medium">{project.client.name}</span>
+                </p>
+                {project.responsible && (
+                  <p>
+                    Responsable: <span className="font-medium">{project.responsible.name}</span>
+                  </p>
+                )}
+                {project.startDate && (
+                  <p>
+                    Fecha de inicio: <span className="font-medium">
+                      {new Date(project.startDate).toLocaleDateString("es-ES")}
+                    </span>
+                  </p>
+                )}
+                {project.endDate && (
+                  <p>
+                    Fecha de fin: <span className="font-medium">
+                      {new Date(project.endDate).toLocaleDateString("es-ES")}
+                    </span>
+                  </p>
+                )}
+                {project.realFinishDate && (
+                  <p>
+                    Fecha real de finalización: <span className="font-medium">
+                      {new Date(project.realFinishDate).toLocaleDateString("es-ES")}
+                    </span>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Edit and Publish Buttons */}
+            {canEdit && (
+              <div className="flex gap-2">
+                <ProjectEditDialog
+                  project={project}
+                  onUpdate={handleProjectUpdate}
+                  trigger={
+                    <Button variant="outline" size="sm">
+                      <Edit2 className="h-4 w-4 mr-2" />
+                      Editar
+                    </Button>
+                  }
+                />
+
+                {/* Publish Button */}
+                {canPublish && (
+                  <Button
+                    onClick={handlePublish}
+                    disabled={isPublishing}
+                    size="sm"
+                    className="bg-green-600 hover:bg-green-700"
+                  >
+                    <Rocket className="h-4 w-4 mr-2" />
+                    {isPublishing ? "Publicando..." : "Publicar Proyecto"}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Primary Actions */}
@@ -493,6 +660,20 @@ export default function ProjectDashboardPage() {
         projectId={projectId}
         onTaskNavigate={handleTaskNavigate}
       />
+
+      {/* Project Completion Dialog */}
+      {suggestedFinishDate && (
+        <ProjectCompletionDialog
+          projectId={projectId}
+          suggestedDate={suggestedFinishDate}
+          open={showCompletionDialog}
+          onOpenChange={setShowCompletionDialog}
+          onConfirm={async () => {
+            await fetchProject()
+            setSuggestedFinishDate(null)
+          }}
+        />
+      )}
     </div>
   )
 }

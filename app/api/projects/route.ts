@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { clientId, name, description } = body
+    const { clientId, name, description, type, startDate, endDate } = body
 
     if (!clientId || !name) {
       return NextResponse.json(
@@ -136,6 +136,9 @@ export async function POST(request: NextRequest) {
         clientId,
         name,
         description: description || null,
+        type: type || null,
+        startDate: startDate ? new Date(startDate) : null,
+        endDate: endDate ? new Date(endDate) : null,
       },
       include: {
         client: true,

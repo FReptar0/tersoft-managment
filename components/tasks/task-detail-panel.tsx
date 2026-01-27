@@ -48,6 +48,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
@@ -67,6 +68,7 @@ import {
   MessageSquare,
   ChevronsUpDown,
   Check,
+  Lock,
 } from "lucide-react"
 import { format } from "date-fns"
 import { parseDate } from "@/lib/time-utils"
@@ -204,6 +206,7 @@ export function TaskDetailPanel({
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [assignmentMode, setAssignmentMode] = useState<"consultant" | "client">("consultant")
   const [projectClient, setProjectClient] = useState<{ id: string; name: string; type: string } | null>(null)
+  const [project, setProject] = useState<{ type: "INTERNAL" | "IMPLEMENTATION" | null; status: "DRAFT" | "ACTIVE" | "COMPLETED" | "CANCELLED" } | null>(null)
   const [clientContacts, setClientContacts] = useState<Array<{ id: string; name: string; email: string | null }>>([])
   const [isAddDependencyDialogOpen, setIsAddDependencyDialogOpen] = useState(false)
   const [isAddToReportDialogOpen, setIsAddToReportDialogOpen] = useState(false)
@@ -246,7 +249,7 @@ export function TaskDetailPanel({
     }
   }, [isOpen])
 
-  // Fetch project client
+  // Fetch project client and project data
   useEffect(() => {
     const fetchProjectClient = async () => {
       try {
@@ -254,6 +257,7 @@ export function TaskDetailPanel({
         if (response.ok) {
           const data = await response.json()
           setProjectClient(data.client)
+          setProject({ type: data.type, status: data.status })
         }
       } catch (error) {
         console.error("Error fetching project client:", error)
@@ -567,6 +571,10 @@ export function TaskDetailPanel({
 
   const subtasks = getSubtasks()
 
+  // Check if project is locked (IMPLEMENTATION + ACTIVE)
+  const isLocked = project?.type === "IMPLEMENTATION" && project?.status === "ACTIVE"
+  const canRevertDone = !isLocked
+
   return (
     <>
     <Sheet open={isOpen} onOpenChange={onClose}>
@@ -872,6 +880,17 @@ export function TaskDetailPanel({
               </div>
             </SheetHeader>
 
+            {/* Lock Warning Alert */}
+            {isLocked && (
+              <Alert variant="default" className="mx-4 sm:mx-6 mt-4 border-yellow-500 bg-yellow-50">
+                <Lock className="h-4 w-4" />
+                <AlertTitle>Proyecto Bloqueado</AlertTitle>
+                <AlertDescription>
+                  Este proyecto está publicado. Las fechas no pueden ser modificadas y el estado DONE no puede ser revertido.
+                </AlertDescription>
+              </Alert>
+            )}
+
             <ScrollArea className="flex-1">
               <div className="p-4 sm:p-6 space-y-6">
                 {/* Description */}
@@ -905,6 +924,13 @@ export function TaskDetailPanel({
                         value={formData.status}
                         onValueChange={(value) => {
                           const newStatus = value as TaskStatus
+
+                          // Prevent reverting DONE when project is locked
+                          if (task.status === "DONE" && newStatus !== "DONE" && isLocked) {
+                            toast.error("No se puede revertir el estado DONE: El proyecto está publicado y bloqueado")
+                            return
+                          }
+
                           // If changing to TODO, reset progress to 0
                           if (newStatus === "TODO" && formData.status !== "TODO") {
                             setFormData({ ...formData, status: newStatus, progress: 0 })
@@ -1276,6 +1302,7 @@ export function TaskDetailPanel({
                               "w-full justify-start text-left font-normal",
                               !formData.startDate && "text-muted-foreground"
                             )}
+                            disabled={isLocked}
                           >
                             <Calendar className="mr-2 h-4 w-4" />
                             {formData.startDate ? (
@@ -1316,6 +1343,11 @@ export function TaskDetailPanel({
                           : "Sin definir"}
                       </p>
                     )}
+                    {isEditing && isLocked && (
+                      <p className="text-xs text-muted-foreground">
+                        Fechas bloqueadas (proyecto publicado)
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-2">
@@ -1332,6 +1364,7 @@ export function TaskDetailPanel({
                               "w-full justify-start text-left font-normal",
                               !formData.endDate && "text-muted-foreground"
                             )}
+                            disabled={isLocked}
                           >
                             <Calendar className="mr-2 h-4 w-4" />
                             {formData.endDate ? (
@@ -1371,6 +1404,11 @@ export function TaskDetailPanel({
                     ) : (
                       <p className="text-sm">
                         {task.endDate ? format(parseDate(task.endDate)!, "MMM d, yyyy") : "Sin definir"}
+                      </p>
+                    )}
+                    {isEditing && isLocked && (
+                      <p className="text-xs text-muted-foreground">
+                        Fechas bloqueadas (proyecto publicado)
                       </p>
                     )}
                   </div>

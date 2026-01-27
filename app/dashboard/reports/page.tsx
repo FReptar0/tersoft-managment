@@ -67,6 +67,7 @@ export default function ReportsPage() {
   const [expandedPeriods, setExpandedPeriods] = useState<Set<string>>(new Set())
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [reportToDelete, setReportToDelete] = useState<Report | null>(null)
+  const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false)
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1)
@@ -364,6 +365,12 @@ export default function ReportsPage() {
   const handleBulkAction = async (action: "publish" | "unpublish" | "delete" | "download") => {
     if (selectedReportIds.size === 0) return
 
+    // Show confirmation dialog for delete action
+    if (action === "delete") {
+      setIsBulkDeleteDialogOpen(true)
+      return
+    }
+
     const actionLabels = {
       publish: "publicar",
       unpublish: "despublicar",
@@ -400,6 +407,40 @@ export default function ReportsPage() {
     } catch (error) {
       console.error(`Error performing bulk ${action}:`, error)
       toast.error(`Ocurrió un error al ${actionLabels[action]} reportes`)
+    } finally {
+      setIsBulkActionInProgress(false)
+    }
+  }
+
+  const confirmBulkDelete = async () => {
+    if (selectedReportIds.size === 0) return
+
+    setIsBulkActionInProgress(true)
+    setIsBulkDeleteDialogOpen(false)
+
+    try {
+      const response = await fetch("/api/reports/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reportIds: Array.from(selectedReportIds),
+          action: "delete",
+        }),
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        toast.error(error.error || "Error al eliminar reportes")
+        return
+      }
+
+      const result = await response.json()
+      toast.success(result.message)
+      setSelectedReportIds(new Set())
+      fetchReports()
+    } catch (error) {
+      console.error("Error performing bulk delete:", error)
+      toast.error("Ocurrió un error al eliminar reportes")
     } finally {
       setIsBulkActionInProgress(false)
     }
@@ -1052,6 +1093,47 @@ export default function ReportsPage() {
             </Button>
             <Button variant="destructive" onClick={handleDeleteReport}>
               Eliminar Permanentemente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Delete Confirmation Dialog */}
+      <Dialog open={isBulkDeleteDialogOpen} onOpenChange={setIsBulkDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar Reportes Seleccionados</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que deseas eliminar {selectedReportIds.size} reporte{selectedReportIds.size !== 1 ? 's' : ''}? Esta acción no se puede deshacer.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <div className="bg-destructive/10 border border-destructive/20 rounded-md p-4">
+              <div className="flex items-start gap-3">
+                <Trash2 className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold text-destructive">Advertencia</p>
+                  <p className="text-sm text-muted-foreground">
+                    Se eliminarán permanentemente <strong>{selectedReportIds.size}</strong> reporte{selectedReportIds.size !== 1 ? 's' : ''} junto con todas sus actividades asociadas.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setIsBulkDeleteDialogOpen(false)}
+              disabled={isBulkActionInProgress}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmBulkDelete}
+              disabled={isBulkActionInProgress}
+            >
+              {isBulkActionInProgress ? "Eliminando..." : "Eliminar Permanentemente"}
             </Button>
           </DialogFooter>
         </DialogContent>

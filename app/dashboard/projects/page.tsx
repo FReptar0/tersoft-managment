@@ -22,7 +22,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Plus, Trash2, Download, Loader2, FolderOpen, Search, Grid3x3, Layers } from "lucide-react"
+import { Plus, Trash2, Download, Loader2, FolderOpen, Search, Grid3x3, Layers, CalendarIcon, AlertCircle } from "lucide-react"
+import { Calendar } from "@/components/ui/calendar"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { format } from "date-fns"
+import { es } from "date-fns/locale"
+import { cn } from "@/lib/utils"
 import { useSession } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { LoadingSpinner } from "@/components/loading-spinner"
@@ -92,6 +97,9 @@ export default function ProjectsPage() {
     clientId: "",
     name: "",
     description: "",
+    type: null as "INTERNAL" | "IMPLEMENTATION" | null,
+    startDate: null as Date | null,
+    endDate: null as Date | null,
   })
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
   const [downloadForm, setDownloadForm] = useState({
@@ -156,12 +164,19 @@ export default function ProjectsPage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          clientId: formData.clientId,
+          name: formData.name,
+          description: formData.description || null,
+          type: formData.type,
+          startDate: formData.startDate?.toISOString(),
+          endDate: formData.endDate?.toISOString(),
+        }),
       })
 
       if (response.ok) {
         setIsDialogOpen(false)
-        setFormData({ clientId: "", name: "", description: "" })
+        setFormData({ clientId: "", name: "", description: "", type: null, startDate: null, endDate: null })
         setValidationErrors({})
         toast.success("¡Proyecto creado exitosamente!")
         fetchProjects()
@@ -328,15 +343,15 @@ export default function ProjectsPage() {
               Nuevo Proyecto
             </Button>
           </DialogTrigger>
-          <DialogContent>
-            <form onSubmit={handleSubmit}>
-              <DialogHeader>
+          <DialogContent className="max-w-2xl max-h-[95vh] sm:max-h-[90vh] overflow-hidden flex flex-col">
+            <form onSubmit={handleSubmit} className="flex flex-col h-full overflow-hidden">
+              <DialogHeader className="pb-4 flex-shrink-0">
                 <DialogTitle>Crear Nuevo Proyecto</DialogTitle>
                 <DialogDescription>
                   Agregar un nuevo proyecto para un cliente
                 </DialogDescription>
               </DialogHeader>
-              <div className="space-y-4 py-4">
+              <div className="space-y-4 py-2 overflow-y-auto flex-1 pr-2">
                 <div className="space-y-2">
                   <Label htmlFor="client">Cliente *</Label>
                   <Select
@@ -368,6 +383,7 @@ export default function ProjectsPage() {
                   </Select>
                   <FormError message={validationErrors.clientId} />
                 </div>
+
                 <div className="space-y-2">
                   <Label htmlFor="projectName">Nombre del Proyecto *</Label>
                   <Input
@@ -382,6 +398,7 @@ export default function ProjectsPage() {
                   />
                   <FormError message={validationErrors.name} />
                 </div>
+
                 <div className="space-y-2">
                   <Label htmlFor="description">Descripción</Label>
                   <Textarea
@@ -396,8 +413,132 @@ export default function ProjectsPage() {
                   />
                   <FormError message={validationErrors.description} />
                 </div>
+
+                {/* Project Type */}
+                <div className="space-y-2">
+                  <Label htmlFor="type">Tipo de Proyecto (Opcional)</Label>
+                  <Select
+                    value={formData.type || "unset"}
+                    onValueChange={(value) =>
+                      setFormData({
+                        ...formData,
+                        type: value === "unset" ? null : value as "INTERNAL" | "IMPLEMENTATION",
+                        // Clear dates if switching away from IMPLEMENTATION
+                        startDate: value === "IMPLEMENTATION" ? formData.startDate : null,
+                        endDate: value === "IMPLEMENTATION" ? formData.endDate : null
+                      })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Seleccionar tipo..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unset">No establecer ahora</SelectItem>
+                      <SelectItem value="INTERNAL">Interno</SelectItem>
+                      <SelectItem value="IMPLEMENTATION">Implementación</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <div className="flex items-start gap-2 text-xs bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-md p-3">
+                    <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0 text-amber-600 dark:text-amber-500" />
+                    <p className="text-amber-900 dark:text-amber-300">
+                      Si no se establece ahora, un administrador deberá configurarlo más tarde antes de poder publicar el proyecto.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Conditional Date Fields for IMPLEMENTATION projects */}
+                {formData.type === "IMPLEMENTATION" && (
+                  <>
+                    <div className="space-y-2">
+                      <Label>Fecha de Inicio (Opcional)</Label>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className={cn(
+                              "w-full justify-start text-left font-normal",
+                              !formData.startDate && "text-muted-foreground"
+                            )}
+                          >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {formData.startDate ? (
+                              format(formData.startDate, "PPP", { locale: es })
+                            ) : (
+                              <span>Seleccionar fecha</span>
+                            )}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                          <Calendar
+                            mode="single"
+                            selected={formData.startDate || undefined}
+                            onSelect={(date) => {
+                              const newData: any = { ...formData, startDate: date || null }
+                              // Clear end date if new start date is after it
+                              if (date && formData.endDate && date > formData.endDate) {
+                                newData.endDate = null
+                              }
+                              setFormData(newData)
+                            }}
+                            locale={es}
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>Fecha de Fin (Opcional)</Label>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className={cn(
+                              "w-full justify-start text-left font-normal",
+                              !formData.endDate && "text-muted-foreground"
+                            )}
+                          >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {formData.endDate ? (
+                              format(formData.endDate, "PPP", { locale: es })
+                            ) : (
+                              <span>Seleccionar fecha</span>
+                            )}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                          <Calendar
+                            mode="single"
+                            selected={formData.endDate || undefined}
+                            onSelect={(date) => setFormData({ ...formData, endDate: date || null })}
+                            disabled={(date) => {
+                              // Disable dates before start date
+                              if (formData.startDate) {
+                                const startDate = new Date(formData.startDate)
+                                const startOfStartDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate())
+                                const compareDate = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+                                return compareDate < startOfStartDate
+                              }
+                              return false
+                            }}
+                            locale={es}
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    </div>
+
+                    <div className="flex items-start gap-2 text-xs bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-md p-3">
+                      <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0 text-blue-600 dark:text-blue-500" />
+                      <p className="text-blue-900 dark:text-blue-300">
+                        <strong className="font-semibold">Proyectos de Implementación:</strong> Requieren fechas configuradas antes de poder publicarse. Las fechas se bloquean al publicar el proyecto.
+                      </p>
+                    </div>
+                  </>
+                )}
               </div>
-              <DialogFooter>
+              <DialogFooter className="pt-4 border-t flex-shrink-0 mt-4">
+                <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
+                  Cancelar
+                </Button>
                 <Button type="submit" disabled={isSubmitting}>
                   {isSubmitting ? (
                     <>

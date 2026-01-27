@@ -31,6 +31,9 @@ export async function GET(
             contacts: true,
           },
         },
+        responsible: {
+          select: { id: true, name: true, email: true }
+        }
       },
     })
 
