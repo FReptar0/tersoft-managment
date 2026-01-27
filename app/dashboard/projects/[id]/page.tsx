@@ -375,11 +375,13 @@ export default function ProjectDashboardPage() {
   ]
 
   const isLocked = project.type === "IMPLEMENTATION" && project.status === "ACTIVE"
-  const canEdit = ["SUPERADMIN", "ADMIN", "SUPERVISOR"].includes(session?.user?.role || "")
+  const isAdmin = ["SUPERADMIN", "ADMIN", "SUPERVISOR"].includes(session?.user?.role || "")
+  // Everyone can edit dates before publication, only admins can edit other fields
+  const canEdit = true
   const canPublish =
     project.type === "IMPLEMENTATION" &&
     project.status === "DRAFT" &&
-    canEdit
+    isAdmin
 
   return (
     <div className="space-y-6">
@@ -470,33 +472,32 @@ export default function ProjectDashboardPage() {
             </div>
 
             {/* Edit and Publish Buttons */}
-            {canEdit && (
-              <div className="flex gap-2">
-                <ProjectEditDialog
-                  project={project}
-                  onUpdate={handleProjectUpdate}
-                  trigger={
-                    <Button variant="outline" size="sm">
-                      <Edit2 className="h-4 w-4 mr-2" />
-                      Editar
-                    </Button>
-                  }
-                />
-
-                {/* Publish Button */}
-                {canPublish && (
-                  <Button
-                    onClick={handlePublish}
-                    disabled={isPublishing}
-                    size="sm"
-                    className="bg-green-600 hover:bg-green-700"
-                  >
-                    <Rocket className="h-4 w-4 mr-2" />
-                    {isPublishing ? "Publicando..." : "Publicar Proyecto"}
+            <div className="flex gap-2">
+              <ProjectEditDialog
+                project={project}
+                onUpdate={handleProjectUpdate}
+                isAdmin={isAdmin}
+                trigger={
+                  <Button variant="outline" size="sm">
+                    <Edit2 className="h-4 w-4 mr-2" />
+                    Editar
                   </Button>
-                )}
-              </div>
-            )}
+                }
+              />
+
+              {/* Publish Button */}
+              {canPublish && (
+                <Button
+                  onClick={handlePublish}
+                  disabled={isPublishing}
+                  size="sm"
+                  className="bg-green-600 hover:bg-green-700"
+                >
+                  <Rocket className="h-4 w-4 mr-2" />
+                  {isPublishing ? "Publicando..." : "Publicar Proyecto"}
+                </Button>
+              )}
+            </div>
           </div>
         </div>
 

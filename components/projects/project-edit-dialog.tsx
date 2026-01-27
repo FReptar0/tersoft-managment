@@ -57,6 +57,7 @@ interface ProjectEditDialogProps {
   }
   onUpdate: () => void
   trigger?: React.ReactNode
+  isAdmin?: boolean
 }
 
 interface User {
@@ -66,7 +67,7 @@ interface User {
   role: string
 }
 
-export function ProjectEditDialog({ project, onUpdate, trigger }: ProjectEditDialogProps) {
+export function ProjectEditDialog({ project, onUpdate, trigger, isAdmin = false }: ProjectEditDialogProps) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [users, setUsers] = useState<User[]>([])
@@ -156,7 +157,9 @@ export function ProjectEditDialog({ project, onUpdate, trigger }: ProjectEditDia
           <DialogHeader className="pb-4 px-6 pt-6 flex-shrink-0">
             <DialogTitle className="text-xl">Editar Proyecto</DialogTitle>
             <DialogDescription>
-              Actualizar la información y configuración del proyecto
+              {isAdmin
+                ? "Actualizar la información y configuración del proyecto"
+                : "Actualizar información básica y fechas del proyecto"}
             </DialogDescription>
           </DialogHeader>
 
@@ -166,7 +169,16 @@ export function ProjectEditDialog({ project, onUpdate, trigger }: ProjectEditDia
                 <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-500" />
                 <AlertTitle className="text-amber-900 dark:text-amber-300">Proyecto Publicado</AlertTitle>
                 <AlertDescription className="text-amber-800 dark:text-amber-400">
-                  Este proyecto está publicado. Las fechas no pueden ser modificadas.
+                  Este proyecto está publicado. Las fechas no pueden ser modificadas por nadie.
+                </AlertDescription>
+              </Alert>
+            )}
+            {!isAdmin && !isLocked && (
+              <Alert variant="default" className="mb-4 border-blue-500 bg-blue-50 dark:bg-blue-950/20">
+                <AlertCircle className="h-4 w-4 text-blue-600 dark:text-blue-500" />
+                <AlertTitle className="text-blue-900 dark:text-blue-300">Permisos de Edición</AlertTitle>
+                <AlertDescription className="text-blue-800 dark:text-blue-400">
+                  Puedes editar la información básica y las fechas. Solo los administradores pueden modificar el tipo, estado y responsable del proyecto.
                 </AlertDescription>
               </Alert>
             )}
@@ -223,6 +235,7 @@ export function ProjectEditDialog({ project, onUpdate, trigger }: ProjectEditDia
                     onValueChange={(value) =>
                       setFormData({ ...formData, type: value as ProjectType })
                     }
+                    disabled={!isAdmin}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Seleccionar tipo..." />
@@ -233,7 +246,9 @@ export function ProjectEditDialog({ project, onUpdate, trigger }: ProjectEditDia
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    Los proyectos de implementación requieren publicación y bloquean fechas
+                    {!isAdmin
+                      ? "Solo administradores pueden modificar el tipo de proyecto"
+                      : "Los proyectos de implementación requieren publicación y bloquean fechas"}
                   </p>
                 </div>
 
@@ -245,7 +260,7 @@ export function ProjectEditDialog({ project, onUpdate, trigger }: ProjectEditDia
                     onValueChange={(value) =>
                       setFormData({ ...formData, status: value as ProjectStatus })
                     }
-                    disabled={project.status === "ACTIVE"}
+                    disabled={!isAdmin || project.status === "ACTIVE"}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -257,11 +272,15 @@ export function ProjectEditDialog({ project, onUpdate, trigger }: ProjectEditDia
                       <SelectItem value="CANCELLED">Cancelado</SelectItem>
                     </SelectContent>
                   </Select>
-                  {project.status === "ACTIVE" && (
+                  {!isAdmin ? (
+                    <p className="text-xs text-muted-foreground">
+                      Solo administradores pueden modificar el estado del proyecto
+                    </p>
+                  ) : project.status === "ACTIVE" ? (
                     <p className="text-xs text-muted-foreground">
                       No se puede cambiar el estado de un proyecto activo directamente
                     </p>
-                  )}
+                  ) : null}
                 </div>
 
                 {/* Responsible */}
@@ -275,6 +294,7 @@ export function ProjectEditDialog({ project, onUpdate, trigger }: ProjectEditDia
                     onValueChange={(value) =>
                       setFormData({ ...formData, responsibleId: value === "unassigned" ? "" : value })
                     }
+                    disabled={!isAdmin}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Seleccionar responsable..." />
@@ -288,6 +308,11 @@ export function ProjectEditDialog({ project, onUpdate, trigger }: ProjectEditDia
                       ))}
                     </SelectContent>
                   </Select>
+                  {!isAdmin && (
+                    <p className="text-xs text-muted-foreground">
+                      Solo administradores pueden asignar responsables
+                    </p>
+                  )}
                 </div>
               </div>
             </div>

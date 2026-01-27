@@ -77,6 +77,8 @@ export default function ReportDetailPage() {
   const [isEditingActivity, setIsEditingActivity] = useState(false)
   const [isDeletingActivity, setIsDeletingActivity] = useState(false)
   const [editingActivity, setEditingActivity] = useState<Activity | null>(null)
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null)
+  const [isLoadingPdf, setIsLoadingPdf] = useState(false)
   const [activityForm, setActivityForm] = useState({
     day: "",
     description: "",
@@ -377,6 +379,28 @@ export default function ReportDetailPage() {
     }
   }
 
+  const loadPdfPreview = async () => {
+    if (!report?.id) return
+
+    setIsLoadingPdf(true)
+    try {
+      const response = await fetch(`/api/reports/${report.id}/download`)
+      if (response.ok) {
+        const blob = await response.blob()
+        const url = URL.createObjectURL(blob)
+        setPdfBlobUrl(url)
+      } else {
+        const error = await response.json()
+        toast.error(error.error || "Error al cargar la vista previa del PDF")
+      }
+    } catch (error) {
+      console.error("Error loading PDF preview:", error)
+      toast.error("Ocurrió un error al cargar la vista previa del PDF")
+    } finally {
+      setIsLoadingPdf(false)
+    }
+  }
+
   const handleDownloadPDF = async () => {
     setIsDownloading(true)
     try {
@@ -535,6 +559,21 @@ export default function ReportDetailPage() {
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [report?.status, hasUnsavedChanges, isSaving])
+
+  // Load PDF preview when dialog opens
+  useEffect(() => {
+    if (isPdfPreviewOpen && report?.status === "PUBLISHED" && !pdfBlobUrl) {
+      loadPdfPreview()
+    }
+
+    // Cleanup blob URL when dialog closes
+    return () => {
+      if (pdfBlobUrl) {
+        URL.revokeObjectURL(pdfBlobUrl)
+        setPdfBlobUrl(null)
+      }
+    }
+  }, [isPdfPreviewOpen, report?.status])
 
   if (isLoading) {
     return <LoadingSpinner message="Cargando reporte..." />
@@ -1124,11 +1163,25 @@ export default function ReportDetailPage() {
           </DialogHeader>
           <div className="flex-1 h-full py-4">
             {report?.status === "PUBLISHED" ? (
-              <iframe
-                src={`/api/reports/${report.id}/download?preview=true`}
-                className="w-full h-full border rounded-lg"
-                title="PDF Preview"
-              />
+              isLoadingPdf ? (
+                <div className="flex flex-col items-center justify-center h-full gap-4">
+                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                  <p className="text-sm text-muted-foreground">Cargando vista previa del PDF...</p>
+                </div>
+              ) : pdfBlobUrl ? (
+                <iframe
+                  src={pdfBlobUrl}
+                  className="w-full h-full border rounded-lg"
+                  title="PDF Preview"
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center h-full gap-4 text-muted-foreground">
+                  <p>No se pudo cargar la vista previa del PDF.</p>
+                  <Button onClick={loadPdfPreview} variant="outline" size="sm">
+                    Reintentar
+                  </Button>
+                </div>
+              )
             ) : (
               <div className="flex items-center justify-center h-full text-muted-foreground">
                 PDF no disponible. Por favor publica el reporte primero.
