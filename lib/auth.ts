@@ -2,7 +2,6 @@ import NextAuth from "next-auth"
 import CredentialsProvider from "next-auth/providers/credentials"
 import { prisma } from "@/lib/prisma"
 import bcrypt from "bcryptjs"
-import { UserRole } from "@prisma/client"
 import { resolveUserRole, resolveUserPermissions } from "@/lib/permissions/resolve"
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
@@ -24,6 +23,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           where: {
             email: credentials.email as string,
             deletedAt: null, // Only allow login for non-deleted users
+          },
+          include: {
+            dynamicRole: {
+              select: { isClientRole: true }
+            }
           }
         })
 
@@ -40,8 +44,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           return null
         }
 
-        // Check if CLIENT role user has been revoked
-        if (user.role === "CLIENT") {
+        // Check if client role user has been revoked
+        if (user.dynamicRole?.isClientRole) {
           const clientContact = await prisma.clientContact.findUnique({
             where: { userId: user.id },
             select: { accessRevokedAt: true }
@@ -126,7 +130,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     async session({ session, token }) {
       if (session.user && token.sub) {
         session.user.id = token.sub  // Use token.sub as primary ID
-        session.user.role = token.role as UserRole
+        session.user.role = token.role as string
         session.user.mustChangePassword = token.mustChangePassword as boolean
         session.user.canDeletePublishedReports = token.canDeletePublishedReports as boolean
 

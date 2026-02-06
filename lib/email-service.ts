@@ -9,7 +9,7 @@ type SendWelcomeEmailParams = {
   name: string
   email: string
   temporaryPassword: string
-  role: string
+  roleName: string
 }
 
 /**
@@ -21,16 +21,9 @@ export async function sendWelcomeEmail({
   name,
   email,
   temporaryPassword,
-  role,
+  roleName,
 }: SendWelcomeEmailParams) {
   try {
-    const roleNames = {
-      ADMIN: "Administrador",
-      SUPERVISOR: "Supervisor",
-      CONSULTANT: "Consultor",
-    }
-
-    const roleName = roleNames[role as keyof typeof roleNames] || role
 
     await resend.emails.send({
       from: "Nexwork <noreply@tersoft.mx>",
@@ -104,22 +97,12 @@ export async function sendPasswordResetEmail({
   to,
   name,
   temporaryPassword,
-  role,
 }: {
   to: string
   name: string
   temporaryPassword: string
-  role: string
 }) {
   try {
-    const roleNames = {
-      ADMIN: "Administrador",
-      SUPERVISOR: "Supervisor",
-      CONSULTANT: "Consultor",
-    }
-
-    const roleName = roleNames[role as keyof typeof roleNames] || role
-
     await resend.emails.send({
       from: "Nexwork <noreply@tersoft.mx>",
       to,

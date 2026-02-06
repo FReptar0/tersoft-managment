@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { TaskStatus, TaskPriority } from "@prisma/client"
-import { EXECUTIVE_ROLES, getWeekDateRange, getStartOfDay } from "@/lib/cron-utils"
+import { EXECUTIVE_MIN_LEVEL, getWeekDateRange, getStartOfDay } from "@/lib/cron-utils"
 import {
   sendExecutiveSummaryEmail,
   ExecutiveStats,
@@ -86,18 +86,23 @@ export async function GET(request: NextRequest) {
     )
 
     // ========================================================================
-    // GET EXECUTIVE USERS (SUPERADMIN, ADMIN, SUPERVISOR)
+    // GET EXECUTIVE USERS (roles with level >= EXECUTIVE_MIN_LEVEL)
     // ========================================================================
     const executives = await prisma.user.findMany({
       where: {
-        role: { in: EXECUTIVE_ROLES },
+        dynamicRole: {
+          level: { gte: EXECUTIVE_MIN_LEVEL },
+          isClientRole: false,
+        },
         deletedAt: null,
       },
       select: {
         id: true,
         name: true,
         email: true,
-        role: true,
+        dynamicRole: {
+          select: { name: true },
+        },
       },
     })
 
@@ -131,7 +136,7 @@ export async function GET(request: NextRequest) {
           id: e.id,
           name: e.name,
           email: e.email,
-          role: e.role,
+          role: e.dynamicRole?.name,
         })),
       })
     )
@@ -268,7 +273,7 @@ export async function GET(request: NextRequest) {
     // ========================================================================
     const teamMembers = await prisma.user.findMany({
       where: {
-        role: { notIn: ["CLIENT"] },
+        dynamicRole: { isClientRole: false },
         deletedAt: null,
       },
       select: {
@@ -338,7 +343,7 @@ export async function GET(request: NextRequest) {
           executiveId: exec.id,
           executiveName: exec.name,
           executiveEmail: exec.email,
-          executiveRole: exec.role,
+          executiveRole: exec.dynamicRole?.name,
         })
       )
       try {
@@ -362,7 +367,7 @@ export async function GET(request: NextRequest) {
               executiveId: exec.id,
               executiveName: exec.name,
               email: exec.email,
-              role: exec.role,
+              role: exec.dynamicRole?.name,
             })
           )
         } else {

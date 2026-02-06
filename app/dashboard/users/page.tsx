@@ -652,11 +652,11 @@ export default function UsersPage() {
                     <TableCell>{user.email}</TableCell>
                     <TableCell>
                       <Badge variant={
-                        user.role === "SUPERADMIN" ? "error" :
-                        user.role === "ADMIN" ? "purple" :
-                        user.role === "SUPERVISOR" ? "info" : "success"
+                        (user.dynamicRole?.level ?? 0) >= 80 ? "error" :
+                        (user.dynamicRole?.level ?? 0) >= 60 ? "purple" :
+                        (user.dynamicRole?.level ?? 0) >= 40 ? "info" : "success"
                       }>
-                        {user.role}
+                        {user.dynamicRole?.name || user.role}
                       </Badge>
                     </TableCell>
                     <TableCell>{user._count.monthlyReports}</TableCell>
@@ -751,11 +751,11 @@ export default function UsersPage() {
                         <p className="text-sm text-muted-foreground truncate">{user.email}</p>
                         <div className="mt-2">
                           <Badge variant={
-                            user.role === "SUPERADMIN" ? "error" :
-                            user.role === "ADMIN" ? "purple" :
-                            user.role === "SUPERVISOR" ? "info" : "success"
+                            (user.dynamicRole?.level ?? 0) >= 80 ? "error" :
+                            (user.dynamicRole?.level ?? 0) >= 60 ? "purple" :
+                            (user.dynamicRole?.level ?? 0) >= 40 ? "info" : "success"
                           } className="text-xs">
-                            {user.role}
+                            {user.dynamicRole?.name || user.role}
                           </Badge>
                         </div>
                       </div>

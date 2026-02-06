@@ -174,7 +174,7 @@ export async function POST(request: NextRequest) {
       name,
       email,
       temporaryPassword,
-      role: role || "CONSULTANT",
+      roleName: targetRole.name,
     })
 
     if (!emailResult.success) {

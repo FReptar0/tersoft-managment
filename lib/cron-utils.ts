@@ -1,4 +1,4 @@
-import { PrismaClient, TaskStatus, TaskPriority, Task, User, Project, UserRole } from "@prisma/client"
+import { PrismaClient, TaskStatus, TaskPriority, Task, User, Project } from "@prisma/client"
 import { startOfDay, endOfDay, addDays, startOfWeek, endOfWeek, format, differenceInDays } from "date-fns"
 import { es } from "date-fns/locale"
 
@@ -45,15 +45,10 @@ export const ACTIVE_TASK_FILTER = {
 }
 
 /**
- * Roles that should NOT receive task notifications
- * CLIENT users are managed separately via the clients page
+ * Minimum role level required to receive executive summaries
+ * Users with roleLevel >= 60 (Supervisor and above) receive summaries
  */
-export const EXCLUDED_NOTIFICATION_ROLES: UserRole[] = [UserRole.CLIENT]
-
-/**
- * Roles that receive executive summaries
- */
-export const EXECUTIVE_ROLES: UserRole[] = [UserRole.SUPERADMIN, UserRole.ADMIN, UserRole.SUPERVISOR]
+export const EXECUTIVE_MIN_LEVEL = 60
 
 // ============================================================================
 // DATE UTILITY FUNCTIONS
@@ -271,7 +266,7 @@ export async function getDueTomorrowTasks(
         lte,
       },
       assignee: {
-        role: { notIn: EXCLUDED_NOTIFICATION_ROLES },
+        dynamicRole: { isClientRole: false },
         deletedAt: null,
       },
     },
@@ -313,7 +308,7 @@ export async function getDueTodayTasks(
         lte,
       },
       assignee: {
-        role: { notIn: EXCLUDED_NOTIFICATION_ROLES },
+        dynamicRole: { isClientRole: false },
         deletedAt: null,
       },
     },
@@ -355,7 +350,7 @@ export async function getDelayedTasks(
         lt,
       },
       assignee: {
-        role: { notIn: EXCLUDED_NOTIFICATION_ROLES },
+        dynamicRole: { isClientRole: false },
         deletedAt: null,
       },
     },
@@ -400,7 +395,7 @@ export async function getDueThisWeekTasks(
         lte,
       },
       assignee: {
-        role: { notIn: EXCLUDED_NOTIFICATION_ROLES },
+        dynamicRole: { isClientRole: false },
         deletedAt: null,
       },
     },

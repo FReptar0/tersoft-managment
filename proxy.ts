@@ -44,8 +44,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/dashboard", request.url))
   }
 
-  // CLIENT role users should only access client-portal routes
-  if (session.user.role === "CLIENT") {
+  // Client role users should only access client-portal routes
+  if (session.user.isClientRole) {
     // Allow access to client-portal routes
     if (pathname.startsWith("/dashboard/client-portal")) {
       return NextResponse.next()
@@ -67,8 +67,8 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // For non-CLIENT users, block access to client-portal routes
-  if (session.user.role !== "CLIENT") {
+  // For non-client users, block access to client-portal routes
+  if (!session.user.isClientRole) {
     if (pathname.startsWith("/dashboard/client-portal")) {
       return NextResponse.redirect(new URL("/dashboard", request.url))
     }

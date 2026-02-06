@@ -81,7 +81,6 @@ export async function POST(
       to: userToReset.email,
       name: userToReset.name,
       temporaryPassword,
-      role: userToReset.role,
     })
 
     if (!emailResult.success) {

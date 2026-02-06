@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { requireAuth } from "@/lib/auth-utils"
+import { requirePermission } from "@/lib/permissions"
 import { z } from "zod"
 
 const addToReportSchema = z.object({
@@ -15,9 +15,9 @@ export async function POST(
 ) {
   try {
     // 1. Authentication & Authorization
-    const authResult = await requireAuth(["CONSULTANT", "ADMIN", "SUPERVISOR", "SUPERADMIN"])
-    if (!authResult.authorized || !authResult.session) {
-      return NextResponse.json({ error: authResult.error || "Unauthorized" }, { status: authResult.status || 401 })
+    const authResult = await requirePermission("activities", "create")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
     const { session } = authResult
     const { taskId } = await params

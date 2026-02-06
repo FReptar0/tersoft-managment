@@ -1,19 +1,20 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { requireAuth } from "@/lib/auth-utils"
+import { requirePermission } from "@/lib/permissions"
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ taskId: string }> }
 ) {
   try {
-    const authResult = await requireAuth()
-    if (!authResult.authorized || !authResult.session) {
+    const authResult = await requirePermission("reports", "view")
+    if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { taskId } = await params
-    const currentUserId = authResult.session.user.id
+    const { session } = authResult
+    const currentUserId = session.user.id
 
     // Get activities linked to this task for the current user's reports only
     const activities = await prisma.activity.findMany({
