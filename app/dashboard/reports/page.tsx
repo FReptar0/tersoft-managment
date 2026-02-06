@@ -30,7 +30,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { toast } from "sonner"
-import { useSession } from "next-auth/react"
+import { usePermissions } from "@/lib/hooks/use-permissions"
 import { Pagination } from "@/components/pagination"
 import { useDebounce } from "@/lib/hooks/use-debounce"
 import { AdvancedFilterDialog, ActiveFilterBadges, type AdvancedFilters } from "@/components/reports/advanced-filter-dialog"
@@ -59,7 +59,7 @@ type Report = {
 
 export default function ReportsPage() {
   const router = useRouter()
-  const { data: session } = useSession()
+  const { can, scopeFor } = usePermissions()
   const [reports, setReports] = useState<Report[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -273,16 +273,11 @@ export default function ReportsPage() {
   }
 
   const canDeleteReport = (report: Report) => {
-    // SUPERADMIN and ADMIN can always delete any report
-    if (session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN") {
-      return true
-    }
-    // SUPERVISOR can delete draft reports always, published reports need permission (checked by API)
-    if (session?.user?.role === "SUPERVISOR") {
-      return true // API will enforce the permission check for published reports
-    }
-    // Consultants can only delete their own draft reports
-    return session?.user?.role === "CONSULTANT" && report.status === "DRAFT"
+    if (!can("reports", "delete")) return false
+    // ALL scope can delete any report (API enforces published report permission)
+    if (scopeFor("reports", "delete") === "ALL") return true
+    // OWN scope can only delete drafts (API enforces ownership)
+    return report.status === "DRAFT"
   }
 
   // Sorting
@@ -669,7 +664,7 @@ export default function ReportsPage() {
                     <Download className="h-4 w-4 mr-2" />
                     Descargar
                   </Button>
-                  {(session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR") && (
+                  {can("reports", "unpublish") && (
                     <Button
                       variant="outline"
                       size="sm"

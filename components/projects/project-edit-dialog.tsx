@@ -30,6 +30,7 @@ import { CalendarIcon, Edit2, Loader2, AlertCircle, Settings, User as UserIcon, 
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { usePermissions } from "@/lib/hooks/use-permissions"
 
 type ProjectType = "INTERNAL" | "IMPLEMENTATION" | null
 type ProjectStatus = "DRAFT" | "ACTIVE" | "COMPLETED" | "CANCELLED"
@@ -57,7 +58,6 @@ interface ProjectEditDialogProps {
   }
   onUpdate: () => void
   trigger?: React.ReactNode
-  isAdmin?: boolean
 }
 
 interface User {
@@ -67,7 +67,9 @@ interface User {
   role: string
 }
 
-export function ProjectEditDialog({ project, onUpdate, trigger, isAdmin = false }: ProjectEditDialogProps) {
+export function ProjectEditDialog({ project, onUpdate, trigger }: ProjectEditDialogProps) {
+  const { can } = usePermissions()
+  const canEditConfig = can("projects", "edit")
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [users, setUsers] = useState<User[]>([])
@@ -157,7 +159,7 @@ export function ProjectEditDialog({ project, onUpdate, trigger, isAdmin = false 
           <DialogHeader className="pb-4 px-6 pt-6 flex-shrink-0">
             <DialogTitle className="text-xl">Editar Proyecto</DialogTitle>
             <DialogDescription>
-              {isAdmin
+              {canEditConfig
                 ? "Actualizar la información y configuración del proyecto"
                 : "Actualizar información básica y fechas del proyecto"}
             </DialogDescription>
@@ -173,7 +175,7 @@ export function ProjectEditDialog({ project, onUpdate, trigger, isAdmin = false 
                 </AlertDescription>
               </Alert>
             )}
-            {!isAdmin && !isLocked && (
+            {!canEditConfig && !isLocked && (
               <Alert variant="default" className="mb-4 border-blue-500 bg-blue-50 dark:bg-blue-950/20">
                 <AlertCircle className="h-4 w-4 text-blue-600 dark:text-blue-500" />
                 <AlertTitle className="text-blue-900 dark:text-blue-300">Permisos de Edición</AlertTitle>
@@ -235,7 +237,7 @@ export function ProjectEditDialog({ project, onUpdate, trigger, isAdmin = false 
                     onValueChange={(value) =>
                       setFormData({ ...formData, type: value as ProjectType })
                     }
-                    disabled={!isAdmin}
+                    disabled={!canEditConfig}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Seleccionar tipo..." />
@@ -246,7 +248,7 @@ export function ProjectEditDialog({ project, onUpdate, trigger, isAdmin = false 
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    {!isAdmin
+                    {!canEditConfig
                       ? "Solo administradores pueden modificar el tipo de proyecto"
                       : "Los proyectos de implementación requieren publicación y bloquean fechas"}
                   </p>
@@ -260,7 +262,7 @@ export function ProjectEditDialog({ project, onUpdate, trigger, isAdmin = false 
                     onValueChange={(value) =>
                       setFormData({ ...formData, status: value as ProjectStatus })
                     }
-                    disabled={!isAdmin || project.status === "ACTIVE"}
+                    disabled={!canEditConfig || project.status === "ACTIVE"}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -272,7 +274,7 @@ export function ProjectEditDialog({ project, onUpdate, trigger, isAdmin = false 
                       <SelectItem value="CANCELLED">Cancelado</SelectItem>
                     </SelectContent>
                   </Select>
-                  {!isAdmin ? (
+                  {!canEditConfig ? (
                     <p className="text-xs text-muted-foreground">
                       Solo administradores pueden modificar el estado del proyecto
                     </p>
@@ -294,7 +296,7 @@ export function ProjectEditDialog({ project, onUpdate, trigger, isAdmin = false 
                     onValueChange={(value) =>
                       setFormData({ ...formData, responsibleId: value === "unassigned" ? "" : value })
                     }
-                    disabled={!isAdmin}
+                    disabled={!canEditConfig}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Seleccionar responsable..." />
@@ -308,7 +310,7 @@ export function ProjectEditDialog({ project, onUpdate, trigger, isAdmin = false 
                       ))}
                     </SelectContent>
                   </Select>
-                  {!isAdmin && (
+                  {!canEditConfig && (
                     <p className="text-xs text-muted-foreground">
                       Solo administradores pueden asignar responsables
                     </p>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission, hasPermission, getPermissionScope } from "@/lib/permissions"
+import { PermissionScope } from "@/lib/permissions"
 import { TaskStatus, TaskPriority } from "@prisma/client"
 import { updateParentProgressRecursive, constrainChildrenDatesRecursive } from "@/lib/task-utils"
 import { generateNextWbsCode } from "@/lib/wbs-utils"
@@ -13,10 +14,11 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("tasks", "view")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id: projectId } = await params
     const { searchParams } = new URL(request.url)
@@ -30,7 +32,7 @@ export async function GET(
     const whereProject: any = { id: projectId, deletedAt: null }
 
     // For CLIENT role, ensure they can only see their own projects
-    if (session.user.role === "CLIENT" && session.user.clientId) {
+    if (session.user.isClientRole && session.user.clientId) {
       whereProject.clientId = session.user.clientId
     }
 
@@ -171,27 +173,11 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("tasks", "create")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
-
-    // CLIENT users cannot create tasks
-    if (session.user.role === "CLIENT") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
-    }
-
-    // Only ADMIN and SUPERVISOR can create tasks
-    if (
-      session.user.role !== "ADMIN" &&
-      session.user.role !== "SUPERVISOR" &&
-      session.user.role !== "SUPERADMIN"
-    ) {
-      return NextResponse.json(
-        { error: "Only administrators and supervisors can create tasks" },
-        { status: 403 }
-      )
-    }
+    const { session } = authResult
 
     const { id: projectId } = await params
     const body = await request.json()
@@ -361,10 +347,11 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("tasks", "edit")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id: projectId } = await params
     const body = await request.json()
@@ -399,13 +386,9 @@ export async function PUT(
       return NextResponse.json({ error: "Task not found" }, { status: 404 })
     }
 
-    // Only ADMIN, SUPERVISOR, or assigned user can update task
-    if (
-      session.user.role !== "ADMIN" &&
-      session.user.role !== "SUPERVISOR" &&
-      session.user.role !== "SUPERADMIN" &&
-      existingTask.assigneeId !== session.user.id
-    ) {
+    // OWN scope: can only edit tasks assigned to them
+    const editScope = getPermissionScope(session, "tasks", "edit")
+    if (editScope === PermissionScope.OWN && existingTask.assigneeId !== session.user.id) {
       return NextResponse.json(
         { error: "You don't have permission to update this task" },
         { status: 403 }
@@ -664,21 +647,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    // Only ADMIN and SUPERVISOR can delete tasks
-    if (
-      session.user.role !== "ADMIN" &&
-      session.user.role !== "SUPERVISOR" &&
-      session.user.role !== "SUPERADMIN"
-    ) {
-      return NextResponse.json(
-        { error: "Only administrators and supervisors can delete tasks" },
-        { status: 403 }
-      )
+    const authResult = await requirePermission("tasks", "delete")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { id: projectId } = await params

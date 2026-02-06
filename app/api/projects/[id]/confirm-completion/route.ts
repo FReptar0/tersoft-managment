@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { requireAuth } from "@/lib/auth-utils"
+import { requirePermission } from "@/lib/permissions"
 import { setProjectRealFinishDate } from "@/lib/project-completion"
 
 /**
@@ -11,7 +11,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authResult = await requireAuth()
+    const authResult = await requirePermission("projects", "confirm_completion")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission } from "@/lib/permissions"
 import { wouldCreateCycle, validateDependencyTasks } from "@/lib/dependency-utils"
 
 /**
@@ -14,9 +14,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string; taskId: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("tasks", "view")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { taskId } = await params
@@ -68,9 +68,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string; taskId: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("tasks", "manage_dependencies")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { taskId } = await params
@@ -150,9 +150,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; taskId: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("tasks", "manage_dependencies")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     // Get dependencyId from URL search params

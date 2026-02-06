@@ -3,28 +3,38 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
-import { Building2, FolderOpen, FileText, Users, LogOut, UserCircle, X, LayoutDashboard } from "lucide-react"
-import { signOut, useSession } from "next-auth/react"
+import { Building2, FolderOpen, FileText, Users, LogOut, UserCircle, X, LayoutDashboard, Shield } from "lucide-react"
+import { signOut } from "next-auth/react"
 import { Button } from "@/components/ui/button"
 import { ThemeToggle } from "@/components/theme-toggle"
+import { usePermissions } from "@/lib/hooks/use-permissions"
 
-const navigation = [
-  { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
-  { name: "Clientes", href: "/dashboard/clients", icon: Building2, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
-  { name: "Proyectos", href: "/dashboard/projects", icon: FolderOpen, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
-  { name: "Reportes", href: "/dashboard/reports", icon: FileText, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
-  { name: "Usuarios", href: "/dashboard/users", icon: Users, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR"] },
-  { name: "Mi Perfil", href: "/dashboard/profile", icon: UserCircle, roles: ["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"] },
+type NavItem = {
+  name: string
+  href: string
+  icon: any
+  permission?: { module: string; action: string }
+}
+
+const navigation: NavItem[] = [
+  { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard, permission: { module: "dashboard", action: "view" } },
+  { name: "Clientes", href: "/dashboard/clients", icon: Building2, permission: { module: "clients", action: "view" } },
+  { name: "Proyectos", href: "/dashboard/projects", icon: FolderOpen, permission: { module: "projects", action: "view" } },
+  { name: "Reportes", href: "/dashboard/reports", icon: FileText, permission: { module: "reports", action: "view" } },
+  { name: "Usuarios", href: "/dashboard/users", icon: Users, permission: { module: "users", action: "view" } },
+  { name: "Roles", href: "/dashboard/roles", icon: Shield, permission: { module: "users", action: "change_role" } },
+  { name: "Mi Perfil", href: "/dashboard/profile", icon: UserCircle },
 ]
 
 export function DashboardNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname()
-  const { data: session } = useSession()
+  const { can } = usePermissions()
 
-  // Filter navigation items based on user role
-  const filteredNavigation = navigation.filter((item) =>
-    item.roles.includes(session?.user?.role || "")
-  )
+  // Filter navigation items based on permissions
+  const filteredNavigation = navigation.filter((item) => {
+    if (!item.permission) return true
+    return can(item.permission.module, item.permission.action)
+  })
 
   return (
     <div className="flex h-full flex-col border-r bg-card">

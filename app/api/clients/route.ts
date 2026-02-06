@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { requireAuth } from "@/lib/auth-utils"
+import { requirePermission } from "@/lib/permissions"
 import { createClientSchema } from "@/lib/validations"
 
 export async function GET() {
   try {
-    // Block CLIENT users from accessing all clients
-    const authResult = await requireAuth(["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"])
+    const authResult = await requirePermission("clients", "view")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
@@ -48,8 +47,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    // Only internal users can create clients
-    const authResult = await requireAuth(["SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    const authResult = await requirePermission("clients", "create")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }

@@ -9,7 +9,7 @@ export default async function ClientPortalLayout({
 }) {
   const session = await auth()
 
-  if (!session || session.user.role !== "CLIENT") {
+  if (!session || !session.user.isClientRole) {
     redirect("/login")
   }
 

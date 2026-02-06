@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { requireAuth } from "@/lib/auth-utils"
+import { requireAuth } from "@/lib/permissions"
 
 // GET /api/clients/[id]/contacts - Get all contacts for a client
 export async function GET(
@@ -17,7 +17,7 @@ export async function GET(
     const { id: clientId } = await params
 
     // For CLIENT role, verify they can only access their own client's contacts
-    if (session?.user?.role === "CLIENT") {
+    if (session.user.isClientRole) {
       if (session.user.clientId !== clientId) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 })
       }

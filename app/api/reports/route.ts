@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { requireAuth } from "@/lib/auth-utils"
+import { requirePermission, getPermissionScope } from "@/lib/permissions"
+import { PermissionScope } from "@/lib/permissions"
 import { createReportSchema } from "@/lib/validations"
 
 export async function GET(request: NextRequest) {
   try {
-    const authResult = await requireAuth()
+    const authResult = await requirePermission("reports", "view")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
@@ -61,15 +62,18 @@ export async function GET(request: NextRequest) {
       dateFilters.push({ month: { lte: endMonth } })
     }
 
+    // Determine scope-based filtering
+    const viewScope = getPermissionScope(session, "reports", "view")
+
     // Build where clause
     const where: any = {
       deletedAt: null,
-      // Filter based on role - consultants can only see their own reports
-      ...(session?.user?.role === "CONSULTANT" && {
+      // OWN scope for consultants: only see their own reports
+      ...(viewScope === PermissionScope.OWN && !session.user.isClientRole && {
         consultantId: session.user.id,
       }),
-      // Filter based on role - clients can only see their own reports
-      ...(session?.user?.role === "CLIENT" && {
+      // Client role: only see reports for their client
+      ...(session.user.isClientRole && {
         clientId: session.user.clientId,
       }),
       // Status filter
@@ -225,7 +229,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const authResult = await requireAuth(["SUPERADMIN", "ADMIN", "SUPERVISOR", "CONSULTANT"])
+    const authResult = await requirePermission("reports", "create")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }

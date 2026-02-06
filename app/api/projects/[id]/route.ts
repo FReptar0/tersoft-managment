@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { requireAuth } from "@/lib/auth-utils"
+import { requirePermission } from "@/lib/permissions"
 import { areProjectDatesLocked } from "@/lib/project-validation"
 
 export async function GET(
@@ -8,7 +8,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authResult = await requireAuth()
+    const authResult = await requirePermission("projects", "view")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
@@ -18,8 +18,8 @@ export async function GET(
 
     const whereClause: any = { id, deletedAt: null }
 
-    // If CLIENT role, ensure they can only access their own projects
-    if (session?.user?.role === "CLIENT") {
+    // If client role, ensure they can only access their own projects
+    if (session.user.isClientRole) {
       whereClause.clientId = session.user.clientId
     }
 
@@ -56,7 +56,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authResult = await requireAuth(["SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    const authResult = await requirePermission("projects", "edit")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
@@ -128,7 +128,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authResult = await requireAuth(["SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    const authResult = await requirePermission("projects", "delete")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }

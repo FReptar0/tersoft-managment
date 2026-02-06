@@ -18,6 +18,12 @@ enum UserRole {
   CLIENT
 }
 
+enum PermissionScope {
+  ALL
+  OWN
+  NONE
+}
+
 enum ClientType {
   INDIVIDUAL
   COMPANY
@@ -81,12 +87,14 @@ model User {
   email                     String
   password                  String
   role                      UserRole  @default(CONSULTANT)
+  roleId                    String?
   mustChangePassword        Boolean   @default(false)
   canDeletePublishedReports Boolean   @default(false)
   createdAt                 DateTime  @default(now())
   updatedAt                 DateTime  @updatedAt
   deletedAt                 DateTime?
 
+  dynamicRole         Role?           @relation(fields: [roleId], references: [id], onDelete: SetNull)
   monthlyReports      MonthlyReport[]
   assignedTasks       Task[]          @relation("AssignedTasks")
   createdTasks        Task[]          @relation("TaskCreator")
@@ -96,7 +104,56 @@ model User {
 
   @@index([email])
   @@index([deletedAt])
+  @@index([roleId])
   @@map("users")
+}
+
+model Role {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  slug         String   @unique
+  description  String?
+  level        Int      @default(0)
+  isSystemRole Boolean  @default(false)
+  isClientRole Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  users           User[]
+  rolePermissions RolePermission[]
+
+  @@index([level])
+  @@index([isClientRole])
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(cuid())
+  module      String
+  action      String
+  description String?
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+
+  @@unique([module, action])
+  @@index([module])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String          @id @default(cuid())
+  roleId       String
+  permissionId String
+  scope        PermissionScope @default(NONE)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+  @@map("role_permissions")
 }
 
 model Client {

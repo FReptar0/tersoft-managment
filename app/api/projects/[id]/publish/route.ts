@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { requireAuth } from "@/lib/auth-utils"
+import { requirePermission } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
 import { validateProjectPublishing } from "@/lib/project-validation"
 import { ProjectStatus } from "@prisma/client"
@@ -13,8 +13,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    // 1. Auth check
-    const authResult = await requireAuth(["SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    const authResult = await requirePermission("projects", "publish")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }

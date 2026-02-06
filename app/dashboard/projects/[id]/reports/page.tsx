@@ -28,7 +28,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { toast } from "sonner"
-import { useSession } from "next-auth/react"
+import { usePermissions } from "@/lib/hooks/use-permissions"
 import { Pagination } from "@/components/pagination"
 import { useDebounce } from "@/lib/hooks/use-debounce"
 import { Breadcrumb } from "@/components/breadcrumb"
@@ -69,7 +69,7 @@ export default function ProjectReportsPage() {
   const router = useRouter()
   const params = useParams()
   const projectId = params.id as string
-  const { data: session } = useSession()
+  const { can } = usePermissions()
   
   const [project, setProject] = useState<Project | null>(null)
   const [reports, setReports] = useState<Report[]>([])
@@ -401,8 +401,8 @@ export default function ProjectReportsPage() {
     )
   }
 
-  const canPublish = session?.user?.role !== "CONSULTANT"
-  const canDeletePublished = session?.user?.canDeletePublishedReports || session?.user?.role === "ADMIN" || session?.user?.role === "SUPERADMIN"
+  const canPublish = can("reports", "publish")
+  const canDeletePublished = can("reports", "delete_published")
 
   return (
     <div className="space-y-6">
@@ -625,7 +625,7 @@ export default function ProjectReportsPage() {
                                     >
                                       <Download className="h-4 w-4" />
                                     </Button>
-                                    {(session?.user?.id === report.consultant.name || canDeletePublished) && (
+                                    {can("reports", "delete") && (
                                       <Button
                                         size="sm"
                                         variant="ghost"

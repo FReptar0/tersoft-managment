@@ -1,40 +1,28 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission } from "@/lib/permissions"
 
 /**
  * GET /api/users/assignable
  *
  * Returns all users for task assignment purposes.
- * This endpoint returns ALL users (including ADMIN/SUPERADMIN) but with minimal
- * information (id, name, email only) to avoid leaking sensitive role/permission data.
- *
  * Used by task assignment dropdowns.
  */
 export async function GET() {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("tasks", "create")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
-    // Only SUPERADMIN, ADMIN and SUPERVISOR can assign tasks
-    if (
-      session.user.role !== "SUPERADMIN" &&
-      session.user.role !== "ADMIN" &&
-      session.user.role !== "SUPERVISOR"
-    ) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
-    }
-
-    // Fetch all non-deleted users with minimal information
-    // Exclude CLIENT role users (they are client portal users, not consultants)
+    // Fetch all non-deleted internal users with minimal information
     const users = await prisma.user.findMany({
       where: {
         deletedAt: null,
-        role: {
-          not: "CLIENT", // Exclude client portal users from consultant assignment
-        },
+        OR: [
+          { dynamicRole: { isClientRole: false } },
+          { dynamicRole: null, role: { not: "CLIENT" } },
+        ],
       },
       select: {
         id: true,

@@ -10,7 +10,7 @@ export default async function DashboardLayout({
 
   // CLIENT users should not see the internal dashboard navigation
   // They will be redirected by middleware, but if they somehow get here, show their portal layout
-  const showInternalNav = session?.user?.role !== "CLIENT"
+  const showInternalNav = !session?.user?.isClientRole
 
   return <DashboardLayoutClient showInternalNav={showInternalNav}>{children}</DashboardLayoutClient>
 }

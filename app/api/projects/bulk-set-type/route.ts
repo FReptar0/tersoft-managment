@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
-import { requireAuth } from "@/lib/auth-utils"
+import { requirePermission } from "@/lib/permissions"
 import { prisma } from "@/lib/prisma"
-import { ProjectType } from "@prisma/client"
 
 /**
  * POST /api/projects/bulk-set-type
@@ -9,7 +8,7 @@ import { ProjectType } from "@prisma/client"
  */
 export async function POST(request: NextRequest) {
   try {
-    const authResult = await requireAuth(["SUPERADMIN", "ADMIN"])
+    const authResult = await requirePermission("projects", "bulk_set_type")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }

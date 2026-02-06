@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { requireAuth } from "@/lib/auth-utils"
+import { requirePermission } from "@/lib/permissions"
 
 export async function GET() {
   try {
-    const authResult = await requireAuth()
-    if (!authResult.authorized || !authResult.session) {
+    const authResult = await requirePermission("dashboard", "view_stats")
+    if (!authResult.authorized) {
       return NextResponse.json(
         { error: authResult.error },
         { status: authResult.status }

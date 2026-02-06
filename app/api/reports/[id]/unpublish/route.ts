@@ -1,23 +1,15 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission } from "@/lib/permissions"
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    // Only ADMIN and SUPERVISOR can unpublish reports
-    if (session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
-      return NextResponse.json(
-        { error: "Only administrators and supervisors can unpublish reports" },
-        { status: 403 }
-      )
+    const authResult = await requirePermission("reports", "unpublish")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { id: reportId } = await params

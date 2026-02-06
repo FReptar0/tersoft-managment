@@ -15,7 +15,7 @@ import { ArrowLeft, Plus, Trash2, Pencil, FileCheck, Download, RotateCcw, Eye, L
 import { toast } from "sonner"
 import Link from "next/link"
 import { minutesToDecimal } from "@/lib/time-utils"
-import { useSession } from "next-auth/react"
+import { usePermissions } from "@/lib/hooks/use-permissions"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { Breadcrumb } from "@/components/breadcrumb"
 import { FormError } from "@/components/form-error"
@@ -62,7 +62,7 @@ type Report = {
 
 export default function ReportDetailPage() {
   const params = useParams()
-  const { data: session } = useSession()
+  const { can } = usePermissions()
   const [report, setReport] = useState<Report | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
@@ -585,7 +585,7 @@ export default function ReportDetailPage() {
 
   const isDraft = report.status === "DRAFT"
   const isPublished = report.status === "PUBLISHED"
-  const canUnpublish = session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
+  const canUnpublish = can("reports", "unpublish")
 
   return (
     <div className="space-y-6 max-w-full overflow-x-hidden">
@@ -1026,10 +1026,10 @@ export default function ReportDetailPage() {
           <DialogHeader>
             <DialogTitle>Publicar Reporte</DialogTitle>
             <DialogDescription>
-              {session?.user?.role === "CONSULTANT" ? (
-                "¿Estás seguro de que deseas publicar este reporte? Una vez publicado, no podrás editarlo ni despublicarlo."
-              ) : (
+              {canUnpublish ? (
                 "¿Estás seguro de que deseas publicar este reporte? Como administrador/supervisor, podrás despublicarlo más tarde si es necesario."
+              ) : (
+                "¿Estás seguro de que deseas publicar este reporte? Una vez publicado, no podrás editarlo ni despublicarlo."
               )}
             </DialogDescription>
           </DialogHeader>
@@ -1096,9 +1096,9 @@ export default function ReportDetailPage() {
                   )}
 
                   <p className="text-sm text-muted-foreground">
-                    {session?.user?.role === "CONSULTANT"
-                      ? "Esta acción no se puede deshacer. El reporte será bloqueado y estará listo para generación de PDF."
-                      : "El reporte será bloqueado para edición hasta que sea despublicado. Estará listo para generación de PDF."
+                    {canUnpublish
+                      ? "El reporte será bloqueado para edición hasta que sea despublicado. Estará listo para generación de PDF."
+                      : "Esta acción no se puede deshacer. El reporte será bloqueado y estará listo para generación de PDF."
                     }
                   </p>
                 </>

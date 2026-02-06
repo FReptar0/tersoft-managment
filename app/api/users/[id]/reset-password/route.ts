@@ -1,40 +1,43 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission, canManageUser } from "@/lib/permissions"
 import bcrypt from "bcryptjs"
 import { sendPasswordResetEmail, generateTemporaryPassword } from "@/lib/email-service"
 
 /**
  * POST /api/users/[id]/reset-password
  * Resets a user's password and sends them a new temporary password
- * Role-based permissions:
- * - SUPERADMIN can reset for everyone (ADMIN, SUPERVISOR, CONSULTANT)
- * - ADMIN can reset for SUPERVISOR and CONSULTANT
- * - SUPERVISOR can reset for CONSULTANT only
+ * Uses role level hierarchy: can only reset passwords for users with lower role level
  */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("users", "reset_password")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id: userId } = await params
 
-    // Only SUPERADMIN, ADMIN and SUPERVISOR can reset passwords
-    if (session.user.role !== "SUPERADMIN" && session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
+    // Prevent self password reset (should use change password instead)
+    if (userId === session.user.id) {
       return NextResponse.json(
-        { error: "Only administrators and supervisors can reset passwords" },
-        { status: 403 }
+        { error: "Cannot reset your own password. Use change password instead." },
+        { status: 400 }
       )
     }
 
-    // Fetch the user whose password will be reset
+    // Fetch the user whose password will be reset with their dynamic role
     const userToReset = await prisma.user.findUnique({
       where: { id: userId, deletedAt: null },
+      include: {
+        dynamicRole: {
+          select: { id: true, level: true, slug: true, isClientRole: true },
+        },
+      },
     })
 
     if (!userToReset) {
@@ -42,46 +45,21 @@ export async function POST(
     }
 
     // CLIENT users are managed separately via clients page
-    if (userToReset.role === "CLIENT") {
+    if (userToReset.dynamicRole?.isClientRole) {
       return NextResponse.json(
         { error: "Client user passwords are managed through the clients page" },
         { status: 400 }
       )
     }
 
-    // SUPERADMIN cannot have their password reset (there's only ONE)
-    if (userToReset.role === "SUPERADMIN") {
+    // Level-based permission check
+    const currentUserLevel = session.user.roleLevel || 0
+    const targetUserLevel = userToReset.dynamicRole?.level || 0
+
+    if (!canManageUser(currentUserLevel, targetUserLevel)) {
       return NextResponse.json(
-        { error: "Cannot reset SUPERADMIN password" },
+        { error: "You don't have permission to reset this user's password" },
         { status: 403 }
-      )
-    }
-
-    // Permission check based on role
-    if (session.user.role === "SUPERVISOR") {
-      // SUPERVISOR can only reset CONSULTANT passwords
-      if (userToReset.role !== "CONSULTANT") {
-        return NextResponse.json(
-          { error: "Supervisors can only reset passwords for consultants" },
-          { status: 403 }
-        )
-      }
-    } else if (session.user.role === "ADMIN") {
-      // ADMIN can reset SUPERVISOR and CONSULTANT passwords (not ADMIN or SUPERADMIN)
-      if (userToReset.role !== "SUPERVISOR" && userToReset.role !== "CONSULTANT") {
-        return NextResponse.json(
-          { error: "Admins can only reset passwords for supervisors and consultants" },
-          { status: 403 }
-        )
-      }
-    }
-    // SUPERADMIN can reset anyone's password (except another SUPERADMIN - checked above)
-
-    // Prevent self password reset (should use change password instead)
-    if (userId === session.user.id) {
-      return NextResponse.json(
-        { error: "Cannot reset your own password. Use change password instead." },
-        { status: 400 }
       )
     }
 
@@ -108,7 +86,6 @@ export async function POST(
 
     if (!emailResult.success) {
       console.error("Failed to send password reset email:", emailResult.error)
-      // Don't fail the request if email fails, but log it
     }
 
     return NextResponse.json({

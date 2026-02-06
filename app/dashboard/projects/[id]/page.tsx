@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { useSession } from "next-auth/react"
+import { usePermissions } from "@/lib/hooks/use-permissions"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -196,7 +196,7 @@ export default function ProjectDashboardPage() {
   const params = useParams()
   const router = useRouter()
   const projectId = params.id as string
-  const { data: session } = useSession()
+  const { can } = usePermissions()
 
   const [project, setProject] = useState<Project | null>(null)
   const [stats, setStats] = useState<ProjectStatsData | null>(null)
@@ -375,13 +375,10 @@ export default function ProjectDashboardPage() {
   ]
 
   const isLocked = project.type === "IMPLEMENTATION" && project.status === "ACTIVE"
-  const isAdmin = ["SUPERADMIN", "ADMIN", "SUPERVISOR"].includes(session?.user?.role || "")
-  // Everyone can edit dates before publication, only admins can edit other fields
-  const canEdit = true
   const canPublish =
     project.type === "IMPLEMENTATION" &&
     project.status === "DRAFT" &&
-    isAdmin
+    can("projects", "publish")
 
   return (
     <div className="space-y-6">
@@ -476,7 +473,6 @@ export default function ProjectDashboardPage() {
               <ProjectEditDialog
                 project={project}
                 onUpdate={handleProjectUpdate}
-                isAdmin={isAdmin}
                 trigger={
                   <Button variant="outline" size="sm">
                     <Edit2 className="h-4 w-4 mr-2" />

@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission, hasPermission, getPermissionScope } from "@/lib/permissions"
+import { PermissionScope } from "@/lib/permissions"
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    // Require at least bulk_actions permission
+    const authResult = await requirePermission("reports", "bulk_actions")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const body = await request.json()
     const { reportIds, action } = body
@@ -26,10 +29,25 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Check permissions
-    const isAdmin = session.user.role === "ADMIN"
-    const isSupervisor = session.user.role === "SUPERVISOR"
-    const isConsultant = session.user.role === "CONSULTANT"
+    // Check specific permission for the requested action
+    if (action === "publish" && !hasPermission(session, "reports", "publish")) {
+      return NextResponse.json(
+        { error: "You don't have permission to publish reports" },
+        { status: 403 }
+      )
+    }
+    if (action === "unpublish" && !hasPermission(session, "reports", "unpublish")) {
+      return NextResponse.json(
+        { error: "You don't have permission to unpublish reports" },
+        { status: 403 }
+      )
+    }
+    if (action === "delete" && !hasPermission(session, "reports", "delete")) {
+      return NextResponse.json(
+        { error: "You don't have permission to delete reports" },
+        { status: 403 }
+      )
+    }
 
     // Get reports to verify ownership and permissions
     const reports = await prisma.monthlyReport.findMany({
@@ -53,10 +71,11 @@ export async function POST(request: NextRequest) {
 
     // Permission checks based on action
     if (action === "publish") {
-      // All roles can publish their own draft reports
+      const publishScope = getPermissionScope(session, "reports", "publish")
+
       const invalidReports = reports.filter(r =>
         r.status === "PUBLISHED" ||
-        (isConsultant && r.consultantId !== session.user.id)
+        (publishScope === PermissionScope.OWN && r.consultantId !== session.user.id)
       )
 
       if (invalidReports.length > 0) {
@@ -80,14 +99,6 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "unpublish") {
-      // Only admins and supervisors can unpublish
-      if (!isAdmin && !isSupervisor) {
-        return NextResponse.json(
-          { error: "Only admins and supervisors can unpublish reports" },
-          { status: 403 }
-        )
-      }
-
       const invalidReports = reports.filter(r => r.status === "DRAFT")
 
       if (invalidReports.length > 0) {
@@ -111,8 +122,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "delete") {
-      // Only admins can delete, or consultants can delete their own drafts
-      if (isConsultant) {
+      const deleteScope = getPermissionScope(session, "reports", "delete")
+
+      // OWN scope: can only delete own draft reports
+      if (deleteScope === PermissionScope.OWN) {
         const invalidReports = reports.filter(r =>
           r.consultantId !== session.user.id || r.status === "PUBLISHED"
         )
@@ -123,9 +136,13 @@ export async function POST(request: NextRequest) {
             { status: 403 }
           )
         }
-      } else if (!isAdmin && !isSupervisor) {
+      }
+
+      // Check if any are published and user lacks delete_published permission
+      const publishedReports = reports.filter(r => r.status === "PUBLISHED")
+      if (publishedReports.length > 0 && !hasPermission(session, "reports", "delete_published")) {
         return NextResponse.json(
-          { error: "Insufficient permissions" },
+          { error: "You don't have permission to delete published reports" },
           { status: 403 }
         )
       }

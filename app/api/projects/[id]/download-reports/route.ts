@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission } from "@/lib/permissions"
 import { generateGroupedReportPDF } from "@/lib/pdf-generator"
 
 export async function GET(
@@ -8,17 +8,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    // Only ADMIN and SUPERVISOR can download bulk reports
-    if (session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
-      return NextResponse.json(
-        { error: "Only administrators and supervisors can download bulk reports" },
-        { status: 403 }
-      )
+    const authResult = await requirePermission("projects", "download_reports")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { id: projectId } = await params

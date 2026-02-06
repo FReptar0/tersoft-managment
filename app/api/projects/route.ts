@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { requireAuth, getClientFilter } from "@/lib/auth-utils"
+import { requirePermission, getClientFilter } from "@/lib/permissions"
 
 export async function GET(request: NextRequest) {
   try {
-    const authResult = await requireAuth()
+    const authResult = await requirePermission("projects", "view")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
@@ -96,7 +96,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const authResult = await requireAuth(["SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    const authResult = await requirePermission("projects", "create")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }

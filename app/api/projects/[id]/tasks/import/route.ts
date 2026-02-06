@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission } from "@/lib/permissions"
 import { parseCSV, validateWBSStructure, sortTasksHierarchically } from "@/lib/wbs-parser"
 
 // POST /api/projects/[id]/tasks/import - Import tasks from WBS CSV
@@ -9,22 +9,11 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("tasks", "import")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
-
-    // Only ADMIN and SUPERVISOR can import tasks
-    if (
-      session.user.role !== "ADMIN" &&
-      session.user.role !== "SUPERVISOR" &&
-      session.user.role !== "SUPERADMIN"
-    ) {
-      return NextResponse.json(
-        { error: "Only administrators and supervisors can import tasks" },
-        { status: 403 }
-      )
-    }
+    const { session } = authResult
 
     const { id: projectId } = await params
 

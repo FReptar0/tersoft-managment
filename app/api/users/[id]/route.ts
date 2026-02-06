@@ -1,67 +1,53 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission, hasPermission, canManageUser } from "@/lib/permissions"
 import bcrypt from "bcryptjs"
-import { UserRole } from "@prisma/client"
 
 /**
  * PATCH /api/users/[id]
  * Updates user information
- * - SUPERADMIN can update any user including ADMIN
- * - ADMIN can update SUPERVISOR and CONSULTANT users (not ADMIN or SUPERADMIN)
- * - SUPERVISOR can only update CONSULTANT users
+ * Uses role level hierarchy: can only edit users with lower role level
  */
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("users", "edit")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id: userId } = await params
 
-    // Only SUPERADMIN, ADMIN and SUPERVISOR can update users
-    if (session.user.role !== "SUPERADMIN" && session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
-      return NextResponse.json(
-        { error: "Only administrators and supervisors can update users" },
-        { status: 403 }
-      )
-    }
-
-    // Fetch the user to be updated
+    // Fetch the user to be updated with their dynamic role
     const userToUpdate = await prisma.user.findUnique({
       where: { id: userId, deletedAt: null },
+      include: {
+        dynamicRole: {
+          select: { id: true, level: true, slug: true },
+        },
+      },
     })
 
     if (!userToUpdate) {
       return NextResponse.json({ error: "User not found" }, { status: 404 })
     }
 
-    // Permission check based on role
-    if (session.user.role === "SUPERVISOR") {
-      // SUPERVISOR can only update CONSULTANT users
-      if (userToUpdate.role !== "CONSULTANT") {
-        return NextResponse.json(
-          { error: "Supervisors can only update consultant users" },
-          { status: 403 }
-        )
-      }
-    } else if (session.user.role === "ADMIN") {
-      // ADMIN cannot update ADMIN or SUPERADMIN users
-      if (userToUpdate.role === "ADMIN" || userToUpdate.role === "SUPERADMIN") {
-        return NextResponse.json(
-          { error: "Admins cannot update administrator or superadmin users" },
-          { status: 403 }
-        )
-      }
+    // Level-based permission check
+    const currentUserLevel = session.user.roleLevel || 0
+    const targetUserLevel = userToUpdate.dynamicRole?.level || 0
+
+    if (!canManageUser(currentUserLevel, targetUserLevel)) {
+      return NextResponse.json(
+        { error: "You don't have permission to edit this user" },
+        { status: 403 }
+      )
     }
-    // SUPERADMIN can update anyone (no restrictions)
 
     const body = await request.json()
-    const { name, email, role, password, canDeletePublishedReports } = body
+    const { name, email, role, roleId: newRoleId, password, canDeletePublishedReports } = body
 
     // Validate email format if provided
     if (email) {
@@ -79,7 +65,7 @@ export async function PATCH(
           where: {
             email,
             deletedAt: null,
-            id: { not: userId }, // Exclude current user
+            id: { not: userId },
           },
         })
 
@@ -93,39 +79,45 @@ export async function PATCH(
     }
 
     // Role change validation
-    if (role && role !== userToUpdate.role) {
-      // SUPERVISOR can't change roles
-      if (session.user.role === "SUPERVISOR") {
+    if (newRoleId || role) {
+      if (!hasPermission(session, "users", "change_role")) {
         return NextResponse.json(
-          { error: "Supervisors cannot change user roles" },
+          { error: "You don't have permission to change user roles" },
           { status: 403 }
         )
       }
 
-      // ADMIN can only set SUPERVISOR or CONSULTANT roles (not ADMIN or SUPERADMIN)
-      if (session.user.role === "ADMIN") {
-        if (role !== "SUPERVISOR" && role !== "CONSULTANT") {
-          return NextResponse.json(
-            { error: "Invalid role. Admins can only set SUPERVISOR or CONSULTANT" },
-            { status: 403 }
-          )
+      // If changing role, verify the target role level is manageable
+      let targetRoleForChange = null
+      if (newRoleId) {
+        targetRoleForChange = await prisma.role.findUnique({ where: { id: newRoleId } })
+      } else if (role) {
+        const slugMap: Record<string, string> = {
+          SUPERADMIN: "superadmin",
+          ADMIN: "admin",
+          SUPERVISOR: "supervisor",
+          CONSULTANT: "consultant",
+          CLIENT: "client",
+        }
+        const slug = slugMap[role]
+        if (slug) {
+          targetRoleForChange = await prisma.role.findUnique({ where: { slug } })
         }
       }
-      // SUPERADMIN can set any role (no restrictions)
+
+      if (targetRoleForChange && !canManageUser(currentUserLevel, targetRoleForChange.level)) {
+        return NextResponse.json(
+          { error: "You cannot assign a role at or above your level" },
+          { status: 403 }
+        )
+      }
     }
 
     // Prepare update data
-    const updateData: {
-      name?: string
-      email?: string
-      role?: UserRole
-      password?: string
-      canDeletePublishedReports?: boolean
-    } = {}
+    const updateData: any = {}
 
     if (name) updateData.name = name
     if (email) updateData.email = email
-    if (role && (session.user.role === "SUPERADMIN" || session.user.role === "ADMIN")) updateData.role = role as UserRole
     if (password) {
       if (password.length < 6) {
         return NextResponse.json(
@@ -135,8 +127,45 @@ export async function PATCH(
       }
       updateData.password = await bcrypt.hash(password, 10)
     }
-    // Only SUPERADMIN and ADMIN can change this permission
-    if (typeof canDeletePublishedReports === "boolean" && (session.user.role === "SUPERADMIN" || session.user.role === "ADMIN")) {
+
+    // Handle role change
+    if (newRoleId) {
+      updateData.roleId = newRoleId
+      // Also update legacy role field for backward compatibility
+      const newRole = await prisma.role.findUnique({ where: { id: newRoleId } })
+      if (newRole) {
+        const legacyMap: Record<string, string> = {
+          superadmin: "SUPERADMIN",
+          admin: "ADMIN",
+          supervisor: "SUPERVISOR",
+          consultant: "CONSULTANT",
+          client: "CLIENT",
+        }
+        if (legacyMap[newRole.slug]) {
+          updateData.role = legacyMap[newRole.slug]
+        }
+      }
+    } else if (role && hasPermission(session, "users", "change_role")) {
+      updateData.role = role
+      // Also update roleId for the new system
+      const slugMap: Record<string, string> = {
+        SUPERADMIN: "superadmin",
+        ADMIN: "admin",
+        SUPERVISOR: "supervisor",
+        CONSULTANT: "consultant",
+        CLIENT: "client",
+      }
+      const slug = slugMap[role]
+      if (slug) {
+        const roleRecord = await prisma.role.findUnique({ where: { slug } })
+        if (roleRecord) {
+          updateData.roleId = roleRecord.id
+        }
+      }
+    }
+
+    // canDeletePublishedReports - legacy field, still supported during transition
+    if (typeof canDeletePublishedReports === "boolean") {
       updateData.canDeletePublishedReports = canDeletePublishedReports
     }
 
@@ -149,6 +178,14 @@ export async function PATCH(
         name: true,
         email: true,
         role: true,
+        roleId: true,
+        dynamicRole: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
         createdAt: true,
       },
     })
@@ -166,72 +203,51 @@ export async function PATCH(
 /**
  * DELETE /api/users/[id]
  * Soft deletes a user
- * - SUPERADMIN can delete any user (except themselves)
- * - ADMIN can delete SUPERVISOR and CONSULTANT users (not ADMIN or SUPERADMIN)
- * - SUPERVISOR can only delete CONSULTANT users
+ * Uses role level hierarchy: can only delete users with lower role level
  */
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("users", "delete")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id: userId } = await params
-
-    // Only SUPERADMIN, ADMIN and SUPERVISOR can delete users
-    if (session.user.role !== "SUPERADMIN" && session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
-      return NextResponse.json(
-        { error: "Only administrators and supervisors can delete users" },
-        { status: 403 }
-      )
-    }
-
-    // Fetch the user to be deleted
-    const userToDelete = await prisma.user.findUnique({
-      where: { id: userId, deletedAt: null },
-    })
-
-    if (!userToDelete) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 })
-    }
-
-    // SUPERADMIN cannot be deleted by anyone (there's only ONE SUPERADMIN)
-    if (userToDelete.role === "SUPERADMIN") {
-      return NextResponse.json(
-        { error: "Cannot delete SUPERADMIN user. There can only be one SUPERADMIN in the system." },
-        { status: 403 }
-      )
-    }
-
-    // Permission check based on role
-    if (session.user.role === "SUPERVISOR") {
-      // SUPERVISOR can only delete CONSULTANT users
-      if (userToDelete.role !== "CONSULTANT") {
-        return NextResponse.json(
-          { error: "Supervisors can only delete consultant users" },
-          { status: 403 }
-        )
-      }
-    } else if (session.user.role === "ADMIN") {
-      // ADMIN cannot delete other ADMIN users
-      if (userToDelete.role === "ADMIN") {
-        return NextResponse.json(
-          { error: "Admins cannot delete other administrator users" },
-          { status: 403 }
-        )
-      }
-    }
-    // SUPERADMIN can delete anyone except another SUPERADMIN (checked above)
 
     // Prevent self-deletion
     if (userId === session.user.id) {
       return NextResponse.json(
         { error: "Cannot delete your own account" },
         { status: 400 }
+      )
+    }
+
+    // Fetch the user to be deleted with their dynamic role
+    const userToDelete = await prisma.user.findUnique({
+      where: { id: userId, deletedAt: null },
+      include: {
+        dynamicRole: {
+          select: { id: true, level: true, slug: true },
+        },
+      },
+    })
+
+    if (!userToDelete) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 })
+    }
+
+    // Level-based permission check
+    const currentUserLevel = session.user.roleLevel || 0
+    const targetUserLevel = userToDelete.dynamicRole?.level || 0
+
+    if (!canManageUser(currentUserLevel, targetUserLevel)) {
+      return NextResponse.json(
+        { error: "You don't have permission to delete this user" },
+        { status: 403 }
       )
     }
 

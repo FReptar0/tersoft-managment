@@ -14,7 +14,7 @@ export default async function DashboardPage() {
   }
 
   // Redirect CLIENT users to their portal
-  if (session.user.role === "CLIENT") {
+  if (session.user.isClientRole) {
     redirect("/dashboard/client-portal")
   }
 

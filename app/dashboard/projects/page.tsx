@@ -28,7 +28,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
 import { cn } from "@/lib/utils"
-import { useSession } from "next-auth/react"
+import { usePermissions } from "@/lib/hooks/use-permissions"
 import { useRouter } from "next/navigation"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
@@ -67,7 +67,7 @@ type Client = {
 
 export default function ProjectsPage() {
   const router = useRouter()
-  const { data: session } = useSession()
+  const { can } = usePermissions()
   const [projects, setProjects] = useState<Project[]>([])
   const [clients, setClients] = useState<Client[]>([])
   const [stats, setStats] = useState<{
@@ -281,7 +281,7 @@ export default function ProjectsPage() {
     setIsDownloadDialogOpen(true)
   }
 
-  const canDownloadBulk = session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
+  const canDownloadBulk = can("projects", "download_reports")
 
   // Filter and sort projects
   const sortedProjects = useMemo(() => {
@@ -325,11 +325,7 @@ export default function ProjectsPage() {
     return sortOrder === "desc" ? sorted.reverse() : sorted
   }, [projects, searchTerm, clientFilter, sortBy, sortOrder])
 
-  // Check if user can delete projects
-  const canDelete =
-    session?.user?.role === "SUPERADMIN" ||
-    session?.user?.role === "ADMIN" ||
-    session?.user?.role === "SUPERVISOR"
+  const canDelete = can("projects", "delete")
 
   return (
     <div className="space-y-6">

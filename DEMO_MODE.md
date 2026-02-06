@@ -195,3 +195,14 @@ DEMO_MODE="false"
 DATABASE_URL="...schema=demo"
 DEMO_MODE="true"
 ```
+
+
+```json
+{
+  "scripts": {
+    "prod:reset": "cross-env DEMO_MODE=false npm run reset-and-seed",
+    "demo:reset": "cross-env DEMO_MODE=true npm run reset-and-seed",
+    "reset-and-seed": "npx prisma migrate reset --force && ts-node prisma/seed.ts"
+  }
+}
+```

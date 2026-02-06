@@ -1,6 +1,10 @@
 import { auth } from "@/lib/auth"
 import { UserRole } from "@prisma/client"
 
+/**
+ * @deprecated Use requirePermission or requireAuth from lib/permissions/check instead.
+ * Kept for backward compatibility during migration.
+ */
 export async function requireAuth(allowedRoles?: UserRole[]) {
   const session = await auth()
   if (!session) {
@@ -14,9 +18,16 @@ export async function requireAuth(allowedRoles?: UserRole[]) {
   return { authorized: true, session }
 }
 
+/**
+ * @deprecated Use getClientFilter from lib/permissions/check instead.
+ * Kept for backward compatibility during migration.
+ */
 export function getClientFilter(session: any) {
-  // If user is CLIENT role, filter by their clientId
-  if (session.user.role === "CLIENT" && session.user.clientId) {
+  // Use new isClientRole if available, fallback to old role check
+  if (
+    (session.user.isClientRole || session.user.role === "CLIENT") &&
+    session.user.clientId
+  ) {
     return { clientId: session.user.clientId }
   }
   // Otherwise no client filtering (for internal users)

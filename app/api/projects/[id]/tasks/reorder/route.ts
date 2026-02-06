@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission } from "@/lib/permissions"
 
 // PUT /api/projects/[id]/tasks/reorder - Bulk update task order
 export async function PUT(
@@ -8,21 +8,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
-    }
-
-    // Only ADMIN and SUPERVISOR can reorder tasks
-    if (
-      session.user.role !== "ADMIN" &&
-      session.user.role !== "SUPERVISOR" &&
-      session.user.role !== "SUPERADMIN"
-    ) {
-      return NextResponse.json(
-        { error: "Only administrators and supervisors can reorder tasks" },
-        { status: 403 }
-      )
+    const authResult = await requirePermission("tasks", "reorder")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { id: projectId } = await params

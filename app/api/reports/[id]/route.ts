@@ -1,16 +1,18 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission, getPermissionScope, hasPermission } from "@/lib/permissions"
+import { PermissionScope } from "@/lib/permissions"
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("reports", "view")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id } = await params
 
@@ -45,8 +47,9 @@ export async function GET(
       return NextResponse.json({ error: "Report not found" }, { status: 404 })
     }
 
-    // Verify ownership - consultants can only view their own reports
-    if (session.user.role === "CONSULTANT" && report.consultantId !== session.user.id) {
+    // OWN scope: can only view own reports
+    const viewScope = getPermissionScope(session, "reports", "view")
+    if (viewScope === PermissionScope.OWN && !session.user.isClientRole && report.consultantId !== session.user.id) {
       return NextResponse.json(
         { error: "You don't have permission to view this report" },
         { status: 403 }
@@ -68,16 +71,16 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("reports", "edit")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id } = await params
     const body = await request.json()
     const { supportTypes, observations } = body
 
-    // Fetch report to verify ownership
     const existingReport = await prisma.monthlyReport.findUnique({
       where: { id, deletedAt: null },
     })
@@ -86,8 +89,9 @@ export async function PUT(
       return NextResponse.json({ error: "Report not found" }, { status: 404 })
     }
 
-    // Verify ownership - consultants can only update their own reports
-    if (session.user.role === "CONSULTANT" && existingReport.consultantId !== session.user.id) {
+    // OWN scope: can only update own reports
+    const editScope = getPermissionScope(session, "reports", "edit")
+    if (editScope === PermissionScope.OWN && existingReport.consultantId !== session.user.id) {
       return NextResponse.json(
         { error: "You don't have permission to update this report" },
         { status: 403 }
@@ -126,14 +130,14 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("reports", "delete")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id } = await params
 
-    // Fetch report to verify ownership and status
     const report = await prisma.monthlyReport.findUnique({
       where: { id, deletedAt: null },
     })
@@ -142,40 +146,24 @@ export async function DELETE(
       return NextResponse.json({ error: "Report not found" }, { status: 404 })
     }
 
-    // Permission check based on role
-    if (session.user.role === "CONSULTANT") {
-      // Consultants can only delete their own draft reports
-      if (report.consultantId !== session.user.id) {
+    // Check ownership for OWN scope
+    const deleteScope = getPermissionScope(session, "reports", "delete")
+    if (deleteScope === PermissionScope.OWN && report.consultantId !== session.user.id) {
+      return NextResponse.json(
+        { error: "You don't have permission to delete this report" },
+        { status: 403 }
+      )
+    }
+
+    // Published report deletion requires delete_published permission
+    if (report.status === "PUBLISHED") {
+      if (!hasPermission(session, "reports", "delete_published")) {
         return NextResponse.json(
-          { error: "You don't have permission to delete this report" },
+          { error: "You don't have permission to delete published reports. Contact an administrator." },
           { status: 403 }
         )
       }
-      // Consultants cannot delete published reports
-      if (report.status === "PUBLISHED") {
-        return NextResponse.json(
-          { error: "Cannot delete published reports" },
-          { status: 400 }
-        )
-      }
-    } else if (session.user.role === "SUPERVISOR") {
-      // Supervisors need explicit permission to delete published reports
-      if (report.status === "PUBLISHED") {
-        // Fetch user to check permission
-        const user = await prisma.user.findUnique({
-          where: { id: session.user.id },
-          select: { canDeletePublishedReports: true }
-        })
-
-        if (!user?.canDeletePublishedReports) {
-          return NextResponse.json(
-            { error: "You don't have permission to delete published reports. Contact an administrator." },
-            { status: 403 }
-          )
-        }
-      }
     }
-    // SUPERADMIN and ADMIN can always delete any report (including published ones)
 
     // Soft delete the report
     await prisma.monthlyReport.update({

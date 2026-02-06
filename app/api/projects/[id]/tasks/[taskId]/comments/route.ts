@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission } from "@/lib/permissions"
 
 // GET /api/projects/[id]/tasks/[taskId]/comments - Get all comments for a task
 export async function GET(
@@ -8,10 +8,11 @@ export async function GET(
   { params }: { params: Promise<{ id: string; taskId: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("tasks", "view")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id: projectId, taskId } = await params
 
@@ -26,7 +27,7 @@ export async function GET(
     }
 
     // For CLIENT role, ensure they can only see tasks from their own projects
-    if (session.user.role === "CLIENT" && session.user.clientId) {
+    if (session.user.isClientRole && session.user.clientId) {
       if (task.project.clientId !== session.user.clientId) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 })
       }
@@ -71,10 +72,11 @@ export async function POST(
   { params }: { params: Promise<{ id: string; taskId: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("tasks", "manage_comments")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id: projectId, taskId } = await params
     const body = await request.json()
@@ -98,7 +100,7 @@ export async function POST(
     }
 
     // For CLIENT role, ensure they can only comment on tasks from their own projects
-    if (session.user.role === "CLIENT" && session.user.clientId) {
+    if (session.user.isClientRole && session.user.clientId) {
       if (task.project.clientId !== session.user.clientId) {
         return NextResponse.json({ error: "Forbidden" }, { status: 403 })
       }

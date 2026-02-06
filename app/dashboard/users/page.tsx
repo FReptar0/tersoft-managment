@@ -30,7 +30,7 @@ import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Users as UsersIcon, Plus, Pencil, Trash2, Loader2, Key } from "lucide-react"
 import { toast } from "sonner"
-import { useSession } from "next-auth/react"
+import { usePermissions } from "@/lib/hooks/use-permissions"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
 import { Badge } from "@/components/ui/badge"
@@ -45,6 +45,12 @@ type User = {
   name: string
   email: string
   role: string
+  dynamicRole?: {
+    id: string
+    name: string
+    slug: string
+    level: number
+  } | null
   canDeletePublishedReports: boolean
   createdAt: string
   _count: {
@@ -52,9 +58,18 @@ type User = {
   }
 }
 
+type DynamicRole = {
+  id: string
+  name: string
+  slug: string
+  level: number
+  canAssign: boolean
+}
+
 export default function UsersPage() {
-  const { data: session } = useSession()
+  const { can, canManage, roleLevel, session } = usePermissions()
   const [users, setUsers] = useState<User[]>([])
+  const [dynamicRoles, setDynamicRoles] = useState<DynamicRole[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -112,8 +127,22 @@ export default function UsersPage() {
     }
   }
 
+  const fetchRoles = async () => {
+    try {
+      const response = await fetch("/api/roles")
+      if (response.ok) {
+        const data = await response.json()
+        // Filter to only roles we can assign (below our level) and exclude client roles
+        setDynamicRoles(data.filter((r: any) => r.canAssign && !r.isClientRole))
+      }
+    } catch (error) {
+      console.error("Error fetching roles:", error)
+    }
+  }
+
   useEffect(() => {
     fetchUsers()
+    fetchRoles()
   }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -319,52 +348,29 @@ export default function UsersPage() {
     }
   }
 
-  const canCreateUsers = session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
+  const canCreateUsers = can("users", "create")
+  const canChangeRole = can("users", "change_role")
   const canEditUser = (user: User) => {
-    // SUPERADMIN cannot be edited by anyone (there's only one)
-    if (user.role === "SUPERADMIN") return false
-
-    if (session?.user?.role === "SUPERADMIN") return true // SUPERADMIN can edit anyone except another SUPERADMIN
-    if (session?.user?.role === "ADMIN") return user.role !== "ADMIN" // ADMIN can't edit other ADMIN users
-    if (session?.user?.role === "SUPERVISOR") return user.role === "CONSULTANT"
-    return false
+    if (!can("users", "edit")) return false
+    return canManage(user.dynamicRole?.level ?? 0)
   }
   const canDeleteUser = (user: User) => {
-    // SUPERADMIN cannot be deleted by anyone (there's only one)
-    if (user.role === "SUPERADMIN") return false
-
-    if (session?.user?.role === "SUPERADMIN") return true // SUPERADMIN can delete anyone except SUPERADMIN
-    if (session?.user?.role === "ADMIN") return user.role !== "ADMIN" // ADMIN can't delete other ADMIN users
-    if (session?.user?.role === "SUPERVISOR") return user.role === "CONSULTANT"
-    return false
+    if (!can("users", "delete")) return false
+    return canManage(user.dynamicRole?.level ?? 0)
   }
   const canResetPassword = (user: User) => {
-    // SUPERADMIN password cannot be reset
-    if (user.role === "SUPERADMIN") return false
-
-    // Cannot reset your own password (should use change password)
     if (user.id === session?.user?.id) return false
-
-    // SUPERADMIN can reset anyone's password (except another SUPERADMIN)
-    if (session?.user?.role === "SUPERADMIN") return true
-
-    // ADMIN can reset SUPERVISOR and CONSULTANT passwords
-    if (session?.user?.role === "ADMIN") {
-      return user.role === "SUPERVISOR" || user.role === "CONSULTANT"
-    }
-
-    // SUPERVISOR can reset CONSULTANT passwords only
-    if (session?.user?.role === "SUPERVISOR") {
-      return user.role === "CONSULTANT"
-    }
-
-    return false
+    if (!can("users", "reset_password")) return false
+    return canManage(user.dynamicRole?.level ?? 0)
   }
-  const availableRoles = session?.user?.role === "SUPERADMIN"
-    ? ["ADMIN", "SUPERVISOR", "CONSULTANT"]  // SUPERADMIN can create any role
-    : session?.user?.role === "ADMIN"
-    ? ["SUPERVISOR", "CONSULTANT"]  // ADMIN can create SUPERVISOR and CONSULTANT
-    : ["CONSULTANT"]  // SUPERVISOR can create only CONSULTANT
+  // Use dynamic roles from API, fall back to legacy hardcoded roles if not loaded
+  const availableRoles = dynamicRoles.length > 0
+    ? dynamicRoles.map(r => r.slug.toUpperCase())
+    : roleLevel >= 100
+    ? ["ADMIN", "SUPERVISOR", "CONSULTANT"]
+    : roleLevel >= 80
+    ? ["SUPERVISOR", "CONSULTANT"]
+    : ["CONSULTANT"]
 
   // Filter users
   const filteredUsers = users.filter(user => {
@@ -833,7 +839,7 @@ export default function UsersPage() {
             <DialogHeader>
               <DialogTitle>Crear Nuevo Usuario</DialogTitle>
               <DialogDescription>
-                Agregar un nuevo {session?.user?.role === "ADMIN" ? "supervisor o consultor" : "consultor"} al sistema
+                Agregar un nuevo usuario al sistema
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4 overflow-y-auto flex-1 -mx-6 px-6">
@@ -903,8 +909,8 @@ export default function UsersPage() {
                   </SelectContent>
                 </Select>
                 <FormError message={validationErrors.role} />
-                {session?.user?.role === "SUPERVISOR" && (
-                  <p className="text-xs text-muted-foreground">Como supervisor, solo puedes crear consultores</p>
+                {availableRoles.length === 1 && (
+                  <p className="text-xs text-muted-foreground">Solo puedes crear usuarios con el rol: {availableRoles[0]}</p>
                 )}
               </div>
               <div className="flex items-start space-x-3 py-3 px-4 bg-accent rounded-md border">
@@ -991,7 +997,7 @@ export default function UsersPage() {
                 />
                 <FormError message={editValidationErrors.email} />
               </div>
-              {(session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN") && (
+              {canChangeRole && (
                 <div className="space-y-2">
                   <Label htmlFor="edit-role">Rol *</Label>
                   <Select
@@ -1034,8 +1040,8 @@ export default function UsersPage() {
                   <p className="text-xs text-muted-foreground">Mínimo 6 caracteres si se cambia</p>
                 )}
               </div>
-              {/* Permission checkbox - only for SUPERADMIN/ADMIN */}
-              {(session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN") && (
+              {/* Permission checkbox - only for users who can change roles */}
+              {canChangeRole && (
                 <div className="flex items-start space-x-3 py-3 px-4 bg-accent rounded-md border">
                   <Checkbox
                     id="canDeletePublishedReports"

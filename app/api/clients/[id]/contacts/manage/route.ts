@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { requireAuth } from "@/lib/auth-utils"
+import { requirePermission } from "@/lib/permissions"
 import bcrypt from "bcryptjs"
 import { sendAccessGrantedEmail, sendPasswordResetEmail } from "@/lib/email"
 
@@ -10,7 +10,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authResult = await requireAuth(["CLIENT", "SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    const authResult = await requirePermission("clients", "manage_access")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
@@ -19,7 +19,7 @@ export async function POST(
     const { id: clientId } = await params
 
     // For CLIENT role, verify user is primary contact of this client
-    if (session?.user?.role === "CLIENT") {
+    if (session.user.isClientRole) {
       if (session.user.clientId !== clientId || !session.user.isPrimaryContact) {
         return NextResponse.json(
           { error: "Only primary contacts can manage access" },
@@ -70,13 +70,15 @@ export async function POST(
       })
       userId = contact.userId
     } else {
-      // Create new user account
+      // Create new user account with dynamic role
+      const clientRole = await prisma.role.findUnique({ where: { slug: "client" } })
       const user = await prisma.user.create({
         data: {
           email: contact.email,
           name: contact.name,
           password: hashedPassword,
           role: "CLIENT",
+          roleId: clientRole?.id,
           mustChangePassword: true,
         }
       })
@@ -121,7 +123,7 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authResult = await requireAuth(["CLIENT", "SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    const authResult = await requirePermission("clients", "manage_access")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
@@ -130,7 +132,7 @@ export async function PATCH(
     const { id: clientId } = await params
 
     // For CLIENT role, verify user is primary contact of this client
-    if (session?.user?.role === "CLIENT") {
+    if (session.user.isClientRole) {
       if (session.user.clientId !== clientId || !session.user.isPrimaryContact) {
         return NextResponse.json(
           { error: "Only primary contacts can reset passwords" },
@@ -203,7 +205,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authResult = await requireAuth(["CLIENT", "SUPERADMIN", "ADMIN", "SUPERVISOR"])
+    const authResult = await requirePermission("clients", "manage_access")
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
@@ -216,7 +218,7 @@ export async function DELETE(
     const { id: clientId } = await params
 
     // For CLIENT role, verify user is primary contact of this client
-    if (session?.user?.role === "CLIENT") {
+    if (session.user.isClientRole) {
       if (session.user.clientId !== clientId || !session.user.isPrimaryContact) {
         return NextResponse.json(
           { error: "Only primary contacts can manage access" },
@@ -252,7 +254,7 @@ export async function DELETE(
 
     // For CLIENT users only: Cannot revoke primary contact's access
     // Admins/Superadmins/Supervisors have full control
-    if (session?.user?.role === "CLIENT" && contact.isPrimary) {
+    if (session.user.isClientRole && contact.isPrimary) {
       return NextResponse.json(
         { error: "Cannot revoke access from primary contact. Contact an administrator." },
         { status: 403 }

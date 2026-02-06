@@ -1,17 +1,18 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requireAuth } from "@/lib/permissions"
 import { addDays } from "date-fns"
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requireAuth()
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     // Only CLIENT users should use this endpoint
-    if (session.user.role !== "CLIENT" || !session.user.clientId) {
+    if (!session.user.isClientRole || !session.user.clientId) {
       return NextResponse.json(
         { error: "This endpoint is for client users only" },
         { status: 403 }
