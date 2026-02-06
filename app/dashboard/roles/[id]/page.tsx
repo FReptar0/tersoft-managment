@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -26,7 +27,7 @@ import {
 } from "@/components/ui/dialog"
 import { Breadcrumb } from "@/components/breadcrumb"
 import { LoadingSpinner } from "@/components/loading-spinner"
-import { ArrowLeft, Shield, Save, Loader2, Lock, Users, AlertCircle } from "lucide-react"
+import { ArrowLeft, Shield, Save, Loader2, Lock, Users, AlertCircle, Mail } from "lucide-react"
 import { toast } from "sonner"
 import { usePermissions } from "@/lib/hooks/use-permissions"
 import { cn } from "@/lib/utils"
@@ -39,6 +40,7 @@ type Role = {
   level: number
   isSystemRole: boolean
   isClientRole: boolean
+  receivesWeeklySummary: boolean
   userCount: number
   permissions: Record<string, string>
 }
@@ -85,6 +87,7 @@ export default function RoleDetailPage() {
     name: "",
     description: "",
     level: 0,
+    receivesWeeklySummary: false,
   })
   const [isEditSubmitting, setIsEditSubmitting] = useState(false)
 
@@ -108,6 +111,7 @@ export default function RoleDetailPage() {
         name: data.name,
         description: data.description || "",
         level: data.level,
+        receivesWeeklySummary: data.receivesWeeklySummary || false,
       })
     } catch (error) {
       console.error("Error fetching role:", error)
@@ -259,7 +263,7 @@ export default function RoleDetailPage() {
             {role.description && (
               <p className="text-muted-foreground mt-2">{role.description}</p>
             )}
-            <div className="flex items-center gap-3 mt-2">
+            <div className="flex items-center flex-wrap gap-3 mt-2">
               <Badge variant={role.level >= 80 ? "error" : role.level >= 60 ? "purple" : "info"}>
                 Nivel {role.level}
               </Badge>
@@ -269,6 +273,12 @@ export default function RoleDetailPage() {
               </div>
               {role.isSystemRole && <Badge variant="default">Sistema</Badge>}
               {role.isClientRole && <Badge variant="info">Cliente</Badge>}
+              {role.receivesWeeklySummary && (
+                <div className="flex items-center gap-1 text-sm text-green-600">
+                  <Mail className="h-4 w-4" />
+                  Recibe resumen semanal
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -472,6 +482,21 @@ export default function RoleDetailPage() {
                 <p className="text-xs text-muted-foreground">
                   Tu nivel actual es {roleLevel}. No puedes establecer un nivel igual o superior.
                 </p>
+              </div>
+              <div className="flex items-center justify-between rounded-lg border p-3">
+                <div className="space-y-0.5">
+                  <Label htmlFor="edit-weekly-summary" className="text-base font-medium">
+                    Resumen Semanal
+                  </Label>
+                  <p className="text-sm text-muted-foreground">
+                    Los usuarios con este rol recibirán el resumen ejecutivo semanal por email.
+                  </p>
+                </div>
+                <Switch
+                  id="edit-weekly-summary"
+                  checked={editFormData.receivesWeeklySummary}
+                  onCheckedChange={(checked) => setEditFormData({ ...editFormData, receivesWeeklySummary: checked })}
+                />
               </div>
             </div>
             <DialogFooter>

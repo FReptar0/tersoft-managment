@@ -35,6 +35,7 @@ export async function GET(request: NextRequest) {
       level: role.level,
       isSystemRole: role.isSystemRole,
       isClientRole: role.isClientRole,
+      receivesWeeklySummary: role.receivesWeeklySummary,
       userCount: role._count.users,
       canManage: canManageUser(currentUserLevel, role.level),
       canAssign: canManageUser(currentUserLevel, role.level),
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
     const currentUserLevel = session.user.roleLevel || 0
 
     const body = await request.json()
-    const { name, slug, description, level, isClientRole } = body
+    const { name, slug, description, level, isClientRole, receivesWeeklySummary } = body
 
     // Validation
     if (!name || typeof name !== "string" || name.trim().length < 2) {
@@ -110,6 +111,7 @@ export async function POST(request: NextRequest) {
         level,
         isSystemRole: false, // Custom roles are never system roles
         isClientRole: isClientRole || false,
+        receivesWeeklySummary: receivesWeeklySummary || false,
       },
     })
 

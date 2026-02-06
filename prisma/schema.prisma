@@ -109,15 +109,16 @@ model User {
 }
 
 model Role {
-  id           String   @id @default(cuid())
-  name         String   @unique
-  slug         String   @unique
-  description  String?
-  level        Int      @default(0)
-  isSystemRole Boolean  @default(false)
-  isClientRole Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                    String   @id @default(cuid())
+  name                  String   @unique
+  slug                  String   @unique
+  description           String?
+  level                 Int      @default(0)
+  isSystemRole          Boolean  @default(false)
+  isClientRole          Boolean  @default(false)
+  receivesWeeklySummary Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   users           User[]
   rolePermissions RolePermission[]

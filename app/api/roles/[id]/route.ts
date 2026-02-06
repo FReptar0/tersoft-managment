@@ -52,6 +52,7 @@ export async function GET(
       level: role.level,
       isSystemRole: role.isSystemRole,
       isClientRole: role.isClientRole,
+      receivesWeeklySummary: role.receivesWeeklySummary,
       userCount: role._count.users,
       permissions,
     })
@@ -95,10 +96,14 @@ export async function PUT(
     }
 
     const body = await request.json()
-    const { name, description, level } = body
+    const { name, description, level, receivesWeeklySummary } = body
 
     // Build update data
     const updateData: any = {}
+
+    if (receivesWeeklySummary !== undefined) {
+      updateData.receivesWeeklySummary = Boolean(receivesWeeklySummary)
+    }
 
     if (name !== undefined) {
       if (typeof name !== "string" || name.trim().length < 2) {

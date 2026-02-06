@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { TaskStatus, TaskPriority } from "@prisma/client"
-import { EXECUTIVE_MIN_LEVEL, getWeekDateRange, getStartOfDay } from "@/lib/cron-utils"
+import { getWeekDateRange, getStartOfDay } from "@/lib/cron-utils"
 import {
   sendExecutiveSummaryEmail,
   ExecutiveStats,
@@ -21,10 +21,10 @@ import {
  * 2. Calculates overall statistics (completion %, overdue count, etc.)
  * 3. Identifies projects with overdue tasks
  * 4. Calculates team workload distribution
- * 5. Sends executive summary to SUPERADMIN, ADMIN, and SUPERVISOR roles
+ * 5. Sends executive summary to users with roles that have receivesWeeklySummary=true
  * 6. Logs results for monitoring
  *
- * Recipients: Only SUPERADMIN, ADMIN, SUPERVISOR roles
+ * Recipients: Users with roles where receivesWeeklySummary is enabled (configurable in Admin UI)
  *
  * Security: Requires CRON_SECRET in Authorization header
  */
@@ -86,13 +86,12 @@ export async function GET(request: NextRequest) {
     )
 
     // ========================================================================
-    // GET EXECUTIVE USERS (roles with level >= EXECUTIVE_MIN_LEVEL)
+    // GET USERS WITH ROLES THAT RECEIVE WEEKLY SUMMARIES
     // ========================================================================
     const executives = await prisma.user.findMany({
       where: {
         dynamicRole: {
-          level: { gte: EXECUTIVE_MIN_LEVEL },
-          isClientRole: false,
+          receivesWeeklySummary: true,
         },
         deletedAt: null,
       },

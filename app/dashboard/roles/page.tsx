@@ -24,7 +24,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
-import { Shield, Plus, Pencil, Trash2, Loader2, Users, Lock, Settings } from "lucide-react"
+import { Shield, Plus, Pencil, Trash2, Loader2, Users, Lock, Settings, Mail } from "lucide-react"
 import { toast } from "sonner"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { EmptyState } from "@/components/empty-state"
@@ -38,6 +38,7 @@ type Role = {
   level: number
   isSystemRole: boolean
   isClientRole: boolean
+  receivesWeeklySummary: boolean
   userCount: number
   canManage: boolean
   canAssign: boolean
@@ -221,6 +222,7 @@ export default function RolesPage() {
                   <TableHead>Nivel</TableHead>
                   <TableHead>Usuarios</TableHead>
                   <TableHead>Tipo</TableHead>
+                  <TableHead>Resumen Semanal</TableHead>
                   <TableHead className="text-right">Acciones</TableHead>
                 </TableRow>
               </TableHeader>
@@ -273,6 +275,16 @@ export default function RolesPage() {
                           <Badge variant="success">Personalizado</Badge>
                         )}
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      {role.receivesWeeklySummary ? (
+                        <div className="flex items-center gap-2 text-green-600">
+                          <Mail className="h-4 w-4" />
+                          <span className="text-sm">Sí</span>
+                        </div>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">No</span>
+                      )}
                     </TableCell>
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-2">
@@ -340,11 +352,17 @@ export default function RolesPage() {
                   )}
 
                   {/* Stats */}
-                  <div className="flex items-center gap-4 pt-2 border-t">
+                  <div className="flex items-center flex-wrap gap-4 pt-2 border-t">
                     <div className="flex items-center gap-2 text-sm">
                       <Users className="h-4 w-4 text-muted-foreground" />
                       <span>{role.userCount} usuarios</span>
                     </div>
+                    {role.receivesWeeklySummary && (
+                      <div className="flex items-center gap-1 text-sm text-green-600">
+                        <Mail className="h-4 w-4" />
+                        <span>Resumen semanal</span>
+                      </div>
+                    )}
                     <div className="flex gap-1">
                       {role.isSystemRole && <Badge variant="default">Sistema</Badge>}
                       {role.isClientRole && <Badge variant="info">Cliente</Badge>}

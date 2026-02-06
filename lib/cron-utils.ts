@@ -44,11 +44,6 @@ export const ACTIVE_TASK_FILTER = {
   assigneeId: { not: null },
 }
 
-/**
- * Minimum role level required to receive executive summaries
- * Users with roleLevel >= 60 (Supervisor and above) receive summaries
- */
-export const EXECUTIVE_MIN_LEVEL = 60
 
 // ============================================================================
 // DATE UTILITY FUNCTIONS

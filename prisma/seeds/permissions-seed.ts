@@ -23,6 +23,7 @@ const ROLES = [
     level: 100,
     isSystemRole: true,
     isClientRole: false,
+    receivesWeeklySummary: true,
   },
   {
     name: "Admin",
@@ -31,6 +32,7 @@ const ROLES = [
     level: 80,
     isSystemRole: true,
     isClientRole: false,
+    receivesWeeklySummary: true,
   },
   {
     name: "Supervisor",
@@ -39,6 +41,7 @@ const ROLES = [
     level: 60,
     isSystemRole: true,
     isClientRole: false,
+    receivesWeeklySummary: true,
   },
   {
     name: "Consultant",
@@ -47,6 +50,7 @@ const ROLES = [
     level: 40,
     isSystemRole: true,
     isClientRole: false,
+    receivesWeeklySummary: false,
   },
   {
     name: "Client",
@@ -55,6 +59,7 @@ const ROLES = [
     level: 10,
     isSystemRole: true,
     isClientRole: true,
+    receivesWeeklySummary: false,
   },
 ];
 
@@ -345,11 +350,12 @@ async function main() {
         level: roleDef.level,
         isSystemRole: roleDef.isSystemRole,
         isClientRole: roleDef.isClientRole,
+        receivesWeeklySummary: roleDef.receivesWeeklySummary,
       },
       create: roleDef,
     });
     roleMap[role.slug] = role.id;
-    console.log(`  Role: ${role.name} (level ${role.level}) -> ${role.id}`);
+    console.log(`  Role: ${role.name} (level ${role.level}, weeklySummary: ${role.receivesWeeklySummary}) -> ${role.id}`);
   }
 
   // 2. Create Permissions (upsert to be idempotent)
