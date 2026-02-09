@@ -236,8 +236,8 @@ export async function GET(request: NextRequest) {
         )
       }
 
-      // Small delay between emails to avoid rate limiting (10ms)
-      await new Promise((resolve) => setTimeout(resolve, 10))
+      // Note: Rate limiting is handled by sendWeeklySummaryEmail via email-rate-limiter
+      // No additional delay needed here
     }
 
     // ========================================================================

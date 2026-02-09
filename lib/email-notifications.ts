@@ -13,6 +13,7 @@ import {
   getTasksUrl,
   TaskWithRelations,
 } from "./cron-utils"
+import { sendWithRateLimitAndRetry, sleep } from "./email-rate-limiter"
 
 /**
  * Email Notification Templates
@@ -29,9 +30,16 @@ const resend = new Resend(process.env.RESEND_API_KEY)
 // BATCH SENDING UTILITIES
 // ============================================================================
 
+// Constants for batch sending
+const BATCH_SIZE = 100
+const BATCH_DELAY_MS = 1000 // 1 second between batch API calls
+const MAX_BATCH_RETRIES = 3
+const INITIAL_BATCH_BACKOFF_MS = 2000
+
 /**
  * Sends emails in batches to avoid rate limits
  * Resend allows up to 100 emails per batch request
+ * Includes retry logic with exponential backoff for rate limit errors
  */
 export async function sendEmailBatch(
   emails: Array<{
@@ -41,7 +49,6 @@ export async function sendEmailBatch(
     html: string
   }>
 ): Promise<{ success: boolean; sent: number; failed: number; errors: any[] }> {
-  const BATCH_SIZE = 100
   const results = {
     success: true,
     sent: 0,
@@ -52,27 +59,82 @@ export async function sendEmailBatch(
   // Split emails into batches of 100
   for (let i = 0; i < emails.length; i += BATCH_SIZE) {
     const batch = emails.slice(i, i + BATCH_SIZE)
+    const batchIndex = Math.floor(i / BATCH_SIZE)
+    let batchSent = false
 
-    try {
-      // Resend batch API
-      await resend.batch.send(batch)
-      results.sent += batch.length
+    // Retry loop for this batch
+    for (let attempt = 0; attempt < MAX_BATCH_RETRIES && !batchSent; attempt++) {
+      try {
+        // Resend batch API with rate limit wrapper
+        await sendWithRateLimitAndRetry(
+          () => resend.batch.send(batch),
+          `batch-${batchIndex}`
+        )
+        results.sent += batch.length
+        batchSent = true
 
-      console.log(`Batch sent successfully: ${batch.length} emails`)
-    } catch (error) {
-      console.error("Batch send error:", error)
-      results.failed += batch.length
-      results.errors.push({
-        batchIndex: i / BATCH_SIZE,
-        count: batch.length,
-        error: error instanceof Error ? error.message : "Unknown error",
-      })
-      results.success = false
+        console.log(
+          JSON.stringify({
+            level: "info",
+            service: "email-batch",
+            timestamp: new Date().toISOString(),
+            message: "Batch sent successfully",
+            batchIndex,
+            emailCount: batch.length,
+          })
+        )
+      } catch (error) {
+        const isRateLimit =
+          error &&
+          typeof error === "object" &&
+          (("statusCode" in error && error.statusCode === 429) ||
+            ("message" in error &&
+              typeof error.message === "string" &&
+              error.message.toLowerCase().includes("rate limit")))
+
+        if (isRateLimit && attempt < MAX_BATCH_RETRIES - 1) {
+          const backoff = INITIAL_BATCH_BACKOFF_MS * Math.pow(2, attempt)
+          console.warn(
+            JSON.stringify({
+              level: "warn",
+              service: "email-batch",
+              timestamp: new Date().toISOString(),
+              message: "Batch rate limit hit, retrying",
+              batchIndex,
+              attempt: attempt + 1,
+              backoffMs: backoff,
+            })
+          )
+          await sleep(backoff)
+          continue
+        }
+
+        console.error(
+          JSON.stringify({
+            level: "error",
+            service: "email-batch",
+            timestamp: new Date().toISOString(),
+            message: "Batch send failed",
+            batchIndex,
+            emailCount: batch.length,
+            error: error instanceof Error ? error.message : "Unknown error",
+          })
+        )
+
+        results.failed += batch.length
+        results.errors.push({
+          batchIndex,
+          count: batch.length,
+          error: error instanceof Error ? error.message : "Unknown error",
+        })
+        results.success = false
+        batchSent = true // Mark as "handled" to exit retry loop
+      }
     }
 
-    // Rate limiting: wait 500ms between batches (ensures < 2 req/s)
+    // Rate limiting: wait between batches
     if (i + BATCH_SIZE < emails.length) {
-      await new Promise((resolve) => setTimeout(resolve, 500))
+      await sleep(BATCH_DELAY_MS)
     }
   }
 
@@ -197,7 +259,7 @@ export async function sendTaskReminderEmail({
       ? "Esta tarea vence <strong>HOY</strong>"
       : "Esta tarea vence <strong>mañana</strong>"
 
-    await resend.emails.send({
+    await sendWithRateLimitAndRetry(() => resend.emails.send({
       from: "Nexwork <noreply@tersoft.mx>",
       to,
       subject,
@@ -269,7 +331,7 @@ export async function sendTaskReminderEmail({
           </body>
         </html>
       `,
-    })
+    }), to)
 
     return { success: true }
   } catch (error) {
@@ -478,7 +540,7 @@ export async function sendDailyTasksGroupedEmail({
       dueTodayTasks,
     })
 
-    await resend.emails.send(emailData)
+    await sendWithRateLimitAndRetry(() => resend.emails.send(emailData), to)
     return { success: true }
   } catch (error) {
     console.error("Error sending daily tasks grouped email:", error)
@@ -574,7 +636,7 @@ export async function sendWeeklySummaryEmail({
         </tr>
       `
 
-    await resend.emails.send({
+    await sendWithRateLimitAndRetry(() => resend.emails.send({
       from: "Nexwork <noreply@tersoft.mx>",
       to,
       subject,
@@ -672,7 +734,7 @@ export async function sendWeeklySummaryEmail({
           </body>
         </html>
       `,
-    })
+    }), to)
 
     return { success: true }
   } catch (error) {
@@ -769,7 +831,7 @@ export async function sendExecutiveSummaryEmail({
         </tr>
       `
 
-    await resend.emails.send({
+    await sendWithRateLimitAndRetry(() => resend.emails.send({
       from: "Nexwork <noreply@tersoft.mx>",
       to,
       subject,
@@ -887,7 +949,7 @@ export async function sendExecutiveSummaryEmail({
           </body>
         </html>
       `,
-    })
+    }), to)
 
     return { success: true }
   } catch (error) {

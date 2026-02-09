@@ -1,4 +1,5 @@
 import { Resend } from "resend"
+import { sendWithRateLimitAndRetry } from "./email-rate-limiter"
 
 // TODO: Update email addresses to @nexwork.app when ready to rebrand for external use
 // Initialize Resend with API key from environment
@@ -24,12 +25,13 @@ export async function sendWelcomeEmail({
   roleName,
 }: SendWelcomeEmailParams) {
   try {
-
-    await resend.emails.send({
-      from: "Nexwork <noreply@tersoft.mx>",
-      to,
-      subject: "Bienvenido a Nexwork - Tus credenciales de acceso",
-      html: `
+    await sendWithRateLimitAndRetry(
+      () =>
+        resend.emails.send({
+          from: "Nexwork <noreply@tersoft.mx>",
+          to,
+          subject: "Bienvenido a Nexwork - Tus credenciales de acceso",
+          html: `
         <!DOCTYPE html>
         <html>
           <head>
@@ -80,7 +82,9 @@ export async function sendWelcomeEmail({
           </body>
         </html>
       `,
-    })
+        }),
+      to
+    )
 
     return { success: true }
   } catch (error) {
@@ -103,11 +107,13 @@ export async function sendPasswordResetEmail({
   temporaryPassword: string
 }) {
   try {
-    await resend.emails.send({
-      from: "Nexwork <noreply@tersoft.mx>",
-      to,
-      subject: "Tu contraseña ha sido restablecida - Nexwork",
-      html: `
+    await sendWithRateLimitAndRetry(
+      () =>
+        resend.emails.send({
+          from: "Nexwork <noreply@tersoft.mx>",
+          to,
+          subject: "Tu contraseña ha sido restablecida - Nexwork",
+          html: `
         <!DOCTYPE html>
         <html>
           <head>
@@ -155,7 +161,9 @@ export async function sendPasswordResetEmail({
           </body>
         </html>
       `,
-    })
+        }),
+      to
+    )
 
     return { success: true }
   } catch (error) {
