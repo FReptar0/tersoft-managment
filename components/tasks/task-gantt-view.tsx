@@ -28,7 +28,7 @@ import { TaskDetailPanel } from "./task-detail-panel"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { X, Filter, Calendar, Clock } from "lucide-react"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { TaskStatusBadge } from "./task-status-badge"
 import { TaskPriorityBadge } from "./task-priority-badge"
 import { format, differenceInDays } from "date-fns"
@@ -397,11 +397,11 @@ export function TaskGanttView({
         throw new Error("Failed to delete task")
       }
 
-      toast.success("Tarea eliminada exitosamente")
+      sileo.success({ title: "Tarea eliminada exitosamente" })
       onTaskUpdate()
     } catch (error) {
       console.error("Error deleting task:", error)
-      toast.error("Error al eliminar la tarea")
+      sileo.error({ title: "Error al eliminar la tarea" })
     }
   }
 
@@ -471,7 +471,7 @@ export function TaskGanttView({
       }, 100)
     } catch (error) {
       console.error("Error updating task dates:", error)
-      toast.error("Error al actualizar las fechas de la tarea")
+      sileo.error({ title: "Error al actualizar las fechas de la tarea" })
       // Revert to original state
       setTasks(originalTasks)
     }

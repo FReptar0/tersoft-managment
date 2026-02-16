@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import { ArrowLeft, Plus, Trash2, Pencil, FileCheck, Download, RotateCcw, Eye, Loader2 } from "lucide-react"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import Link from "next/link"
 import { minutesToDecimal } from "@/lib/time-utils"
 import { usePermissions } from "@/lib/hooks/use-permissions"
@@ -113,11 +113,11 @@ export default function ReportDetailPage() {
         })
         setHasUnsavedChanges(false)
       } else {
-        toast.error("Error al cargar el reporte")
+        sileo.error({ title: "Error al cargar el reporte" })
       }
     } catch (error) {
       console.error("Error fetching report:", error)
-      toast.error("Ocurrió un error al cargar el reporte")
+      sileo.error({ title: "Ocurrió un error al cargar el reporte" })
     } finally {
       setIsLoading(false)
     }
@@ -163,7 +163,7 @@ export default function ReportDetailPage() {
         setIsDialogOpen(false)
         setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
         setActivityValidationErrors({})
-        toast.success("Actividad agregada exitosamente")
+        sileo.success({ title: "Actividad agregada exitosamente" })
         fetchReport()
       } else {
         const error = await response.json()
@@ -175,15 +175,15 @@ export default function ReportDetailPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setActivityValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al agregar la actividad")
+        sileo.error({ title: error.error || "Error al agregar la actividad" })
       }
     } catch (error) {
       console.error("Error adding activity:", error)
-      toast.error("Ocurrió un error al agregar la actividad")
+      sileo.error({ title: "Ocurrió un error al agregar la actividad" })
     } finally {
       setIsAddingActivity(false)
     }
@@ -212,7 +212,7 @@ export default function ReportDetailPage() {
         setEditingActivity(null)
         setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
         setActivityValidationErrors({})
-        toast.success("Actividad actualizada exitosamente")
+        sileo.success({ title: "Actividad actualizada exitosamente" })
         fetchReport()
       } else {
         const error = await response.json()
@@ -224,15 +224,15 @@ export default function ReportDetailPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setActivityValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al actualizar la actividad")
+        sileo.error({ title: error.error || "Error al actualizar la actividad" })
       }
     } catch (error) {
       console.error("Error updating activity:", error)
-      toast.error("Ocurrió un error al actualizar la actividad")
+      sileo.error({ title: "Ocurrió un error al actualizar la actividad" })
     } finally {
       setIsEditingActivity(false)
     }
@@ -253,17 +253,17 @@ export default function ReportDetailPage() {
       })
 
       if (response.ok) {
-        toast.success("Actividad eliminada exitosamente")
+        sileo.success({ title: "Actividad eliminada exitosamente" })
         setIsDeleteActivityDialogOpen(false)
         setActivityToDelete(null)
         fetchReport()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al eliminar la actividad")
+        sileo.error({ title: error.error || "Error al eliminar la actividad" })
       }
     } catch (error) {
       console.error("Error deleting activity:", error)
-      toast.error("Ocurrió un error al eliminar la actividad")
+      sileo.error({ title: "Ocurrió un error al eliminar la actividad" })
     } finally {
       setIsDeletingActivity(false)
     }
@@ -284,17 +284,17 @@ export default function ReportDetailPage() {
       })
 
       if (response.ok) {
-        toast.success("Cambios guardados exitosamente")
+        sileo.success({ title: "Cambios guardados exitosamente" })
         setHasUnsavedChanges(false)
         setLastSaved(new Date())
         fetchReport()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al actualizar el reporte")
+        sileo.error({ title: error.error || "Error al actualizar el reporte" })
       }
     } catch (error) {
       console.error("Error updating report:", error)
-      toast.error("Ocurrió un error al actualizar el reporte")
+      sileo.error({ title: "Ocurrió un error al actualizar el reporte" })
     } finally {
       setIsSaving(false)
     }
@@ -339,21 +339,22 @@ export default function ReportDetailPage() {
 
       if (response.ok) {
         setIsPublishDialogOpen(false)
-        toast.success("¡Reporte publicado exitosamente!", {
+        sileo.action({
+          title: "¡Reporte publicado exitosamente!",
           description: "El PDF ha sido generado y está listo para descargar.",
-          action: {
-            label: "Descargar PDF",
+          button: {
+            title: "Descargar PDF",
             onClick: () => handleDownloadPDF()
           }
         })
         fetchReport()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al publicar el reporte")
+        sileo.error({ title: error.error || "Error al publicar el reporte" })
       }
     } catch (error) {
       console.error("Error publishing report:", error)
-      toast.error("Ocurrió un error al publicar el reporte")
+      sileo.error({ title: "Ocurrió un error al publicar el reporte" })
     }
   }
 
@@ -367,15 +368,15 @@ export default function ReportDetailPage() {
 
       if (response.ok) {
         setIsUnpublishDialogOpen(false)
-        toast.success("¡Reporte despublicado exitosamente! Ahora puedes editarlo de nuevo.")
+        sileo.success({ title: "¡Reporte despublicado exitosamente! Ahora puedes editarlo de nuevo." })
         fetchReport()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al despublicar el reporte")
+        sileo.error({ title: error.error || "Error al despublicar el reporte" })
       }
     } catch (error) {
       console.error("Error unpublishing report:", error)
-      toast.error("Ocurrió un error al despublicar el reporte")
+      sileo.error({ title: "Ocurrió un error al despublicar el reporte" })
     }
   }
 
@@ -391,11 +392,11 @@ export default function ReportDetailPage() {
         setPdfBlobUrl(url)
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al cargar la vista previa del PDF")
+        sileo.error({ title: error.error || "Error al cargar la vista previa del PDF" })
       }
     } catch (error) {
       console.error("Error loading PDF preview:", error)
-      toast.error("Ocurrió un error al cargar la vista previa del PDF")
+      sileo.error({ title: "Ocurrió un error al cargar la vista previa del PDF" })
     } finally {
       setIsLoadingPdf(false)
     }
@@ -426,14 +427,14 @@ export default function ReportDetailPage() {
         a.click()
         window.URL.revokeObjectURL(url)
         document.body.removeChild(a)
-        toast.success("¡PDF descargado exitosamente!")
+        sileo.success({ title: "¡PDF descargado exitosamente!" })
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al descargar el PDF")
+        sileo.error({ title: error.error || "Error al descargar el PDF" })
       }
     } catch (error) {
       console.error("Error downloading PDF:", error)
-      toast.error("Ocurrió un error al descargar el PDF")
+      sileo.error({ title: "Ocurrió un error al descargar el PDF" })
     } finally {
       setIsDownloading(false)
     }
@@ -502,7 +503,7 @@ export default function ReportDetailPage() {
         setIsAddContactDialogOpen(false)
         setNewContactForm({ name: "", email: "", phone: "", isPrimary: false })
         setContactValidationErrors({})
-        toast.success("Contacto agregado exitosamente")
+        sileo.success({ title: "Contacto agregado exitosamente" })
 
         // Refresh report to get updated contacts
         await fetchReport()
@@ -519,15 +520,15 @@ export default function ReportDetailPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setContactValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al agregar el contacto")
+        sileo.error({ title: error.error || "Error al agregar el contacto" })
       }
     } catch (error) {
       console.error("Error adding contact:", error)
-      toast.error("Ocurrió un error al agregar el contacto")
+      sileo.error({ title: "Ocurrió un error al agregar el contacto" })
     }
   }
 

@@ -28,7 +28,7 @@ import {
 import { Breadcrumb } from "@/components/breadcrumb"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { ArrowLeft, Shield, Save, Loader2, Lock, Users, AlertCircle, Mail } from "lucide-react"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { usePermissions } from "@/lib/hooks/use-permissions"
 import { cn } from "@/lib/utils"
 
@@ -154,17 +154,17 @@ export default function RoleDetailPage() {
       })
 
       if (response.ok) {
-        toast.success("Permisos guardados exitosamente")
+        sileo.success({ title: "Permisos guardados exitosamente" })
         setHasChanges(false)
         // Refresh role data
         await fetchRole()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al guardar permisos")
+        sileo.error({ title: error.error || "Error al guardar permisos" })
       }
     } catch (error) {
       console.error("Error saving permissions:", error)
-      toast.error("Error al guardar permisos")
+      sileo.error({ title: "Error al guardar permisos" })
     } finally {
       setIsSaving(false)
     }
@@ -182,16 +182,16 @@ export default function RoleDetailPage() {
       })
 
       if (response.ok) {
-        toast.success("Rol actualizado exitosamente")
+        sileo.success({ title: "Rol actualizado exitosamente" })
         setIsEditDialogOpen(false)
         await fetchRole()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al actualizar rol")
+        sileo.error({ title: error.error || "Error al actualizar rol" })
       }
     } catch (error) {
       console.error("Error updating role:", error)
-      toast.error("Error al actualizar rol")
+      sileo.error({ title: "Error al actualizar rol" })
     } finally {
       setIsEditSubmitting(false)
     }

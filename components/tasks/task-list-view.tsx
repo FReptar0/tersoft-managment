@@ -55,7 +55,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 
 type TaskStatus = "TODO" | "IN_PROGRESS" | "BLOCKED" | "REVIEW" | "DONE" | "CANCELLED"
 type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT"
@@ -230,7 +230,7 @@ export function TaskListView({
 
     // Only allow reordering within same parent
     if (activeTask.parentTaskId !== overTask.parentTaskId) {
-      toast.error("No se pueden mover tareas entre diferentes niveles padre")
+      sileo.error({ title: "No se pueden mover tareas entre diferentes niveles padre" })
       return
     }
 
@@ -315,12 +315,12 @@ export function TaskListView({
         throw new Error("Failed to reorder tasks")
       }
 
-      toast.success("Tareas reordenadas exitosamente")
+      sileo.success({ title: "Tareas reordenadas exitosamente" })
       // Refresh tasks from server to get updated order and WBS codes
       onTaskUpdate()
     } catch (error) {
       console.error("Error reordering tasks:", error)
-      toast.error("Error al reordenar tareas")
+      sileo.error({ title: "Error al reordenar tareas" })
     }
   }
 

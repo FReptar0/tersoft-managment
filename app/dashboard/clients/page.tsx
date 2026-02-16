@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import {
   Table,
   TableBody,
@@ -130,11 +130,11 @@ export default function ClientsPage() {
         setFormData({ name: "", type: "INDIVIDUAL", email: "", phone: "" })
         setValidationErrors({})
 
-        toast.success("¡Cliente creado exitosamente!")
+        sileo.success({ title: "¡Cliente creado exitosamente!" })
 
         // If company, redirect to detail page to add contacts
         if (client.type === "COMPANY") {
-          toast.info("Por favor agrega al menos un contacto para esta empresa")
+          sileo.info({ title: "Por favor agrega al menos un contacto para esta empresa" })
           router.push(`/dashboard/clients/${client.id}`)
         } else {
           fetchClients()
@@ -149,15 +149,15 @@ export default function ClientsPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al crear el cliente")
+        sileo.error({ title: error.error || "Error al crear el cliente" })
       }
     } catch (error) {
       console.error("Error creating client:", error)
-      toast.error("Ocurrió un error al crear el cliente")
+      sileo.error({ title: "Ocurrió un error al crear el cliente" })
     } finally {
       setIsSubmitting(false)
     }
@@ -179,15 +179,15 @@ export default function ClientsPage() {
       if (response.ok) {
         setIsDeleteDialogOpen(false)
         setSelectedClient(null)
-        toast.success("Cliente eliminado exitosamente")
+        sileo.success({ title: "Cliente eliminado exitosamente" })
         fetchClients()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al eliminar el cliente")
+        sileo.error({ title: error.error || "Error al eliminar el cliente" })
       }
     } catch (error) {
       console.error("Error deleting client:", error)
-      toast.error("Ocurrió un error al eliminar el cliente")
+      sileo.error({ title: "Ocurrió un error al eliminar el cliente" })
     }
   }
 
@@ -207,15 +207,15 @@ export default function ClientsPage() {
       setSelectedIds(new Set())
 
       if (failCount === 0) {
-        toast.success(`${successCount} cliente${successCount !== 1 ? 's' : ''} eliminado${successCount !== 1 ? 's' : ''} exitosamente`)
+        sileo.success({ title: `${successCount} cliente${successCount !== 1 ? 's' : ''} eliminado${successCount !== 1 ? 's' : ''} exitosamente` })
       } else {
-        toast.warning(`${successCount} eliminado${successCount !== 1 ? 's' : ''}, ${failCount} fallido${failCount !== 1 ? 's' : ''}`)
+        sileo.warning({ title: `${successCount} eliminado${successCount !== 1 ? 's' : ''}, ${failCount} fallido${failCount !== 1 ? 's' : ''}` })
       }
 
       fetchClients()
     } catch (error) {
       console.error("Error deleting clients:", error)
-      toast.error("Ocurrió un error al eliminar los clientes")
+      sileo.error({ title: "Ocurrió un error al eliminar los clientes" })
     }
   }
 

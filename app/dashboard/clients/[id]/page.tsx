@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { useParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -113,7 +113,7 @@ export default function ClientDetailPage() {
       })
 
       if (response.ok) {
-        toast.success("Cliente actualizado exitosamente")
+        sileo.success({ title: "Cliente actualizado exitosamente" })
         setValidationErrors({})
         fetchClient()
       } else {
@@ -126,15 +126,15 @@ export default function ClientDetailPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al actualizar el cliente")
+        sileo.error({ title: error.error || "Error al actualizar el cliente" })
       }
     } catch (error) {
       console.error("Error updating client:", error)
-      toast.error("Ocurrió un error al actualizar el cliente")
+      sileo.error({ title: "Ocurrió un error al actualizar el cliente" })
     }
   }
 
@@ -156,7 +156,7 @@ export default function ClientDetailPage() {
         setIsDialogOpen(false)
         setContactForm({ name: "", email: "", phone: "", isPrimary: false })
         setContactValidationErrors({})
-        toast.success("Contacto agregado exitosamente")
+        sileo.success({ title: "Contacto agregado exitosamente" })
         fetchClient()
       } else {
         const error = await response.json()
@@ -168,15 +168,15 @@ export default function ClientDetailPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setContactValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al agregar el contacto")
+        sileo.error({ title: error.error || "Error al agregar el contacto" })
       }
     } catch (error) {
       console.error("Error adding contact:", error)
-      toast.error("Ocurrió un error al agregar el contacto")
+      sileo.error({ title: "Ocurrió un error al agregar el contacto" })
     }
   }
 
@@ -194,17 +194,17 @@ export default function ClientDetailPage() {
       })
 
       if (response.ok) {
-        toast.success("Contacto eliminado exitosamente")
+        sileo.success({ title: "Contacto eliminado exitosamente" })
         setIsDeleteContactDialogOpen(false)
         setContactToDelete(null)
         fetchClient()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al eliminar el contacto")
+        sileo.error({ title: error.error || "Error al eliminar el contacto" })
       }
     } catch (error) {
       console.error("Error deleting contact:", error)
-      toast.error("Ocurrió un error al eliminar el contacto")
+      sileo.error({ title: "Ocurrió un error al eliminar el contacto" })
     }
   }
 
@@ -238,7 +238,7 @@ export default function ClientDetailPage() {
         setContactToEdit(null)
         setContactForm({ name: "", email: "", phone: "", isPrimary: false })
         setContactValidationErrors({})
-        toast.success("Contacto actualizado exitosamente")
+        sileo.success({ title: "Contacto actualizado exitosamente" })
         fetchClient()
       } else {
         const error = await response.json()
@@ -250,15 +250,15 @@ export default function ClientDetailPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setContactValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al actualizar el contacto")
+        sileo.error({ title: error.error || "Error al actualizar el contacto" })
       }
     } catch (error) {
       console.error("Error updating contact:", error)
-      toast.error("Ocurrió un error al actualizar el contacto")
+      sileo.error({ title: "Ocurrió un error al actualizar el contacto" })
     }
   }
 
@@ -273,15 +273,15 @@ export default function ClientDetailPage() {
 
       if (response.ok) {
         const data = await response.json()
-        toast.success(`Acceso concedido. Contraseña temporal: ${data.temporaryPassword}`)
+        sileo.success({ title: `Acceso concedido. Contraseña temporal: ${data.temporaryPassword}` })
         fetchClient()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al conceder acceso")
+        sileo.error({ title: error.error || "Error al conceder acceso" })
       }
     } catch (error) {
       console.error("Error granting access:", error)
-      toast.error("Ocurrió un error al conceder acceso")
+      sileo.error({ title: "Ocurrió un error al conceder acceso" })
     } finally {
       setActionLoading(null)
     }
@@ -304,17 +304,17 @@ export default function ClientDetailPage() {
       })
 
       if (response.ok) {
-        toast.success("Acceso revocado exitosamente")
+        sileo.success({ title: "Acceso revocado exitosamente" })
         setIsRevokeAccessDialogOpen(false)
         setContactToRevokeAccess(null)
         fetchClient()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al revocar acceso")
+        sileo.error({ title: error.error || "Error al revocar acceso" })
       }
     } catch (error) {
       console.error("Error revoking access:", error)
-      toast.error("Ocurrió un error al revocar acceso")
+      sileo.error({ title: "Ocurrió un error al revocar acceso" })
     } finally {
       setActionLoading(null)
     }
@@ -331,15 +331,15 @@ export default function ClientDetailPage() {
 
       if (response.ok) {
         const data = await response.json()
-        toast.success(`Contraseña reiniciada. Nueva contraseña temporal: ${data.temporaryPassword}`)
+        sileo.success({ title: `Contraseña reiniciada. Nueva contraseña temporal: ${data.temporaryPassword}` })
         fetchClient()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al reiniciar contraseña")
+        sileo.error({ title: error.error || "Error al reiniciar contraseña" })
       }
     } catch (error) {
       console.error("Error resetting password:", error)
-      toast.error("Ocurrió un error al reiniciar contraseña")
+      sileo.error({ title: "Ocurrió un error al reiniciar contraseña" })
     } finally {
       setActionLoading(null)
     }

@@ -40,9 +40,10 @@ type ProjectStatsProps = {
       } | null
     }
   }
+  onStatusClick?: (status: string) => void
 }
 
-export function ProjectStats({ stats }: ProjectStatsProps) {
+export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
   const { summary, statusBreakdown, timeline } = stats
 
   const getTimelineColor = () => {
@@ -71,25 +72,19 @@ export function ProjectStats({ stats }: ProjectStatsProps) {
     }
   }
 
-  const getTimelineBadgeVariant = (): "default" | "success" | "error" | "info" => {
-    switch (timeline.status) {
-      case "ahead":
-        return "info"
-      case "on_track":
-        return "success"
-      case "delayed":
-        return "error"
-      default:
-        return "default"
-    }
-  }
+  const clickable = onStatusClick
+    ? "cursor-pointer hover:bg-accent/50 transition-colors"
+    : ""
 
   return (
     <>
       {/* Top Row: 4 Metric Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-2">
         {/* Total Tasks */}
-        <Card>
+        <Card
+          className={clickable}
+          onClick={() => onStatusClick?.("ALL")}
+        >
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Tasks</CardTitle>
             <CheckSquare className="h-4 w-4 text-muted-foreground" />
@@ -142,7 +137,10 @@ export function ProjectStats({ stats }: ProjectStatsProps) {
         </Card>
 
         {/* Active Tasks */}
-        <Card>
+        <Card
+          className={clickable}
+          onClick={() => onStatusClick?.("IN_PROGRESS")}
+        >
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Active Tasks</CardTitle>
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
@@ -150,10 +148,18 @@ export function ProjectStats({ stats }: ProjectStatsProps) {
           <CardContent>
             <div className="text-2xl font-bold">{summary.inProgressTasks}</div>
             <div className="flex items-center gap-4 text-xs text-muted-foreground mt-2">
-              <span className="flex items-center gap-1">
+              <button
+                className={onStatusClick ? "flex items-center gap-1 hover:text-red-500 transition-colors" : "flex items-center gap-1"}
+                onClick={(e) => {
+                  if (onStatusClick) {
+                    e.stopPropagation()
+                    onStatusClick("BLOCKED")
+                  }
+                }}
+              >
                 <AlertCircle className="h-3 w-3 text-red-500" />
                 {summary.blockedTasks} blocked
-              </span>
+              </button>
               <span className="flex items-center gap-1">
                 <Users className="h-3 w-3 text-yellow-500" />
                 {summary.unassignedTasks} unassigned
@@ -170,40 +176,26 @@ export function ProjectStats({ stats }: ProjectStatsProps) {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-3 gap-8 md:grid-cols-6">
-            <div>
-              <div className="text-xs font-medium text-muted-foreground mb-1">To Do</div>
-              <div className="text-2xl font-bold">{statusBreakdown.TODO}</div>
-            </div>
-            <div>
-              <div className="text-xs font-medium text-muted-foreground mb-1">In Progress</div>
-              <div className="text-2xl font-bold text-blue-500">
-                {statusBreakdown.IN_PROGRESS}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs font-medium text-muted-foreground mb-1">Review</div>
-              <div className="text-2xl font-bold text-yellow-500">
-                {statusBreakdown.REVIEW}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs font-medium text-muted-foreground mb-1">Done</div>
-              <div className="text-2xl font-bold text-green-500">
-                {statusBreakdown.DONE}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs font-medium text-muted-foreground mb-1">Blocked</div>
-              <div className="text-2xl font-bold text-red-500">
-                {statusBreakdown.BLOCKED}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs font-medium text-muted-foreground mb-1">Cancelled</div>
-              <div className="text-2xl font-bold text-gray-500">
-                {statusBreakdown.CANCELLED}
-              </div>
-            </div>
+            {([
+              { key: "TODO", label: "To Do", color: "" },
+              { key: "IN_PROGRESS", label: "In Progress", color: "text-blue-500" },
+              { key: "REVIEW", label: "Review", color: "text-yellow-500" },
+              { key: "DONE", label: "Done", color: "text-green-500" },
+              { key: "BLOCKED", label: "Blocked", color: "text-red-500" },
+              { key: "CANCELLED", label: "Cancelled", color: "text-gray-500" },
+            ] as const).map(({ key, label, color }) => (
+              <button
+                key={key}
+                className={`text-left ${onStatusClick ? "hover:bg-accent/50 rounded-md p-2 -m-2 transition-colors cursor-pointer" : ""}`}
+                onClick={() => onStatusClick?.(key)}
+                disabled={!onStatusClick}
+              >
+                <div className="text-xs font-medium text-muted-foreground mb-1">{label}</div>
+                <div className={`text-2xl font-bold ${color}`}>
+                  {statusBreakdown[key]}
+                </div>
+              </button>
+            ))}
           </div>
         </CardContent>
       </Card>

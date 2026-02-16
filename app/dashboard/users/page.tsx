@@ -29,7 +29,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Users as UsersIcon, Plus, Pencil, Trash2, Loader2, Key } from "lucide-react"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { usePermissions } from "@/lib/hooks/use-permissions"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
@@ -163,9 +163,9 @@ export default function UsersPage() {
         setFormData({ name: "", email: "", role: "CONSULTANT", mustChangePassword: true })
         setValidationErrors({})
         if (data.emailSent) {
-          toast.success("¡Usuario creado exitosamente! Se ha enviado un correo con las credenciales.")
+          sileo.success({ title: "¡Usuario creado exitosamente! Se ha enviado un correo con las credenciales." })
         } else {
-          toast.success("¡Usuario creado exitosamente! Sin embargo, hubo un error al enviar el correo.")
+          sileo.success({ title: "¡Usuario creado exitosamente! Sin embargo, hubo un error al enviar el correo." })
         }
         fetchUsers()
       } else {
@@ -178,15 +178,15 @@ export default function UsersPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al crear usuario")
+        sileo.error({ title: error.error || "Error al crear usuario" })
       }
     } catch (error) {
       console.error("Error creating user:", error)
-      toast.error("Ocurrió un error al crear el usuario")
+      sileo.error({ title: "Ocurrió un error al crear el usuario" })
     } finally {
       setIsSubmitting(false)
     }
@@ -224,7 +224,7 @@ export default function UsersPage() {
         setSelectedUser(null)
         setEditFormData({ name: "", email: "", role: "", password: "", canDeletePublishedReports: false })
         setEditValidationErrors({})
-        toast.success("¡Usuario actualizado exitosamente!")
+        sileo.success({ title: "¡Usuario actualizado exitosamente!" })
         fetchUsers()
       } else {
         const error = await response.json()
@@ -236,15 +236,15 @@ export default function UsersPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setEditValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al actualizar usuario")
+        sileo.error({ title: error.error || "Error al actualizar usuario" })
       }
     } catch (error) {
       console.error("Error updating user:", error)
-      toast.error("Ocurrió un error al actualizar el usuario")
+      sileo.error({ title: "Ocurrió un error al actualizar el usuario" })
     } finally {
       setIsEditSubmitting(false)
     }
@@ -266,15 +266,15 @@ export default function UsersPage() {
       if (response.ok) {
         setIsDeleteDialogOpen(false)
         setSelectedUser(null)
-        toast.success("Usuario eliminado exitosamente")
+        sileo.success({ title: "Usuario eliminado exitosamente" })
         fetchUsers()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al eliminar el usuario")
+        sileo.error({ title: error.error || "Error al eliminar el usuario" })
       }
     } catch (error) {
       console.error("Error deleting user:", error)
-      toast.error("Ocurrió un error al eliminar el usuario")
+      sileo.error({ title: "Ocurrió un error al eliminar el usuario" })
     }
   }
 
@@ -294,15 +294,15 @@ export default function UsersPage() {
       setSelectedIds(new Set())
 
       if (failCount === 0) {
-        toast.success(`${successCount} usuario${successCount !== 1 ? 's' : ''} eliminado${successCount !== 1 ? 's' : ''} exitosamente`)
+        sileo.success({ title: `${successCount} usuario${successCount !== 1 ? 's' : ''} eliminado${successCount !== 1 ? 's' : ''} exitosamente` })
       } else {
-        toast.warning(`${successCount} eliminado${successCount !== 1 ? 's' : ''}, ${failCount} fallido${failCount !== 1 ? 's' : ''}`)
+        sileo.warning({ title: `${successCount} eliminado${successCount !== 1 ? 's' : ''}, ${failCount} fallido${failCount !== 1 ? 's' : ''}` })
       }
 
       fetchUsers()
     } catch (error) {
       console.error("Error deleting users:", error)
-      toast.error("Ocurrió un error al eliminar los usuarios")
+      sileo.error({ title: "Ocurrió un error al eliminar los usuarios" })
     }
   }
 
@@ -326,23 +326,17 @@ export default function UsersPage() {
         setSelectedUser(null)
 
         if (data.emailSent) {
-          toast.success(
-            `Contraseña restablecida exitosamente. Se ha enviado un correo a ${selectedUser.email} con las nuevas credenciales.`,
-            { duration: 5000 }
-          )
+          sileo.success({ title: `Contraseña restablecida exitosamente. Se ha enviado un correo a ${selectedUser.email} con las nuevas credenciales.`, duration: 5000 })
         } else {
-          toast.warning(
-            `Contraseña restablecida, pero hubo un error al enviar el correo. Por favor, contacta al usuario directamente.`,
-            { duration: 7000 }
-          )
+          sileo.warning({ title: `Contraseña restablecida, pero hubo un error al enviar el correo. Por favor, contacta al usuario directamente.`, duration: 7000 })
         }
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al restablecer contraseña")
+        sileo.error({ title: error.error || "Error al restablecer contraseña" })
       }
     } catch (error) {
       console.error("Error resetting password:", error)
-      toast.error("Ocurrió un error al restablecer la contraseña")
+      sileo.error({ title: "Ocurrió un error al restablecer la contraseña" })
     } finally {
       setIsResettingPassword(false)
     }

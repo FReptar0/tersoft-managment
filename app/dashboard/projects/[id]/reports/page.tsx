@@ -27,7 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { usePermissions } from "@/lib/hooks/use-permissions"
 import { Pagination } from "@/components/pagination"
 import { useDebounce } from "@/lib/hooks/use-debounce"
@@ -104,7 +104,7 @@ export default function ProjectReportsPage() {
         setProject(data)
       } catch (error) {
         console.error("Error fetching project:", error)
-        toast.error("Error al cargar el proyecto")
+        sileo.error({ title: "Error al cargar el proyecto" })
       }
     }
     fetchProject()
@@ -136,7 +136,7 @@ export default function ProjectReportsPage() {
       setExpandedYears(allYears)
     } catch (error) {
       console.error("Error fetching reports:", error)
-      toast.error("Error al cargar los reportes")
+      sileo.error({ title: "Error al cargar los reportes" })
     } finally {
       setIsLoading(false)
     }
@@ -232,13 +232,13 @@ export default function ProjectReportsPage() {
         throw new Error(error.error || "Failed to delete report")
       }
 
-      toast.success("Reporte eliminado exitosamente")
+      sileo.success({ title: "Reporte eliminado exitosamente" })
       fetchReports()
       setIsDeleteDialogOpen(false)
       setReportToDelete(null)
     } catch (error: any) {
       console.error("Error deleting report:", error)
-      toast.error(error.message || "Error al eliminar el reporte")
+      sileo.error({ title: error.message || "Error al eliminar el reporte" })
     }
   }
 
@@ -254,13 +254,13 @@ export default function ProjectReportsPage() {
       const draftReports = reportIds.length - reportsToDownload.length
 
       if (reportsToDownload.length === 0) {
-        toast.error('Solo se pueden descargar reportes publicados')
+        sileo.error({ title: 'Solo se pueden descargar reportes publicados' })
         setIsBulkActionInProgress(false)
         return
       }
 
       if (draftReports > 0) {
-        toast.warning(`${draftReports} reporte${draftReports > 1 ? 's no publicados fueron' : ' no publicado fue'} omitido${draftReports > 1 ? 's' : ''}`)
+        sileo.warning({ title: `${draftReports} reporte${draftReports > 1 ? 's no publicados fueron' : ' no publicado fue'} omitido${draftReports > 1 ? 's' : ''}` })
       }
 
       const reportCount = reportsToDownload.length
@@ -283,9 +283,9 @@ export default function ProjectReportsPage() {
 
       // Show appropriate loading message
       if (isPDF) {
-        toast.info(`Generando PDF combinado con ${reportCount} reporte${reportCount > 1 ? 's' : ''}...`)
+        sileo.info({ title: `Generando PDF combinado con ${reportCount} reporte${reportCount > 1 ? 's' : ''}...` })
       } else {
-        toast.info(`Generando archivo ZIP...`)
+        sileo.info({ title: `Generando archivo ZIP...` })
       }
 
       // Download the file (PDF or ZIP)
@@ -305,11 +305,11 @@ export default function ProjectReportsPage() {
       window.URL.revokeObjectURL(url)
       document.body.removeChild(a)
 
-      toast.success(`${reportCount} reporte${reportCount > 1 ? 's descargados' : ' descargado'} exitosamente`)
+      sileo.success({ title: `${reportCount} reporte${reportCount > 1 ? 's descargados' : ' descargado'} exitosamente` })
       setSelectedReportIds(new Set())
     } catch (error) {
       console.error('Error downloading reports:', error)
-      toast.error('Ocurrió un error al descargar los reportes')
+      sileo.error({ title: 'Ocurrió un error al descargar los reportes' })
     } finally {
       setIsBulkActionInProgress(false)
     }
@@ -321,7 +321,7 @@ export default function ProjectReportsPage() {
       if (!report) return
 
       if (report.status !== "PUBLISHED") {
-        toast.error("Solo se pueden descargar reportes publicados")
+        sileo.error({ title: "Solo se pueden descargar reportes publicados" })
         return
       }
 
@@ -346,16 +346,16 @@ export default function ProjectReportsPage() {
       window.URL.revokeObjectURL(url)
       document.body.removeChild(a)
 
-      toast.success("Reporte descargado exitosamente")
+      sileo.success({ title: "Reporte descargado exitosamente" })
     } catch (error: any) {
       console.error("Error downloading report:", error)
-      toast.error(error.message || "Error al descargar el reporte")
+      sileo.error({ title: error.message || "Error al descargar el reporte" })
     }
   }
 
   const handleBulkAction = async (action: "publish" | "unpublish" | "delete" | "download") => {
     if (selectedReportIds.size === 0) {
-      toast.error("Por favor selecciona al menos un reporte")
+      sileo.error({ title: "Por favor selecciona al menos un reporte" })
       return
     }
 
@@ -381,13 +381,13 @@ export default function ProjectReportsPage() {
       }
 
       const result = await response.json()
-      toast.success(result.message)
+      sileo.success({ title: result.message })
       
       setSelectedReportIds(new Set())
       fetchReports()
     } catch (error: any) {
       console.error(`Error ${action}ing reports:`, error)
-      toast.error(error.message || `Error al ${action === "publish" ? "publicar" : action === "unpublish" ? "despublicar" : "eliminar"} los reportes`)
+      sileo.error({ title: error.message || `Error al ${action === "publish" ? "publicar" : action === "unpublish" ? "despublicar" : "eliminar"} los reportes` })
     } finally {
       setIsBulkActionInProgress(false)
     }

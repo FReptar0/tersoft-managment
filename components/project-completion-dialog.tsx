@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Calendar } from "@/components/ui/calendar"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 
 interface ProjectCompletionDialogProps {
   projectId: string
@@ -37,15 +37,15 @@ export function ProjectCompletionDialog({
       })
 
       if (res.ok) {
-        toast.success("Fecha de finalización confirmada")
+        sileo.success({ title: "Fecha de finalización confirmada" })
         onConfirm()
         onOpenChange(false)
       } else {
         const data = await res.json()
-        toast.error(data.error || "Error al confirmar finalización")
+        sileo.error({ title: data.error || "Error al confirmar finalización" })
       }
     } catch (error) {
-      toast.error("Error al confirmar finalización")
+      sileo.error({ title: "Error al confirmar finalización" })
     } finally {
       setLoading(false)
     }

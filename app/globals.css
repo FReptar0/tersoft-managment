@@ -195,6 +195,49 @@
   opacity: 0.8;
 }
 
+/* Sileo Toast Overrides */
+[data-sileo-title] {
+  text-transform: none;
+}
+
+/* Close indicator — entire toast is clickable to dismiss */
+[data-sileo-header]::after {
+  content: "✕";
+  position: absolute;
+  right: 0.625rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.625rem;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 200ms ease;
+  pointer-events: none;
+}
+
+[data-sileo-toast]:hover [data-sileo-header]::after {
+  opacity: 0.45;
+}
+
+/* Light mode */
+[data-sileo-header]::after {
+  color: #525252;
+}
+
+/* Dark mode */
+.dark [data-sileo-header]::after {
+  color: #d4d4d4;
+}
+
+.dark [data-sileo-description] {
+  color: #d4d4d4;
+}
+
+.dark [data-sileo-button] {
+  --sileo-btn-color: #e5e5e5;
+  --sileo-btn-bg: rgba(255, 255, 255, 0.1);
+  --sileo-btn-bg-hover: rgba(255, 255, 255, 0.2);
+}
+
 /* Placeholder styling */
 .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);

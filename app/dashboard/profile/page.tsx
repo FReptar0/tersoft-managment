@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { useSession } from "next-auth/react"
 import { User, Mail, Key, Eye, EyeOff, Loader2 } from "lucide-react"
 import { LoadingSpinner } from "@/components/loading-spinner"
@@ -67,11 +67,11 @@ export default function ProfilePage() {
           email: data.email,
         })
       } else {
-        toast.error("Error al cargar el perfil")
+        sileo.error({ title: "Error al cargar el perfil" })
       }
     } catch (error) {
       console.error("Error fetching profile:", error)
-      toast.error("Error al cargar el perfil")
+      sileo.error({ title: "Error al cargar el perfil" })
     } finally {
       setIsLoading(false)
     }
@@ -96,7 +96,7 @@ export default function ProfilePage() {
       if (response.ok) {
         const updatedUser = await response.json()
         setProfile(updatedUser)
-        toast.success("¡Perfil actualizado exitosamente!")
+        sileo.success({ title: "¡Perfil actualizado exitosamente!" })
         // Update session if email or name changed
         await updateSession({
           ...session,
@@ -108,11 +108,11 @@ export default function ProfilePage() {
         })
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al actualizar el perfil")
+        sileo.error({ title: error.error || "Error al actualizar el perfil" })
       }
     } catch (error) {
       console.error("Error updating profile:", error)
-      toast.error("Ocurrió un error al actualizar el perfil")
+      sileo.error({ title: "Ocurrió un error al actualizar el perfil" })
     } finally {
       setIsSaving(false)
     }
@@ -122,12 +122,12 @@ export default function ProfilePage() {
     e.preventDefault()
 
     if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      toast.error("Las contraseñas no coinciden")
+      sileo.error({ title: "Las contraseñas no coinciden" })
       return
     }
 
     if (passwordForm.newPassword.length < 6) {
-      toast.error("La nueva contraseña debe tener al menos 6 caracteres")
+      sileo.error({ title: "La nueva contraseña debe tener al menos 6 caracteres" })
       return
     }
 
@@ -146,7 +146,7 @@ export default function ProfilePage() {
       })
 
       if (response.ok) {
-        toast.success("¡Contraseña actualizada exitosamente!")
+        sileo.success({ title: "¡Contraseña actualizada exitosamente!" })
         setPasswordForm({
           currentPassword: "",
           newPassword: "",
@@ -154,11 +154,11 @@ export default function ProfilePage() {
         })
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al actualizar la contraseña")
+        sileo.error({ title: error.error || "Error al actualizar la contraseña" })
       }
     } catch (error) {
       console.error("Error updating password:", error)
-      toast.error("Ocurrió un error al actualizar la contraseña")
+      sileo.error({ title: "Ocurrió un error al actualizar la contraseña" })
     } finally {
       setIsSaving(false)
     }

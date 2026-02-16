@@ -25,7 +25,7 @@ import {
   FileSpreadsheet,
   FileDown,
 } from "lucide-react"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -137,7 +137,7 @@ export default function TasksPage() {
         setProject(data)
       } catch (error) {
         console.error("Error fetching project:", error)
-        toast.error("Failed to load project details")
+        sileo.error({ title: "Failed to load project details" })
       }
     }
 
@@ -157,7 +157,7 @@ export default function TasksPage() {
     } catch (error) {
       console.error("Error fetching tasks:", error)
       if (!silent) {
-        toast.error("Failed to load tasks")
+        sileo.error({ title: "Failed to load tasks" })
       }
     } finally {
       if (!silent) {
@@ -266,7 +266,7 @@ export default function TasksPage() {
       fetchTasks(true)
     } catch (error) {
       console.error("Error updating task:", error)
-      toast.error("Error al actualizar el estado de la tarea")
+      sileo.error({ title: "Error al actualizar el estado de la tarea" })
     }
   }
 
@@ -300,10 +300,10 @@ export default function TasksPage() {
         throw new Error("Failed to delete task")
       }
 
-      toast.success("Tarea eliminada exitosamente")
+      sileo.success({ title: "Tarea eliminada exitosamente" })
     } catch (error) {
       console.error("Error deleting task:", error)
-      toast.error("Error al eliminar la tarea")
+      sileo.error({ title: "Error al eliminar la tarea" })
     }
   }
 
@@ -317,7 +317,7 @@ export default function TasksPage() {
 
   const handleExport = async (format: "csv" | "xlsx" | "pdf") => {
     if (tasks.length === 0) {
-      toast.error("No hay tareas para exportar")
+      sileo.error({ title: "No hay tareas para exportar" })
       return
     }
 
@@ -328,20 +328,20 @@ export default function TasksPage() {
       switch (format) {
         case "csv":
           exportToCSV(tasks, projectName)
-          toast.success("Plan de trabajo exportado como CSV")
+          sileo.success({ title: "Plan de trabajo exportado como CSV" })
           break
         case "xlsx":
           exportToXLSX(tasks, projectName, clientName)
-          toast.success("Plan de trabajo exportado como Excel")
+          sileo.success({ title: "Plan de trabajo exportado como Excel" })
           break
         case "pdf":
           await exportToPDF(tasks, projectName, clientName)
-          toast.success("Plan de trabajo exportado como PDF")
+          sileo.success({ title: "Plan de trabajo exportado como PDF" })
           break
       }
     } catch (error) {
       console.error("Error exporting tasks:", error)
-      toast.error("Error al exportar el plan de trabajo")
+      sileo.error({ title: "Error al exportar el plan de trabajo" })
     }
   }
 

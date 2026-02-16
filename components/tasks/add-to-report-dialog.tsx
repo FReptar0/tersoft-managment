@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { Loader2, FileText } from "lucide-react"
 import { useRouter } from "next/navigation"
 
@@ -116,7 +116,7 @@ export function AddToReportDialog({
 
     const hoursNum = parseFloat(hours)
     if (isNaN(hoursNum) || hoursNum <= 0 || hoursNum > 24) {
-      toast.error("Por favor ingresa horas válidas (0.1 a 24)")
+      sileo.error({ title: "Por favor ingresa horas válidas (0.1 a 24)" })
       return
     }
 
@@ -153,17 +153,30 @@ export function AddToReportDialog({
       const reportInfo = responseData?.report || {};
       const reportPeriod = reportInfo.period;
 
-      // Show success toast
-      toast.success("¡Tarea agregada al reporte exitosamente!", {
-        description: reportPeriod ? ("Reporte de " + reportPeriod) : ""
-      });
+      // Show success toast with link to report
+      const reportId = reportInfo.id;
+      if (reportId) {
+        sileo.action({
+          title: "¡Tarea agregada al reporte exitosamente!",
+          description: reportPeriod ? ("Reporte de " + reportPeriod) : undefined,
+          button: {
+            title: "Ver Reporte",
+            onClick: () => router.push(`/dashboard/reports/${reportId}`),
+          },
+        });
+      } else {
+        sileo.success({
+          title: "¡Tarea agregada al reporte exitosamente!",
+          description: reportPeriod ? ("Reporte de " + reportPeriod) : undefined,
+        });
+      }
 
       // Close dialog and refresh
       onSuccess();
       onClose();
     } catch (error) {
       console.error("Error adding task to report:", error)
-      toast.error(error instanceof Error ? error.message : "Failed to add task to report")
+      sileo.error({ title: error instanceof Error ? error.message : "Failed to add task to report" })
     } finally {
       setIsLoading(false)
     }

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { signOut } from "next-auth/react"
 import { Key, AlertCircle, Eye, EyeOff } from "lucide-react"
 import { PasswordStrength } from "@/components/password-strength"
@@ -30,12 +30,12 @@ export default function ChangePasswordPage() {
     e.preventDefault()
 
     if (formData.newPassword !== formData.confirmPassword) {
-      toast.error("Las contraseñas no coinciden")
+      sileo.error({ title: "Las contraseñas no coinciden" })
       return
     }
 
     if (formData.newPassword.length < 6) {
-      toast.error("La nueva contraseña debe tener al menos 6 caracteres")
+      sileo.error({ title: "La nueva contraseña debe tener al menos 6 caracteres" })
       return
     }
 
@@ -54,7 +54,7 @@ export default function ChangePasswordPage() {
       })
 
       if (response.ok) {
-        toast.success("¡Contraseña actualizada exitosamente! Ahora inicia sesión con tu nueva contraseña.")
+        sileo.success({ title: "¡Contraseña actualizada exitosamente! Ahora inicia sesión con tu nueva contraseña." })
 
         // Sign out and redirect to login with new password
         setTimeout(() => {
@@ -62,11 +62,11 @@ export default function ChangePasswordPage() {
         }, 1500)
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al actualizar la contraseña")
+        sileo.error({ title: error.error || "Error al actualizar la contraseña" })
       }
     } catch (error) {
       console.error("Error updating password:", error)
-      toast.error("Ocurrió un error al actualizar la contraseña")
+      sileo.error({ title: "Ocurrió un error al actualizar la contraseña" })
     } finally {
       setIsSubmitting(false)
     }

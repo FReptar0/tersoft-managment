@@ -34,7 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { Loader2, AlertCircle, Calendar, ChevronsUpDown, Check } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { generateNextWbsCode, validateWbsCode, validateSubtaskDates } from "@/lib/wbs-utils"
@@ -249,7 +249,7 @@ export function TaskDialog({
 
     // Validate before submitting
     if (dateError) {
-      toast.error("Por favor corrige el error de validación de fechas")
+      sileo.error({ title: "Por favor corrige el error de validación de fechas" })
       return
     }
 
@@ -277,7 +277,7 @@ export function TaskDialog({
           throw new Error(error.error || "Failed to update task")
         }
 
-        toast.success("Tarea actualizada exitosamente")
+        sileo.success({ title: "Tarea actualizada exitosamente" })
       } else {
         // Create new task
         const response = await fetch(`/api/projects/${projectId}/tasks`, {
@@ -298,14 +298,14 @@ export function TaskDialog({
           throw new Error(error.error || "Failed to create task")
         }
 
-        toast.success("Tarea creada exitosamente")
+        sileo.success({ title: "Tarea creada exitosamente" })
       }
 
       onSuccess()
       onClose()
     } catch (error) {
       console.error("Error saving task:", error)
-      toast.error(error instanceof Error ? error.message : "Error al guardar la tarea")
+      sileo.error({ title: error instanceof Error ? error.message : "Error al guardar la tarea" })
     } finally {
       setIsLoading(false)
     }

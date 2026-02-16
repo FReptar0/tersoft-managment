@@ -72,7 +72,7 @@ import {
 } from "lucide-react"
 import { format } from "date-fns"
 import { parseDate } from "@/lib/time-utils"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { AddDependencyDialog } from "./add-dependency-dialog"
@@ -427,12 +427,12 @@ export function TaskDetailPanel({
         throw new Error("Failed to update task")
       }
 
-      toast.success("Tarea actualizada exitosamente")
+      sileo.success({ title: "Tarea actualizada exitosamente" })
       setIsEditing(false)
       onUpdate()
     } catch (error) {
       console.error("Error updating task:", error)
-      toast.error("Error al actualizar la tarea")
+      sileo.error({ title: "Error al actualizar la tarea" })
     } finally {
       setIsSaving(false)
     }
@@ -454,10 +454,10 @@ export function TaskDetailPanel({
 
       setNewComment("")
       loadComments()
-      toast.success("Comment added")
+      sileo.success({ title: "Comment added" })
     } catch (error) {
       console.error("Error adding comment:", error)
-      toast.error("Failed to add comment")
+      sileo.error({ title: "Failed to add comment" })
     }
   }
 
@@ -481,7 +481,7 @@ export function TaskDetailPanel({
         throw new Error(error.error || "Failed to add dependency")
       }
 
-      toast.success("Dependencia agregada exitosamente")
+      sileo.success({ title: "Dependencia agregada exitosamente" })
 
       // Close panel, refresh data, then reopen with updated task
       const taskId = task.id
@@ -498,7 +498,7 @@ export function TaskDetailPanel({
       }, 100)
     } catch (error: any) {
       console.error("Error adding dependency:", error)
-      toast.error(error.message || "Error al agregar dependencia")
+      sileo.error({ title: error.message || "Error al agregar dependencia" })
     }
   }
 
@@ -517,7 +517,7 @@ export function TaskDetailPanel({
         throw new Error("Failed to remove dependency")
       }
 
-      toast.success("Dependencia eliminada")
+      sileo.success({ title: "Dependencia eliminada" })
 
       // Close panel, refresh data, then reopen with updated task
       const taskId = task.id
@@ -534,7 +534,7 @@ export function TaskDetailPanel({
       }, 100)
     } catch (error) {
       console.error("Error removing dependency:", error)
-      toast.error("Error al eliminar dependencia")
+      sileo.error({ title: "Error al eliminar dependencia" })
     }
   }
 
@@ -927,7 +927,7 @@ export function TaskDetailPanel({
 
                           // Prevent reverting DONE when project is locked
                           if (task.status === "DONE" && newStatus !== "DONE" && isLocked) {
-                            toast.error("No se puede revertir el estado DONE: El proyecto está publicado y bloqueado")
+                            sileo.error({ title: "No se puede revertir el estado DONE: El proyecto está publicado y bloqueado" })
                             return
                           }
 

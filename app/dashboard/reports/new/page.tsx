@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -50,7 +50,8 @@ export default function NewReportPage() {
     // Validate that company clients have at least one contact
     const selectedClient = clients.find(c => c.id === formData.clientId)
     if (selectedClient?.type === "COMPANY" && (!selectedClient.contacts || selectedClient.contacts.length === 0)) {
-      toast.error("No se puede crear el reporte", {
+      sileo.error({
+        title: "No se puede crear el reporte",
         description: "Esta empresa no tiene contactos. Por favor agrega al menos un contacto antes de crear un reporte."
       })
       return
@@ -66,7 +67,7 @@ export default function NewReportPage() {
       if (response.ok) {
         const report = await response.json()
         setValidationErrors({})
-        toast.success("¡Reporte creado exitosamente!")
+        sileo.success({ title: "¡Reporte creado exitosamente!" })
         router.push(`/dashboard/reports/${report.id}`)
       } else {
         const error = await response.json()
@@ -78,15 +79,15 @@ export default function NewReportPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al crear el reporte")
+        sileo.error({ title: error.error || "Error al crear el reporte" })
       }
     } catch (error) {
       console.error("Error creating report:", error)
-      toast.error("Ocurrió un error al crear el reporte")
+      sileo.error({ title: "Ocurrió un error al crear el reporte" })
     }
   }
 

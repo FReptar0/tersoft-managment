@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { Upload, FileText, Loader2, CheckCircle, AlertCircle, Download } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import Link from "next/link"
@@ -48,7 +48,7 @@ export function WBSImportDialog({
     if (!selectedFile) return
 
     if (!selectedFile.name.endsWith(".csv")) {
-      toast.error("Por favor, selecciona un archivo CSV válido")
+      sileo.error({ title: "Por favor, selecciona un archivo CSV válido" })
       return
     }
 
@@ -62,14 +62,14 @@ export function WBSImportDialog({
       setCsvContent(content)
     }
     reader.onerror = () => {
-      toast.error("Error al leer el archivo")
+      sileo.error({ title: "Error al leer el archivo" })
     }
     reader.readAsText(selectedFile)
   }
 
   const handleImport = async () => {
     if (!csvContent) {
-      toast.error("Por favor, selecciona un archivo CSV válido")
+      sileo.error({ title: "Por favor, selecciona un archivo CSV válido" })
       return
     }
 
@@ -90,7 +90,7 @@ export function WBSImportDialog({
           success: false,
           errors: data.errors || [data.error || "Error al importar tareas"],
         })
-        toast.error("Error en la importación. Por favor, revisa los errores abajo.")
+        sileo.error({ title: "Error en la importación. Por favor, revisa los errores abajo." })
         return
       }
 
@@ -99,7 +99,7 @@ export function WBSImportDialog({
         summary: data.summary,
       })
 
-      toast.success(`Se importaron correctamente ${data.summary.total} tareas`)
+      sileo.success({ title: `Se importaron correctamente ${data.summary.total} tareas` })
 
       // Wait a bit to show success, then close and refresh
       setTimeout(() => {
@@ -113,7 +113,7 @@ export function WBSImportDialog({
         success: false,
         errors: [error instanceof Error ? error.message : "Ocurrió un error desconocido"],
       })
-      toast.error("Error al importar el archivo WBS")
+      sileo.error({ title: "Error al importar el archivo WBS" })
     } finally {
       setIsLoading(false)
     }

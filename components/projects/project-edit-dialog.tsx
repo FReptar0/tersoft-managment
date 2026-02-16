@@ -27,7 +27,7 @@ import { Separator } from "@/components/ui/separator"
 import { format } from "date-fns"
 import { es } from "date-fns/locale"
 import { CalendarIcon, Edit2, Loader2, AlertCircle, Settings, User as UserIcon, Calendar as CalendarIconOutline } from "lucide-react"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { cn } from "@/lib/utils"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { usePermissions } from "@/lib/hooks/use-permissions"
@@ -130,15 +130,15 @@ export function ProjectEditDialog({ project, onUpdate, trigger }: ProjectEditDia
       })
 
       if (res.ok) {
-        toast.success("Proyecto actualizado exitosamente")
+        sileo.success({ title: "Proyecto actualizado exitosamente" })
         setOpen(false)
         onUpdate()
       } else {
         const data = await res.json()
-        toast.error(data.error || "Error al actualizar proyecto")
+        sileo.error({ title: data.error || "Error al actualizar proyecto" })
       }
     } catch (error) {
-      toast.error("Error al actualizar proyecto")
+      sileo.error({ title: "Error al actualizar proyecto" })
     } finally {
       setLoading(false)
     }

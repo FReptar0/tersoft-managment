@@ -25,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { Shield, Plus, Pencil, Trash2, Loader2, Users, Lock, Settings, Mail } from "lucide-react"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { EmptyState } from "@/components/empty-state"
 import { usePermissions } from "@/lib/hooks/use-permissions"
@@ -122,7 +122,7 @@ export default function RolesPage() {
 
       if (response.ok) {
         const newRole = await response.json()
-        toast.success("Rol creado exitosamente")
+        sileo.success({ title: "Rol creado exitosamente" })
         setIsCreateDialogOpen(false)
         setFormData({ name: "", slug: "", description: "", level: 10 })
         fetchRoles()
@@ -130,11 +130,11 @@ export default function RolesPage() {
         router.push(`/dashboard/roles/${newRole.id}`)
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al crear rol")
+        sileo.error({ title: error.error || "Error al crear rol" })
       }
     } catch (error) {
       console.error("Error creating role:", error)
-      toast.error("Error al crear rol")
+      sileo.error({ title: "Error al crear rol" })
     } finally {
       setIsSubmitting(false)
     }
@@ -154,17 +154,17 @@ export default function RolesPage() {
       })
 
       if (response.ok) {
-        toast.success("Rol eliminado exitosamente")
+        sileo.success({ title: "Rol eliminado exitosamente" })
         setIsDeleteDialogOpen(false)
         setRoleToDelete(null)
         fetchRoles()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al eliminar rol")
+        sileo.error({ title: error.error || "Error al eliminar rol" })
       }
     } catch (error) {
       console.error("Error deleting role:", error)
-      toast.error("Error al eliminar rol")
+      sileo.error({ title: "Error al eliminar rol" })
     }
   }
 

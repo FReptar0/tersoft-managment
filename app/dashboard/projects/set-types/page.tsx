@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import { Loader2 } from "lucide-react"
 
 interface ProjectToUpdate {
@@ -30,7 +30,7 @@ export default function SetProjectTypesPage() {
       const data = await res.json()
       setProjects(data.projects || [])
     } catch (error) {
-      toast.error("Error al cargar proyectos")
+      sileo.error({ title: "Error al cargar proyectos" })
     } finally {
       setFetching(false)
     }
@@ -56,14 +56,14 @@ export default function SetProjectTypesPage() {
 
       if (res.ok) {
         const data = await res.json()
-        toast.success(data.message)
+        sileo.success({ title: data.message })
         await fetchProjectsWithoutType()
         setUpdates(new Map())
       } else {
-        toast.error("Error al actualizar proyectos")
+        sileo.error({ title: "Error al actualizar proyectos" })
       }
     } catch (error) {
-      toast.error("Error al actualizar proyectos")
+      sileo.error({ title: "Error al actualizar proyectos" })
     } finally {
       setLoading(false)
     }

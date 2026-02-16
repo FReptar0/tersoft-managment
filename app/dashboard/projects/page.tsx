@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react"
 import { Button } from "@/components/ui/button"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import {
   Dialog,
   DialogContent,
@@ -178,7 +178,7 @@ export default function ProjectsPage() {
         setIsDialogOpen(false)
         setFormData({ clientId: "", name: "", description: "", type: null, startDate: null, endDate: null })
         setValidationErrors({})
-        toast.success("¡Proyecto creado exitosamente!")
+        sileo.success({ title: "¡Proyecto creado exitosamente!" })
         fetchProjects()
         fetchStats()
       } else {
@@ -191,15 +191,15 @@ export default function ProjectsPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al crear el proyecto")
+        sileo.error({ title: error.error || "Error al crear el proyecto" })
       }
     } catch (error) {
       console.error("Error creating project:", error)
-      toast.error("Ocurrió un error al crear el proyecto")
+      sileo.error({ title: "Ocurrió un error al crear el proyecto" })
     } finally {
       setIsSubmitting(false)
     }
@@ -228,16 +228,16 @@ export default function ProjectsPage() {
       if (response.ok) {
         setIsDeleteDialogOpen(false)
         setSelectedProject(null)
-        toast.success("Proyecto eliminado exitosamente")
+        sileo.success({ title: "Proyecto eliminado exitosamente" })
         fetchProjects()
         fetchStats()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al eliminar el proyecto")
+        sileo.error({ title: error.error || "Error al eliminar el proyecto" })
       }
     } catch (error) {
       console.error("Error deleting project:", error)
-      toast.error("Ocurrió un error al eliminar el proyecto")
+      sileo.error({ title: "Ocurrió un error al eliminar el proyecto" })
     }
   }
 
@@ -260,15 +260,15 @@ export default function ProjectsPage() {
         a.click()
         window.URL.revokeObjectURL(url)
         document.body.removeChild(a)
-        toast.success("¡Reportes descargados exitosamente!")
+        sileo.success({ title: "¡Reportes descargados exitosamente!" })
         setIsDownloadDialogOpen(false)
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al descargar los reportes")
+        sileo.error({ title: error.error || "Error al descargar los reportes" })
       }
     } catch (error) {
       console.error("Error downloading reports:", error)
-      toast.error("Ocurrió un error al descargar los reportes")
+      sileo.error({ title: "Ocurrió un error al descargar los reportes" })
     }
   }
 
