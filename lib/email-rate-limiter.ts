@@ -5,35 +5,22 @@
  * 429 rate limit errors from Resend API.
  *
  * Resend rate limits:
- * - Free: 3 emails/second
+ * - Free: 2 emails/second
  * - Paid: ~10 emails/second
  *
- * We use a conservative 2 emails/second (500ms between emails) to be safe.
+ * We enforce a minimum delay between the COMPLETION of one API call
+ * and the START of the next, ensuring Resend sees properly spaced requests
+ * regardless of network latency variation.
  */
 
 // Configuration
-const MIN_DELAY_MS = 500 // Minimum delay between emails (500ms = 2 emails/second)
+const MIN_DELAY_MS = 500 // Minimum delay between email completions (safe for 2/sec limit)
 const MAX_RETRIES = 3
 const INITIAL_BACKOFF_MS = 1000 // Start with 1 second backoff
 const MAX_BACKOFF_MS = 30000 // Max 30 seconds backoff
 
-// Track the last email sent time for rate limiting
-let lastEmailSentAt = 0
-
-/**
- * Wait for the minimum delay between emails
- */
-export async function waitForRateLimit(): Promise<void> {
-  const now = Date.now()
-  const timeSinceLastEmail = now - lastEmailSentAt
-  const waitTime = Math.max(0, MIN_DELAY_MS - timeSinceLastEmail)
-
-  if (waitTime > 0) {
-    await sleep(waitTime)
-  }
-
-  lastEmailSentAt = Date.now()
-}
+// Track when the last email API call COMPLETED (not started)
+let lastEmailCompletedAt = 0
 
 /**
  * Sleep for a specified number of milliseconds
@@ -79,6 +66,10 @@ export type EmailSendFunction<T> = () => Promise<T>
 /**
  * Send an email with rate limiting and retry logic
  *
+ * Key: we track when the last API call COMPLETED, then wait MIN_DELAY_MS
+ * before starting the next one. This ensures Resend sees properly spaced
+ * requests regardless of variable network latency.
+ *
  * @param sendFn - The function that sends the email
  * @param emailIdentifier - Optional identifier for logging (e.g., recipient email)
  * @returns The result from sendFn or throws after max retries
@@ -87,16 +78,26 @@ export async function sendWithRateLimitAndRetry<T>(
   sendFn: EmailSendFunction<T>,
   emailIdentifier?: string
 ): Promise<T> {
-  // Wait for rate limit before attempting
-  await waitForRateLimit()
-
   let lastError: unknown
 
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+    // Wait for rate limit: ensure MIN_DELAY_MS since last email COMPLETED
+    const now = Date.now()
+    const timeSinceLastCompletion = now - lastEmailCompletedAt
+    const waitTime = Math.max(0, MIN_DELAY_MS - timeSinceLastCompletion)
+
+    if (waitTime > 0) {
+      await sleep(waitTime)
+    }
+
     try {
       const result = await sendFn()
+      // Update timestamp AFTER the API call completes successfully
+      lastEmailCompletedAt = Date.now()
       return result
     } catch (error) {
+      // Update timestamp even on failure to avoid hammering the API
+      lastEmailCompletedAt = Date.now()
       lastError = error
 
       if (isRateLimitError(error)) {
@@ -117,8 +118,6 @@ export async function sendWithRateLimitAndRetry<T>(
         // If this is not the last retry, wait and try again
         if (attempt < MAX_RETRIES - 1) {
           await sleep(backoffMs)
-          // Update last email time to account for the backoff
-          lastEmailSentAt = Date.now()
           continue
         }
       }
