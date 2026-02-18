@@ -675,58 +675,84 @@ export default function ReportDetailPage() {
             </div>
           </CardHeader>
           <CardContent className="overflow-x-auto">
-            <div className="min-w-full">
-              <Table>
-                <TableHeader>
+            <Table className="table-fixed w-full">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-12 shrink-0">Día</TableHead>
+                  <TableHead className="w-[45%]">Descripción</TableHead>
+                  <TableHead className="w-[18%]">Contacto</TableHead>
+                  <TableHead className="w-16">Horas</TableHead>
+                  <TableHead className="w-28">Estado</TableHead>
+                  {isDraft && <TableHead className="w-20 text-right">Acciones</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {report.activities.length === 0 ? (
                   <TableRow>
-                    <TableHead className="whitespace-nowrap">Día</TableHead>
-                    <TableHead className="min-w-[200px]">Descripción</TableHead>
-                    <TableHead className="whitespace-nowrap">Contacto</TableHead>
-                    <TableHead className="whitespace-nowrap">Horas</TableHead>
-                    <TableHead className="whitespace-nowrap">Estado</TableHead>
-                    {isDraft && <TableHead className="text-right whitespace-nowrap">Acciones</TableHead>}
+                    <TableCell colSpan={isDraft ? 6 : 5} className="text-center py-8 text-muted-foreground">
+                      No hay actividades aún. Agrega tu primera actividad para comenzar.
+                    </TableCell>
                   </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {report.activities.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={isDraft ? 6 : 5} className="text-center py-8 text-muted-foreground">
-                        No hay actividades aún. Agrega tu primera actividad para comenzar.
+                ) : (
+                  report.activities.map((activity) => (
+                    <TableRow
+                      key={activity.id}
+                      onClick={() => isDraft && openEditDialog(activity)}
+                      className={isDraft ? "cursor-pointer hover:bg-accent/60 transition-colors group" : ""}
+                    >
+                      <TableCell className="text-center">{activity.day || "-"}</TableCell>
+                      <TableCell className="py-3">
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <p className="line-clamp-2 text-sm leading-snug">
+                                {activity.description}
+                              </p>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom" className="max-w-sm whitespace-pre-wrap">
+                              {activity.description}
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
                       </TableCell>
-                    </TableRow>
-                  ) : (
-                    report.activities.map((activity) => (
-                      <TableRow key={activity.id}>
-                        <TableCell className="whitespace-nowrap">{activity.day || "-"}</TableCell>
-                        <TableCell className="max-w-[300px] break-words">{activity.description}</TableCell>
-                        <TableCell className="whitespace-nowrap">{activity.contactName}</TableCell>
-                        <TableCell className="whitespace-nowrap">{activity.hours.toFixed(2)}</TableCell>
-                        <TableCell>
-                          <span role="status" className={`text-xs px-2 py-1 rounded whitespace-nowrap ${activity.status === "COMPLETADO"
-                              ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
-                              : "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
-                            }`}>
-                            {activity.status === "COMPLETADO" ? "Completado" : "En Progreso"}
-                          </span>
+                      <TableCell className="truncate text-sm">{activity.contactName}</TableCell>
+                      <TableCell className="tabular-nums">{activity.hours.toFixed(2)}</TableCell>
+                      <TableCell>
+                        <span role="status" className={`inline-flex text-xs px-2 py-1 rounded whitespace-nowrap ${
+                          activity.status === "COMPLETADO"
+                            ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                            : "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
+                        }`}>
+                          {activity.status === "COMPLETADO" ? "Completado" : "En Progreso"}
+                        </span>
+                      </TableCell>
+                      {isDraft && (
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={(e) => { e.stopPropagation(); openEditDialog(activity) }}
+                              aria-label="Editar actividad"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={(e) => { e.stopPropagation(); openDeleteActivityDialog(activity.id) }}
+                              aria-label="Eliminar actividad"
+                            >
+                              <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                            </Button>
+                          </div>
                         </TableCell>
-                        {isDraft && (
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-1 whitespace-nowrap">
-                              <Button variant="ghost" size="sm" onClick={() => openEditDialog(activity)} aria-label="Editar actividad">
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button variant="ghost" size="sm" onClick={() => openDeleteActivityDialog(activity.id)} aria-label="Eliminar actividad">
-                                <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </div>
+                      )}
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
           </CardContent>
         </Card>
 
