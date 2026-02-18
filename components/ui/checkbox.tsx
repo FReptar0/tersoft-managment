@@ -11,7 +11,7 @@ const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
       <input
         type="checkbox"
         ref={ref}
-        className={cn("h-4 w-4 rounded border-border text-primary focus:ring-ring focus:ring-2", className)}
+        className={cn("h-4 w-4 rounded border-border text-primary outline-none focus-visible:ring-ring/50 focus-visible:ring-[3px]", className)}
         {...props}
       />
     )

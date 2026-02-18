@@ -166,7 +166,7 @@ function TaskCard({
 
           {/* Description (truncated) */}
           {task.description && (
-            <p className="text-xs text-muted-foreground line-clamp-2">
+            <p className="text-xs text-muted-foreground line-clamp-2" title={task.description}>
               {task.description}
             </p>
           )}

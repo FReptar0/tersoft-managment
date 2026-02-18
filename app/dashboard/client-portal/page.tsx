@@ -236,8 +236,8 @@ export default function ClientPortalDashboard() {
                           {task.priority}
                         </Badge>
                       </div>
-                      <p className="font-medium line-clamp-2 sm:truncate">{task.name}</p>
-                      <p className="text-sm text-muted-foreground truncate">{task.projectName}</p>
+                      <p className="font-medium line-clamp-2 sm:truncate" title={task.name}>{task.name}</p>
+                      <p className="text-sm text-muted-foreground truncate" title={task.projectName}>{task.projectName}</p>
                     </div>
                     <div className="flex sm:flex-col items-center sm:items-end gap-2 sm:gap-1 sm:text-right sm:ml-4 flex-shrink-0">
                       <Badge variant="warning" className="text-xs">

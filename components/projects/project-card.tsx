@@ -80,7 +80,7 @@ export function ProjectCard({ project, onDelete, canDelete }: ProjectCardProps) 
         {/* Description - fixed height area */}
         <div className="mb-4 min-h-[2.5rem]">
           {project.description && (
-            <p className="text-sm text-muted-foreground line-clamp-2">
+            <p className="text-sm text-muted-foreground line-clamp-2" title={project.description}>
               {project.description}
             </p>
           )}
