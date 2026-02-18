@@ -1056,7 +1056,20 @@ export default function ReportDetailPage() {
             <CardHeader>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex-1">
-                  <CardTitle>Información Adicional</CardTitle>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <CardTitle>Información Adicional</CardTitle>
+                    {hasUnsavedChanges && (
+                      <Badge variant="warning" className="animate-pulse">
+                        Sin guardar
+                      </Badge>
+                    )}
+                    {!hasUnsavedChanges && lastSaved && (
+                      <Badge variant="success" className="gap-1">
+                        <Check className="h-3 w-3" />
+                        Guardado {new Date(lastSaved).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
+                      </Badge>
+                    )}
+                  </div>
                   <CardDescription className="mt-1">
                     {isDraft ? "Tipos de soporte y observaciones del reporte" : "Información adicional del reporte"}
                   </CardDescription>
