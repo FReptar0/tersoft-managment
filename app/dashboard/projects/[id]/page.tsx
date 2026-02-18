@@ -569,9 +569,9 @@ export default function ProjectDashboardPage() {
                                 className="w-full flex items-start justify-between border-b pb-2 last:border-0 hover:bg-accent/50 p-2 -mx-2 rounded transition-colors cursor-pointer text-left"
                               >
                                 <div className="space-y-0.5 min-w-0 flex-1">
-                                  <p className="font-medium text-sm truncate">{task.name}</p>
+                                  <p className="font-medium text-sm truncate" title={task.name}>{task.name}</p>
                                   {task.assignee && (
-                                    <p className="text-xs text-muted-foreground truncate">
+                                    <p className="text-xs text-muted-foreground truncate" title={task.assignee.name}>
                                       {task.assignee.name}
                                     </p>
                                   )}
@@ -642,12 +642,12 @@ export default function ProjectDashboardPage() {
                               <button
                                 key={task.id}
                                 onClick={() => handleTaskClick(task.id)}
-                                className="w-full flex items-start justify-between border-b pb-2 last:border-0 hover:bg-accent/50 p-2 -mx-2 rounded transition-colors cursor-pointer text-left"
+                                className="w-full flex items-start justify-between border-b pb-2 last:border-0 hover:bg-destructive/10 p-2 -mx-2 rounded transition-colors cursor-pointer text-left"
                               >
                                 <div className="space-y-0.5 min-w-0 flex-1">
-                                  <p className="font-medium text-sm truncate">{task.name}</p>
+                                  <p className="font-medium text-sm truncate" title={task.name}>{task.name}</p>
                                   {task.assignee && (
-                                    <p className="text-xs text-muted-foreground truncate">
+                                    <p className="text-xs text-muted-foreground truncate" title={task.assignee.name}>
                                       {task.assignee.name}
                                     </p>
                                   )}

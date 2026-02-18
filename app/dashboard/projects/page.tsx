@@ -436,6 +436,11 @@ export default function ProjectsPage() {
                       <SelectItem value="IMPLEMENTATION">Implementación</SelectItem>
                     </SelectContent>
                   </Select>
+                  {formData.type === "IMPLEMENTATION" && (formData.startDate || formData.endDate) && (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                      Cambiar el tipo borrará las fechas ingresadas.
+                    </p>
+                  )}
                   <div className="flex items-start gap-2 text-xs bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-md p-3">
                     <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0 text-amber-600 dark:text-amber-500" />
                     <p className="text-amber-900 dark:text-amber-300">
