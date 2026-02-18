@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react"
 import { Button } from "@/components/ui/button"
+import { Breadcrumb } from "@/components/breadcrumb"
 import { sileo } from "sileo"
 import {
   Dialog,
@@ -329,6 +330,7 @@ export default function ProjectsPage() {
 
   return (
     <div className="space-y-6">
+      <Breadcrumb items={[{ label: "Dashboard", href: "/dashboard" }, { label: "Proyectos" }]} />
       {/* Header */}
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold">Proyectos</h1>

@@ -103,7 +103,7 @@ export function ProjectsGroupedByClient({
 
             {/* Projects Grid */}
             {isExpanded && (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 ml-8">
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 sm:ml-8">
                 {clientProjects.map((project) => (
                   <ProjectCard
                     key={project.id}

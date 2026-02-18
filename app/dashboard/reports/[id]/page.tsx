@@ -1192,11 +1192,15 @@ export default function ReportDetailPage() {
                           <SelectValue placeholder="Seleccionar contacto" />
                         </SelectTrigger>
                         <SelectContent>
-                          {report.client.contacts.map((contact, idx) => (
-                            <SelectItem key={idx} value={contact.name}>
-                              {contact.name}
-                            </SelectItem>
-                          ))}
+                          {report.client.contacts.length === 0 ? (
+                            <SelectItem value="_none" disabled>Sin contactos registrados</SelectItem>
+                          ) : (
+                            report.client.contacts.map((contact, idx) => (
+                              <SelectItem key={idx} value={contact.name}>
+                                {contact.name}
+                              </SelectItem>
+                            ))
+                          )}
                         </SelectContent>
                       </Select>
                     </div>
