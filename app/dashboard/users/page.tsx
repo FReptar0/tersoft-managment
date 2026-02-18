@@ -80,6 +80,7 @@ export default function UsersPage() {
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false)
   const [isResetPasswordDialogOpen, setIsResetPasswordDialogOpen] = useState(false)
   const [isResettingPassword, setIsResettingPassword] = useState(false)
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false)
   const [selectedUser, setSelectedUser] = useState<User | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [searchTerm, setSearchTerm] = useState("")
@@ -281,6 +282,7 @@ export default function UsersPage() {
   const handleBulkDelete = async () => {
     if (selectedIds.size === 0) return
 
+    setIsBulkDeleting(true)
     try {
       const deletePromises = Array.from(selectedIds).map(id =>
         fetch(`/api/users/${id}`, { method: "DELETE" })
@@ -303,6 +305,8 @@ export default function UsersPage() {
     } catch (error) {
       console.error("Error deleting users:", error)
       sileo.error({ title: "Ocurrió un error al eliminar los usuarios" })
+    } finally {
+      setIsBulkDeleting(false)
     }
   }
 
@@ -374,7 +378,7 @@ export default function UsersPage() {
 
     const matchesRole =
       roleFilter === "ALL" ||
-      user.role === roleFilter
+      user.dynamicRole?.slug === roleFilter
 
     return matchesSearch && matchesRole
   })
@@ -421,8 +425,9 @@ export default function UsersPage() {
     currentPage * itemsPerPage
   )
 
-  // Handle sorting
+  // Handle sorting — always reset to page 1 to avoid blank pages
   const handleSort = (field: string) => {
+    setCurrentPage(1)
     if (sortField === field) {
       // Cycle through: asc -> desc -> null
       if (sortDirection === "asc") {
@@ -502,11 +507,12 @@ export default function UsersPage() {
                 <SelectValue placeholder="Filtrar por rol" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="ALL">Todos</SelectItem>
-                <SelectItem value="SUPERADMIN">Superadmin</SelectItem>
-                <SelectItem value="ADMIN">Admin</SelectItem>
-                <SelectItem value="SUPERVISOR">Supervisor</SelectItem>
-                <SelectItem value="CONSULTANT">Consultor</SelectItem>
+                <SelectItem value="ALL">Todos los roles</SelectItem>
+                {dynamicRoles.map((role) => (
+                  <SelectItem key={role.id} value={role.slug}>
+                    {role.name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             {(searchTerm || roleFilter !== "ALL") && (
@@ -655,7 +661,7 @@ export default function UsersPage() {
                     </TableCell>
                     <TableCell>{user._count.monthlyReports}</TableCell>
                     <TableCell>
-                      {new Date(user.createdAt).toLocaleDateString()}
+                      {new Date(user.createdAt).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" })}
                     </TableCell>
                     <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-2">
@@ -764,7 +770,7 @@ export default function UsersPage() {
                       <div>
                         <p className="text-xs text-muted-foreground">Fecha Registro</p>
                         <p className="text-sm font-semibold">
-                          {new Date(user.createdAt).toLocaleDateString()}
+                          {new Date(user.createdAt).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric" })}
                         </p>
                       </div>
                     </div>
@@ -1131,11 +1137,12 @@ export default function UsersPage() {
             </Alert>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setIsBulkDeleteDialogOpen(false)}>
+            <Button type="button" variant="outline" onClick={() => setIsBulkDeleteDialogOpen(false)} disabled={isBulkDeleting}>
               Cancelar
             </Button>
-            <Button type="button" variant="destructive" onClick={handleBulkDelete}>
-              Eliminar {selectedIds.size} Usuario{selectedIds.size !== 1 ? 's' : ''}
+            <Button type="button" variant="destructive" onClick={handleBulkDelete} disabled={isBulkDeleting}>
+              {isBulkDeleting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              {isBulkDeleting ? "Eliminando..." : `Eliminar ${selectedIds.size} Usuario${selectedIds.size !== 1 ? 's' : ''}`}
             </Button>
           </DialogFooter>
         </DialogContent>

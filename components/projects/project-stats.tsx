@@ -49,11 +49,11 @@ export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
   const getTimelineColor = () => {
     switch (timeline.status) {
       case "ahead":
-        return "text-blue-500"
+        return "text-primary"
       case "on_track":
         return "text-green-500"
       case "delayed":
-        return "text-red-500"
+        return "text-destructive"
       default:
         return "text-muted-foreground"
     }
@@ -62,13 +62,13 @@ export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
   const getTimelineLabel = () => {
     switch (timeline.status) {
       case "ahead":
-        return "Ahead of Schedule"
+        return "Adelantado"
       case "on_track":
-        return "On Track"
+        return "En Tiempo"
       case "delayed":
-        return "Delayed"
+        return "Retrasado"
       default:
-        return "No Timeline Set"
+        return "Sin Cronograma"
     }
   }
 
@@ -86,13 +86,13 @@ export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
           onClick={() => onStatusClick?.("ALL")}
         >
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Tasks</CardTitle>
+            <CardTitle className="text-sm font-medium">Total de Tareas</CardTitle>
             <CheckSquare className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summary.totalTasks}</div>
             <p className="text-xs text-muted-foreground">
-              {summary.completedTasks} completed ({summary.completionPercentage}%)
+              {summary.completedTasks} completadas ({summary.completionPercentage}%)
             </p>
             <Progress value={summary.completionPercentage} className="mt-2" />
           </CardContent>
@@ -101,13 +101,13 @@ export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
         {/* Overall Progress */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Overall Progress</CardTitle>
+            <CardTitle className="text-sm font-medium">Progreso General</CardTitle>
             <Target className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summary.averageProgress}%</div>
             <p className="text-xs text-muted-foreground">
-              Average task completion
+              Promedio de completado
             </p>
             <Progress value={summary.averageProgress} className="mt-2" />
           </CardContent>
@@ -116,7 +116,7 @@ export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
         {/* Timeline Status */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Timeline</CardTitle>
+            <CardTitle className="text-sm font-medium">Cronograma</CardTitle>
             <Clock className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -125,12 +125,12 @@ export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
             </div>
             {timeline.details ? (
               <p className="text-xs text-muted-foreground">
-                Expected: {timeline.details.expectedProgress}% | Actual:{" "}
+                Esperado: {timeline.details.expectedProgress}% | Real:{" "}
                 {timeline.details.actualProgress}%
               </p>
             ) : (
               <p className="text-xs text-muted-foreground uppercase">
-                NO TIMELINE
+                Sin cronograma
               </p>
             )}
           </CardContent>
@@ -142,14 +142,14 @@ export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
           onClick={() => onStatusClick?.("IN_PROGRESS")}
         >
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Tasks</CardTitle>
+            <CardTitle className="text-sm font-medium">Tareas Activas</CardTitle>
             <TrendingUp className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{summary.inProgressTasks}</div>
             <div className="flex items-center gap-4 text-xs text-muted-foreground mt-2">
               <button
-                className={onStatusClick ? "flex items-center gap-1 hover:text-red-500 transition-colors" : "flex items-center gap-1"}
+                className={onStatusClick ? "flex items-center gap-1 hover:text-destructive transition-colors" : "flex items-center gap-1"}
                 onClick={(e) => {
                   if (onStatusClick) {
                     e.stopPropagation()
@@ -157,12 +157,12 @@ export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
                   }
                 }}
               >
-                <AlertCircle className="h-3 w-3 text-red-500" />
-                {summary.blockedTasks} blocked
+                <AlertCircle className="h-3 w-3 text-destructive" />
+                {summary.blockedTasks} bloqueadas
               </button>
               <span className="flex items-center gap-1">
                 <Users className="h-3 w-3 text-yellow-500" />
-                {summary.unassignedTasks} unassigned
+                {summary.unassignedTasks} sin asignar
               </span>
             </div>
           </CardContent>
@@ -172,17 +172,17 @@ export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
       {/* Second Row: Status Breakdown (Full Width) */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm font-medium">Task Status Breakdown</CardTitle>
+          <CardTitle className="text-sm font-medium">Desglose por Estado</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-3 gap-8 md:grid-cols-6">
             {([
-              { key: "TODO", label: "To Do", color: "" },
-              { key: "IN_PROGRESS", label: "In Progress", color: "text-blue-500" },
-              { key: "REVIEW", label: "Review", color: "text-yellow-500" },
-              { key: "DONE", label: "Done", color: "text-green-500" },
-              { key: "BLOCKED", label: "Blocked", color: "text-red-500" },
-              { key: "CANCELLED", label: "Cancelled", color: "text-gray-500" },
+              { key: "TODO", label: "Por Hacer", color: "" },
+              { key: "IN_PROGRESS", label: "En Progreso", color: "text-blue-500" },
+              { key: "REVIEW", label: "Revisión", color: "text-yellow-500" },
+              { key: "DONE", label: "Completado", color: "text-green-500" },
+              { key: "BLOCKED", label: "Bloqueado", color: "text-destructive" },
+              { key: "CANCELLED", label: "Cancelado", color: "text-muted-foreground" },
             ] as const).map(({ key, label, color }) => (
               <button
                 key={key}
