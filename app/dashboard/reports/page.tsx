@@ -1015,10 +1015,11 @@ export default function ReportsPage() {
                                             variant="ghost"
                                             size="sm"
                                             onClick={() => handleDownloadSingleReport(report.id)}
-                                            aria-label="Descargar reporte"
-                                            title="Descargar reporte"
+                                            aria-label={report.status === "PUBLISHED" ? "Descargar reporte" : "Solo se pueden descargar reportes publicados"}
+                                            title={report.status === "PUBLISHED" ? "Descargar reporte" : "Solo se pueden descargar reportes publicados"}
+                                            disabled={report.status !== "PUBLISHED"}
                                           >
-                                            <Download className="h-4 w-4 text-green-600" />
+                                            <Download className={`h-4 w-4 ${report.status === "PUBLISHED" ? "text-green-600" : "text-muted-foreground"}`} />
                                           </Button>
                                           {canDeleteReport(report) && (
                                             <Button
