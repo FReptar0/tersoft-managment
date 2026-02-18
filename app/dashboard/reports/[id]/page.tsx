@@ -1277,10 +1277,10 @@ export default function ReportDetailPage() {
                   <p className="text-xs text-muted-foreground mt-1">Solo incrementos de 30 min</p>
                 </div>
               </div>
-              {(activityForm.hoursInput || activityForm.minutesInput !== "0") && activityForm.hours && (
+              {(activityForm.hoursInput || activityForm.minutesInput !== "0") && (
                 <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 p-3 rounded-lg">
                   <p className="text-sm text-blue-900 dark:text-blue-200 font-medium">
-                    {activityForm.hoursInput || "0"}h {activityForm.minutesInput}m = <span className="font-bold">{parseFloat(activityForm.hours).toFixed(2)} horas decimales</span>
+                    {activityForm.hoursInput || "0"}h {activityForm.minutesInput}m = <span className="font-bold">{(parseInt(activityForm.hoursInput || "0") + parseInt(activityForm.minutesInput || "0") / 60).toFixed(2)} horas decimales</span>
                   </p>
                   <p className="text-xs text-blue-700 dark:text-blue-300 mt-1">
                     Esta es la conversión que se guardará en el reporte
