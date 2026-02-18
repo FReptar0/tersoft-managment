@@ -1274,6 +1274,7 @@ export default function ReportDetailPage() {
                       <SelectItem value="30">30 min (media hora)</SelectItem>
                     </SelectContent>
                   </Select>
+                  <p className="text-xs text-muted-foreground mt-1">Solo incrementos de 30 min</p>
                 </div>
               </div>
               {(activityForm.hoursInput || activityForm.minutesInput !== "0") && activityForm.hours && (

@@ -358,6 +358,28 @@ export default function RoleDetailPage() {
             </p>
           </div>
 
+          {/* Legend - shown before the matrix for context */}
+          <Card>
+            <CardContent className="py-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:gap-4">
+                {permissionsData.scopes.map((scope) => (
+                  <div key={scope.value} className="flex items-center gap-2">
+                    <div
+                      className={cn(
+                        "w-4 h-4 rounded border flex-shrink-0",
+                        scope.value === "ALL" && "bg-green-100 border-green-300 dark:bg-green-900/30 dark:border-green-700",
+                        scope.value === "OWN" && "bg-yellow-100 border-yellow-300 dark:bg-yellow-900/30 dark:border-yellow-700",
+                        scope.value === "NONE" && "bg-gray-100 border-gray-300 dark:bg-gray-800 dark:border-gray-600"
+                      )}
+                    />
+                    <span className="font-medium text-sm">{scope.label}</span>
+                    <span className="text-muted-foreground text-sm">— {scope.description}</span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
           <div className="grid gap-4">
             {permissionsData.modules.map((module) => (
               <Card key={module.module}>
@@ -422,32 +444,6 @@ export default function RoleDetailPage() {
             ))}
           </div>
 
-          {/* Legend */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base">Leyenda de Alcances</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-4">
-                {permissionsData.scopes.map((scope) => (
-                  <div key={scope.value} className="flex items-center gap-2">
-                    <div
-                      className={cn(
-                        "w-4 h-4 rounded border",
-                        scope.value === "ALL" && "bg-green-100 border-green-300 dark:bg-green-900/30 dark:border-green-700",
-                        scope.value === "OWN" && "bg-yellow-100 border-yellow-300 dark:bg-yellow-900/30 dark:border-yellow-700",
-                        scope.value === "NONE" && "bg-gray-100 border-gray-300 dark:bg-gray-800 dark:border-gray-600"
-                      )}
-                    />
-                    <div>
-                      <span className="font-medium text-sm">{scope.label}</span>
-                      <span className="text-muted-foreground text-sm ml-1">- {scope.description}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
         </div>
       )}
 
