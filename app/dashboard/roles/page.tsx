@@ -462,7 +462,8 @@ export default function RolesPage() {
                   onChange={(e) => setFormData({ ...formData, level: parseInt(e.target.value) || 0 })}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Usuarios con nivel más alto pueden gestionar usuarios con nivel más bajo.
+                  Nivel más alto = mayor autoridad (ej. 100 = SuperAdmin, 10 = Cliente).
+                  Usuarios de mayor nivel pueden gestionar a los de menor nivel.
                   Tu nivel actual es {roleLevel}.
                 </p>
               </div>
@@ -478,7 +479,7 @@ export default function RolesPage() {
                     Creando...
                   </>
                 ) : (
-                  "Crear y Configurar Permisos"
+                  "Crear Rol e Ir a Permisos"
                 )}
               </Button>
             </DialogFooter>
