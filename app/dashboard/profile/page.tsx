@@ -380,7 +380,7 @@ export default function ProfilePage() {
             </div>
 
             {passwordForm.newPassword && passwordForm.confirmPassword && passwordForm.newPassword !== passwordForm.confirmPassword && (
-              <div className="text-sm text-red-600">
+              <div className="text-sm text-destructive">
                 Las contraseñas no coinciden
               </div>
             )}

@@ -1018,7 +1018,7 @@ export default function ReportDetailPage() {
                               onClick={(e) => { e.stopPropagation(); openDeleteActivityDialog(activity.id) }}
                               aria-label="Eliminar actividad"
                             >
-                              <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                              <Trash2 className="h-4 w-4 text-destructive" />
                             </Button>
                           </div>
                         </TableCell>
@@ -1349,13 +1349,13 @@ export default function ReportDetailPage() {
                   {blockers.errors.length > 0 && (
                     <div className="bg-red-50 border border-red-200 dark:bg-red-900/20 dark:border-red-800 rounded-lg p-4">
                       <h4 className="font-semibold text-red-900 dark:text-red-300 mb-2 flex items-center gap-2">
-                        <span className="text-red-600 dark:text-red-400">✕</span>
+                        <span className="text-destructive">✕</span>
                         Errores que deben corregirse:
                       </h4>
                       <ul className="space-y-1 text-sm text-red-800 dark:text-red-300">
                         {blockers.errors.map((error, idx) => (
                           <li key={idx} className="flex items-center gap-2">
-                            <span className="text-red-600 dark:text-red-400">✕</span>
+                            <span className="text-destructive">✕</span>
                             {error}
                           </li>
                         ))}

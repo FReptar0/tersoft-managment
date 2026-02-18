@@ -1,4 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority"
+import { cn } from "@/lib/utils"
 
 const badgeVariants = cva(
   "inline-flex items-center px-2 py-1 rounded-full text-xs font-medium",
@@ -24,5 +25,5 @@ export interface BadgeProps
     VariantProps<typeof badgeVariants> {}
 
 export function Badge({ className, variant, ...props }: BadgeProps) {
-  return <div className={`${badgeVariants({ variant })} ${className || ""}`} {...props} />
+  return <div className={cn(badgeVariants({ variant }), className)} {...props} />
 }

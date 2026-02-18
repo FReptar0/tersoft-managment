@@ -308,7 +308,7 @@ export default function RolesPage() {
                             title="Eliminar rol"
                             disabled={role.userCount > 0}
                           >
-                            <Trash2 className="h-4 w-4 text-red-600" />
+                            <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
                         )}
                       </div>
@@ -392,7 +392,7 @@ export default function RolesPage() {
                           size="sm"
                           onClick={() => openDeleteDialog(role)}
                           disabled={role.userCount > 0}
-                          className="text-red-600"
+                          className="text-destructive"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

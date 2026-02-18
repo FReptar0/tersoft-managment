@@ -599,7 +599,7 @@ export default function ClientsPage() {
                           onClick={() => openDeleteDialog(client)}
                           title="Eliminar cliente"
                         >
-                          <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                          <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
                       </div>
                     </TableCell>
@@ -700,7 +700,7 @@ export default function ClientsPage() {
                         title="Eliminar cliente"
                         className="w-full sm:w-auto"
                       >
-                        <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400 mr-2" />
+                        <Trash2 className="h-4 w-4 text-destructive mr-2" />
                         Eliminar
                       </Button>
                     </div>

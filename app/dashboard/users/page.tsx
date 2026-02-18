@@ -685,7 +685,7 @@ export default function UsersPage() {
                             onClick={() => openDeleteDialog(user)}
                             title="Eliminar usuario"
                           >
-                            <Trash2 className="h-4 w-4 text-red-600" />
+                            <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
                         )}
                       </div>
@@ -805,7 +805,7 @@ export default function UsersPage() {
                               openDeleteDialog(user)
                             }}
                             title="Eliminar usuario"
-                            className="w-full text-red-600 hover:text-red-700 hover:bg-red-50"
+                            className="w-full text-destructive hover:text-destructive hover:bg-destructive/10"
                           >
                             <Trash2 className="h-4 w-4 mr-2" />
                             Eliminar
