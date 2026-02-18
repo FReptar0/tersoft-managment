@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { DashboardNav } from "@/components/dashboard-nav"
 import { Menu } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -14,6 +14,15 @@ export function DashboardLayoutClient({
   showInternalNav: boolean
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false)
+    }
+    document.addEventListener("keydown", handleKeyDown)
+    return () => document.removeEventListener("keydown", handleKeyDown)
+  }, [mobileMenuOpen])
 
   // If not showing internal nav, just render children in a simple container
   if (!showInternalNav) {
@@ -29,6 +38,13 @@ export function DashboardLayoutClient({
   // Show full dashboard layout with navigation
   return (
     <div className="flex h-screen">
+      {/* Skip to main content */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:bg-background focus:text-foreground focus:rounded focus:border focus:border-border focus:shadow"
+      >
+        Ir al contenido principal
+      </a>
       {/* Mobile Menu Button - Only visible on small screens when menu is closed */}
       {!mobileMenuOpen && (
         <Button
@@ -64,7 +80,11 @@ export function DashboardLayoutClient({
       )}
 
       {/* Main Content - Adjust padding for mobile */}
-      <main className="flex-1 overflow-y-auto bg-background">
+      <main
+        id="main-content"
+        className="flex-1 overflow-y-auto bg-background"
+        {...(mobileMenuOpen ? { inert: true } : {})}
+      >
         <div className="container mx-auto p-4 md:p-6 pt-16 md:pt-6">
           {children}
         </div>

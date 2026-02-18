@@ -391,7 +391,7 @@ export default function RoleDetailPage() {
                               }
                               disabled={!canManage}
                             >
-                              <SelectTrigger className="w-24 h-8 text-xs">
+                              <SelectTrigger className="w-24 h-8 text-xs" aria-label={`Permiso: ${action.label}`}>
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
