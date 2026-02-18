@@ -499,13 +499,6 @@ export default function ReportsPage() {
       const contentType = response.headers.get('Content-Type')
       const isPDF = contentType === 'application/pdf'
 
-      // Show appropriate loading message
-      if (isPDF) {
-        sileo.info({ title: `Generando PDF combinado con ${reportCount} reporte${reportCount > 1 ? 's' : ''}...` })
-      } else {
-        sileo.info({ title: `Generando archivo ZIP...` })
-      }
-
       // Download the file (PDF or ZIP)
       const blob = await response.blob()
       const url = window.URL.createObjectURL(blob)
