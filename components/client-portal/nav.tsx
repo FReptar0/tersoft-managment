@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { LayoutDashboard, FolderKanban, FileText, Users, LogOut, Menu, X } from "lucide-react"
+import { LayoutDashboard, FolderKanban, FileText, Users, LogOut, Menu } from "lucide-react"
 import { signOut } from "next-auth/react"
 import { cn } from "@/lib/utils"
 import { ThemeToggle } from "@/components/theme-toggle"
@@ -24,6 +24,7 @@ export default function ClientPortalNav() {
     <>
       <Link
         href="/dashboard/client-portal/projects"
+        aria-current={isActive("/dashboard/client-portal/projects") ? "page" : undefined}
         className={cn(
           "flex items-center gap-2 text-sm transition-colors hover:text-primary",
           isActive("/dashboard/client-portal/projects") ? "text-primary font-medium" : "text-muted-foreground"
@@ -31,11 +32,12 @@ export default function ClientPortalNav() {
         onClick={() => setMobileMenuOpen(false)}
       >
         <FolderKanban className="h-4 w-4" />
-        <span>Projects</span>
+        <span>Proyectos</span>
       </Link>
 
       <Link
         href="/dashboard/client-portal/reports"
+        aria-current={isActive("/dashboard/client-portal/reports") ? "page" : undefined}
         className={cn(
           "flex items-center gap-2 text-sm transition-colors hover:text-primary",
           isActive("/dashboard/client-portal/reports") ? "text-primary font-medium" : "text-muted-foreground"
@@ -43,12 +45,13 @@ export default function ClientPortalNav() {
         onClick={() => setMobileMenuOpen(false)}
       >
         <FileText className="h-4 w-4" />
-        <span>Reports</span>
+        <span>Reportes</span>
       </Link>
 
       {session?.user?.isPrimaryContact && (
         <Link
           href="/dashboard/client-portal/manage-access"
+          aria-current={isActive("/dashboard/client-portal/manage-access") ? "page" : undefined}
           className={cn(
             "flex items-center gap-2 text-sm transition-colors hover:text-primary",
             isActive("/dashboard/client-portal/manage-access") ? "text-primary font-medium" : "text-muted-foreground"
@@ -56,7 +59,7 @@ export default function ClientPortalNav() {
           onClick={() => setMobileMenuOpen(false)}
         >
           <Users className="h-4 w-4" />
-          <span>Manage Access</span>
+          <span>Gestionar Acceso</span>
         </Link>
       )}
     </>
@@ -68,7 +71,7 @@ export default function ClientPortalNav() {
         {/* Logo */}
         <Link href="/dashboard/client-portal" className="flex items-center gap-2 font-semibold">
           <LayoutDashboard className="h-5 w-5" />
-          <span className="hidden sm:inline">Client Portal</span>
+          <span className="hidden sm:inline">Portal Cliente</span>
         </Link>
 
         {/* Desktop Navigation */}
@@ -84,7 +87,7 @@ export default function ClientPortalNav() {
           <ThemeToggle />
           <Button variant="ghost" size="sm" onClick={() => signOut({ callbackUrl: "/login" })}>
             <LogOut className="h-4 w-4 lg:mr-2" />
-            <span className="hidden lg:inline">Sign Out</span>
+            <span className="hidden lg:inline">Cerrar Sesión</span>
           </Button>
         </div>
 
@@ -93,13 +96,13 @@ export default function ClientPortalNav() {
           <ThemeToggle />
           <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="sm">
+              <Button variant="ghost" size="sm" aria-label="Abrir menú de navegación">
                 <Menu className="h-5 w-5" />
               </Button>
             </SheetTrigger>
             <SheetContent side="right" className="w-[280px]">
               <SheetHeader className="mb-6">
-                <SheetTitle>Menu</SheetTitle>
+                <SheetTitle>Menú</SheetTitle>
               </SheetHeader>
               <div className="flex flex-col gap-4">
                 {navLinks}
@@ -117,7 +120,7 @@ export default function ClientPortalNav() {
                     }}
                   >
                     <LogOut className="h-4 w-4 mr-2" />
-                    Sign Out
+                    Cerrar Sesión
                   </Button>
                 </div>
               </div>

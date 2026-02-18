@@ -716,6 +716,8 @@ export default function ProjectsPage() {
                     type="number"
                     value={downloadForm.year}
                     onChange={(e) => setDownloadForm({ ...downloadForm, year: parseInt(e.target.value) })}
+                    min={2020}
+                    max={new Date().getFullYear()}
                     required
                   />
                 </div>
