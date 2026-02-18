@@ -94,7 +94,17 @@ export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
             <p className="text-xs text-muted-foreground">
               {summary.completedTasks} completadas ({summary.completionPercentage}%)
             </p>
-            <Progress value={summary.completionPercentage} className="mt-2" />
+            <Progress
+              value={summary.completionPercentage}
+              className="mt-2"
+              indicatorClassName={
+                summary.completionPercentage >= 70
+                  ? "bg-green-500"
+                  : summary.completionPercentage >= 30
+                  ? "bg-yellow-500"
+                  : "bg-destructive"
+              }
+            />
           </CardContent>
         </Card>
 
@@ -109,7 +119,17 @@ export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
             <p className="text-xs text-muted-foreground">
               Promedio de completado
             </p>
-            <Progress value={summary.averageProgress} className="mt-2" />
+            <Progress
+              value={summary.averageProgress}
+              className="mt-2"
+              indicatorClassName={
+                summary.averageProgress >= 70
+                  ? "bg-green-500"
+                  : summary.averageProgress >= 30
+                  ? "bg-yellow-500"
+                  : "bg-destructive"
+              }
+            />
           </CardContent>
         </Card>
 
@@ -175,7 +195,7 @@ export function ProjectStats({ stats, onStatusClick }: ProjectStatsProps) {
           <CardTitle className="text-sm font-medium">Desglose por Estado</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-3 gap-8 md:grid-cols-6">
+          <div className="grid grid-cols-3 gap-3 md:grid-cols-6 md:gap-6">
             {([
               { key: "TODO", label: "Por Hacer", color: "" },
               { key: "IN_PROGRESS", label: "En Progreso", color: "text-blue-500" },
