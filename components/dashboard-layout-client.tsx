@@ -36,6 +36,9 @@ export function DashboardLayoutClient({
           size="icon"
           onClick={() => setMobileMenuOpen(true)}
           className="fixed top-4 left-4 z-50 md:hidden"
+          aria-label="Abrir menú de navegación"
+          aria-expanded={false}
+          aria-controls="mobile-sidebar"
         >
           <Menu className="h-6 w-6" />
         </Button>
@@ -43,6 +46,7 @@ export function DashboardLayoutClient({
 
       {/* Sidebar - Hidden on mobile, visible on desktop */}
       <aside
+        id="mobile-sidebar"
         className={cn(
           "fixed inset-y-0 left-0 z-40 w-64 transform transition-transform duration-200 ease-in-out md:relative md:translate-x-0",
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full"

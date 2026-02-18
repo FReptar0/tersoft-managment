@@ -41,7 +41,7 @@ export function DashboardNav({ onNavigate }: { onNavigate?: () => void }) {
       {/* Header with close button on mobile */}
       <div className="flex items-center justify-between p-6 border-b">
         <div>
-          <h1 className="text-2xl font-bold text-blue-600 dark:text-blue-400">Nexwork</h1>
+          <h1 className="text-2xl font-bold text-primary">Nexwork</h1>
           <p className="text-sm text-muted-foreground">Project Management</p>
         </div>
         <Button
@@ -65,10 +65,11 @@ export function DashboardNav({ onNavigate }: { onNavigate?: () => void }) {
               key={item.name}
               href={item.href}
               onClick={onNavigate}
+              aria-current={isActive ? "page" : undefined}
               className={cn(
                 "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                 isActive
-                  ? "bg-blue-600 text-white dark:bg-blue-500"
+                  ? "bg-primary text-primary-foreground"
                   : "text-foreground hover:bg-accent hover:text-accent-foreground"
               )}
             >

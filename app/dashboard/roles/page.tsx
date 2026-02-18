@@ -295,7 +295,7 @@ export default function RolesPage() {
                             onClick={() => router.push(`/dashboard/roles/${role.id}`)}
                             title="Configurar permisos"
                           >
-                            <Settings className="h-4 w-4 text-blue-600" />
+                            <Settings className="h-4 w-4 text-primary" />
                           </Button>
                         )}
                         {role.canManage && !role.isSystemRole && (

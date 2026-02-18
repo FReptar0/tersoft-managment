@@ -96,6 +96,17 @@ export default function ReportDetailPage() {
   })
   const [activityValidationErrors, setActivityValidationErrors] = useState<Record<string, string>>({})
   const [contactValidationErrors, setContactValidationErrors] = useState<Record<string, string>>({})
+
+  const isActivityFormDirty = activityForm.description !== "" || activityForm.contactName !== "" || activityForm.hoursInput !== "" || activityForm.day !== ""
+
+  const handleActivityDialogOpenChange = (open: boolean) => {
+    if (!open && isActivityFormDirty) {
+      if (!window.confirm("Tienes cambios sin guardar en el formulario. ¿Deseas descartarlos?")) return
+      setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
+      setActivityValidationErrors({})
+    }
+    setIsDialogOpen(open)
+  }
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [lastSaved, setLastSaved] = useState<Date | null>(null)
@@ -1146,14 +1157,7 @@ export default function ReportDetailPage() {
         </div>
       </div>
 
-      <Dialog open={isDialogOpen} onOpenChange={(open) => {
-        if (!open) {
-          setIsDialogOpen(false)
-          setEditingActivity(null)
-          setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
-          setActivityValidationErrors({})
-        }
-      }}>
+      <Dialog open={isDialogOpen} onOpenChange={handleActivityDialogOpenChange}>
         <DialogContent className="max-w-2xl">
           <form onSubmit={editingActivity ? handleEditActivity : handleAddActivity}>
             <DialogHeader>
