@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { sileo } from "sileo"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -16,9 +17,6 @@ import { getAllSupportTypes, getSupportTypeInfo } from "@/lib/support-types"
 
 type Client = { id: string; name: string; type: string; contacts: any[] }
 type Project = { id: string; name: string; clientId: string }
-
-const CURRENT_YEAR = new Date().getFullYear()
-const AVAILABLE_YEARS = Array.from({ length: 5 }, (_, i) => CURRENT_YEAR - 2 + i)
 
 export default function NewReportPage() {
   const router = useRouter()
@@ -189,21 +187,23 @@ export default function NewReportPage() {
               </div>
               <div className="space-y-2">
                 <Label>Año <span className="text-destructive">*</span></Label>
-                <Select
-                  value={formData.year.toString()}
-                  onValueChange={(value) => { setFormData({ ...formData, year: parseInt(value) }); setValidationErrors({ ...validationErrors, year: "" }) }}
-                >
-                  <SelectTrigger className={validationErrors.year ? "border-destructive" : ""}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {AVAILABLE_YEARS.map((year) => (
-                      <SelectItem key={year} value={year.toString()}>
-                        {year}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Input
+                  type="number"
+                  value={formData.year}
+                  onChange={(e) => {
+                    setFormData({ ...formData, year: parseInt(e.target.value) })
+                    setValidationErrors({ ...validationErrors, year: "" })
+                  }}
+                  onBlur={(e) => {
+                    const y = parseInt(e.target.value)
+                    const currentYear = new Date().getFullYear()
+                    if (!y || y < 2020 || y > currentYear + 1) {
+                      setValidationErrors({ ...validationErrors, year: `Año debe estar entre 2020 y ${currentYear + 1}` })
+                    }
+                  }}
+                  required
+                  className={validationErrors.year ? "border-destructive" : ""}
+                />
                 <FormError message={validationErrors.year} />
               </div>
             </div>

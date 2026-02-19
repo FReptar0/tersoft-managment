@@ -856,7 +856,10 @@ export default function UsersPage() {
                   value={formData.name}
                   onChange={(e) => {
                     setFormData({ ...formData, name: e.target.value })
-                    setValidationErrors({ ...validationErrors, name: "" })
+                    if (e.target.value.trim()) setValidationErrors({ ...validationErrors, name: "" })
+                  }}
+                  onBlur={(e) => {
+                    if (!e.target.value.trim()) setValidationErrors({ ...validationErrors, name: "El nombre es requerido" })
                   }}
                   required
                   placeholder="Juan Pérez"
@@ -968,7 +971,10 @@ export default function UsersPage() {
                   value={editFormData.name}
                   onChange={(e) => {
                     setEditFormData({ ...editFormData, name: e.target.value })
-                    setEditValidationErrors({ ...editValidationErrors, name: "" })
+                    if (e.target.value.trim()) setEditValidationErrors({ ...editValidationErrors, name: "" })
+                  }}
+                  onBlur={(e) => {
+                    if (!e.target.value.trim()) setEditValidationErrors({ ...editValidationErrors, name: "El nombre es requerido" })
                   }}
                   required
                   className={editValidationErrors.name ? "border-destructive" : ""}
