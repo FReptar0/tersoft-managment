@@ -7,7 +7,7 @@ import { sileo } from "sileo"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { ArrowLeft, Plus } from "lucide-react"
+import { ArrowLeft, FilePlus2, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { FormError } from "@/components/form-error"
 import { Breadcrumb } from "@/components/breadcrumb"
@@ -33,6 +33,7 @@ export default function NewReportPage() {
     supportTypes: [] as string[],
   })
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
     fetch("/api/clients").then(r => r.json()).then(setClients)
@@ -48,6 +49,8 @@ export default function NewReportPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSubmitting) return
+    setIsSubmitting(true)
 
     // Validate that company clients have at least one contact
     const selectedClient = clients.find(c => c.id === formData.clientId)
@@ -90,6 +93,8 @@ export default function NewReportPage() {
     } catch (error) {
       console.error("Error creating report:", error)
       sileo.error({ title: "Ocurrió un error al crear el reporte" })
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
@@ -239,12 +244,21 @@ export default function NewReportPage() {
               </TooltipProvider>
               <FormError message={validationErrors.supportTypes} />
             </div>
-            <div className="flex items-center gap-3 pt-2">
-              <Button type="submit" className="px-6">
-                <Plus className="h-4 w-4 mr-2" />
-                Crear Reporte
+            <div className="flex items-center gap-4 pt-2">
+              <Button type="submit" size="lg" disabled={isSubmitting} className="font-semibold min-w-[160px]">
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Creando...
+                  </>
+                ) : (
+                  <>
+                    <FilePlus2 className="h-4 w-4 mr-2" />
+                    Crear Reporte
+                  </>
+                )}
               </Button>
-              <p className="text-xs text-muted-foreground">A continuación podrás agregar las actividades del período</p>
+              <p className="text-sm text-muted-foreground">Podrás agregar actividades a continuación</p>
             </div>
           </form>
         </CardContent>
