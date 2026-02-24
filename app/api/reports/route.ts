@@ -65,8 +65,8 @@ export async function GET(request: NextRequest) {
     // Determine scope-based filtering
     const viewScope = getPermissionScope(session, "reports", "view")
 
-    // Build where clause
-    const where: any = {
+    // Build base where clause (without status filter, for counting per-status)
+    const baseWhere: any = {
       deletedAt: null,
       // OWN scope for consultants: only see their own reports
       ...(viewScope === PermissionScope.OWN && !session.user.isClientRole && {
@@ -75,10 +75,6 @@ export async function GET(request: NextRequest) {
       // Client role: only see reports for their client
       ...(session.user.isClientRole && {
         clientId: session.user.clientId,
-      }),
-      // Status filter
-      ...(status !== "ALL" && {
-        status: status,
       }),
       // Date range filters
       ...(dateFilters.length > 0 && {
@@ -133,8 +129,18 @@ export async function GET(request: NextRequest) {
       }),
     }
 
-    // Get total count for pagination
-    const totalCount = await prisma.monthlyReport.count({ where })
+    // Build filtered where clause (with status filter applied)
+    const where: any = {
+      ...baseWhere,
+      ...(status !== "ALL" && { status }),
+    }
+
+    // Get total count for pagination and per-status counts in parallel
+    const [totalCount, draftCount, publishedCount] = await Promise.all([
+      prisma.monthlyReport.count({ where }),
+      prisma.monthlyReport.count({ where: { ...baseWhere, status: "DRAFT" } }),
+      prisma.monthlyReport.count({ where: { ...baseWhere, status: "PUBLISHED" } }),
+    ])
 
     // Build orderBy clause based on sortField
     let orderBy: any = [
@@ -216,6 +222,11 @@ export async function GET(request: NextRequest) {
         limit,
         totalCount,
         totalPages,
+      },
+      statusCounts: {
+        total: draftCount + publishedCount,
+        drafts: draftCount,
+        published: publishedCount,
       },
     })
   } catch (error) {

@@ -596,7 +596,7 @@ export default function ReportDetailPage() {
         { label: report.period }
       ]} />
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         <div className="flex items-center gap-2">
           <Link href="/dashboard/reports">
             <Button variant="ghost" size="sm">
@@ -615,46 +615,139 @@ export default function ReportDetailPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold break-words">{report.period}</h1>
           <p className="text-sm sm:text-base text-muted-foreground mt-1 line-clamp-2">
-            {report.client.name} - {report.project.name}
+            {report.client.name} · {report.project.name} · {report.consultant.name}
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {isDraft && (
-            <Button onClick={() => setIsPublishDialogOpen(true)} variant="default" size="sm">
-              <FileCheck className="h-4 w-4 mr-2" />
-              Publicar Reporte
+        {isPublished && (
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setIsPdfPreviewOpen(true)} variant="outline" size="sm">
+              <Eye className="h-4 w-4 mr-2" />
+              Vista Previa PDF
             </Button>
-          )}
-          {isPublished && (
-            <>
-              <Button onClick={() => setIsPdfPreviewOpen(true)} variant="outline" size="sm">
-                <Eye className="h-4 w-4 mr-2" />
-                Vista Previa PDF
-              </Button>
-              <Button onClick={handleDownloadPDF} variant="outline" size="sm" disabled={isDownloading}>
-                {isDownloading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Generando PDF...
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-4 w-4 mr-2" />
-                    Descargar PDF
-                  </>
-                )}
-              </Button>
-              {canUnpublish && (
-                <Button onClick={() => setIsUnpublishDialogOpen(true)} variant="outline" size="sm">
-                  <RotateCcw className="h-4 w-4 mr-2" />
-                  Despublicar
-                </Button>
+            <Button onClick={handleDownloadPDF} variant="outline" size="sm" disabled={isDownloading}>
+              {isDownloading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Generando PDF...
+                </>
+              ) : (
+                <>
+                  <Download className="h-4 w-4 mr-2" />
+                  Descargar PDF
+                </>
               )}
-            </>
-          )}
-        </div>
+            </Button>
+            {canUnpublish && (
+              <Button onClick={() => setIsUnpublishDialogOpen(true)} variant="outline" size="sm">
+                <RotateCcw className="h-4 w-4 mr-2" />
+                Despublicar
+              </Button>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Publication Progress Panel - only for DRAFT reports */}
+      {isDraft && (() => {
+        const blockers = getPublishBlockers()
+        const hasActivities = report.activities.length > 0
+        const hasSupportTypes = report.supportTypes.length > 0
+        const hasObservations = !!(report.observations && report.observations.trim() !== "" && report.observations !== "<p></p>")
+
+        return (
+          <Card className={`border-2 ${blockers.canPublish ? "border-green-200 dark:border-green-800 bg-green-50/50 dark:bg-green-900/10" : "border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-900/10"}`}>
+            <CardContent className="p-4">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                <div className="flex-1 space-y-3">
+                  <p className="text-sm font-semibold text-foreground">
+                    {blockers.canPublish ? "¡Listo para publicar!" : "Pasos para publicar el reporte:"}
+                  </p>
+                  <div className="flex flex-wrap gap-x-6 gap-y-2">
+                    {/* Step 1: Activities */}
+                    <div className={`flex items-center gap-2 text-sm ${hasActivities ? "text-green-700 dark:text-green-400" : "text-destructive font-medium"}`}>
+                      {hasActivities ? (
+                        <div className="h-5 w-5 rounded-full bg-green-100 dark:bg-green-900/40 flex items-center justify-center shrink-0">
+                          <Check className="h-3 w-3" />
+                        </div>
+                      ) : (
+                        <div className="h-5 w-5 rounded-full bg-red-100 dark:bg-red-900/40 border-2 border-destructive flex items-center justify-center shrink-0 text-xs font-bold">1</div>
+                      )}
+                      <span>
+                        Actividades
+                        {hasActivities && <span className="ml-1 text-xs font-normal text-muted-foreground">({report.activities.length} registrada{report.activities.length !== 1 ? "s" : ""})</span>}
+                      </span>
+                    </div>
+
+                    {/* Step 2: Support Types */}
+                    <div className={`flex items-center gap-2 text-sm ${hasSupportTypes ? "text-green-700 dark:text-green-400" : "text-destructive font-medium"}`}>
+                      {hasSupportTypes ? (
+                        <div className="h-5 w-5 rounded-full bg-green-100 dark:bg-green-900/40 flex items-center justify-center shrink-0">
+                          <Check className="h-3 w-3" />
+                        </div>
+                      ) : (
+                        <div className="h-5 w-5 rounded-full bg-red-100 dark:bg-red-900/40 border-2 border-destructive flex items-center justify-center shrink-0 text-xs font-bold">2</div>
+                      )}
+                      <span>
+                        Tipos de soporte
+                        {hasSupportTypes && <span className="ml-1 text-xs font-normal text-muted-foreground">({report.supportTypes.length} seleccionado{report.supportTypes.length !== 1 ? "s" : ""})</span>}
+                      </span>
+                    </div>
+
+                    {/* Step 3: Observations (optional) */}
+                    <div className={`flex items-center gap-2 text-sm ${hasObservations ? "text-green-700 dark:text-green-400" : "text-muted-foreground"}`}>
+                      {hasObservations ? (
+                        <div className="h-5 w-5 rounded-full bg-green-100 dark:bg-green-900/40 flex items-center justify-center shrink-0">
+                          <Check className="h-3 w-3" />
+                        </div>
+                      ) : (
+                        <div className="h-5 w-5 rounded-full border-2 border-muted-foreground/40 shrink-0" />
+                      )}
+                      <span>Observaciones <span className="text-xs font-normal opacity-70">(opcional)</span></span>
+                    </div>
+
+                    {/* Unsaved changes warning */}
+                    {hasUnsavedChanges && (
+                      <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400 font-medium">
+                        <div className="h-5 w-5 rounded-full bg-amber-100 dark:bg-amber-900/40 border-2 border-amber-500 flex items-center justify-center shrink-0 text-xs font-bold">!</div>
+                        <span>Cambios sin guardar</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Publish action */}
+                <div className="flex items-center gap-2 shrink-0">
+                  {hasUnsavedChanges && (
+                    <Button
+                      onClick={handleUpdateReport}
+                      variant="outline"
+                      size="sm"
+                      disabled={isSaving}
+                      className="border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-400"
+                    >
+                      {isSaving ? (
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <Save className="h-4 w-4 mr-2" />
+                      )}
+                      {isSaving ? "Guardando..." : "Guardar cambios"}
+                    </Button>
+                  )}
+                  <Button
+                    onClick={() => setIsPublishDialogOpen(true)}
+                    disabled={!blockers.canPublish}
+                    className={blockers.canPublish ? "" : "opacity-60"}
+                  >
+                    <FileCheck className="h-4 w-4 mr-2" />
+                    Publicar Reporte
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )
+      })()}
 
       <div className="grid gap-6 md:grid-cols-3 min-w-0">
         <Card className="md:col-span-2 min-w-0">
@@ -689,8 +782,26 @@ export default function ReportDetailPage() {
               <TableBody>
                 {report.activities.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={isDraft ? 6 : 5} className="text-center py-8 text-muted-foreground">
-                      No hay actividades aún. Agrega tu primera actividad para comenzar.
+                    <TableCell colSpan={isDraft ? 6 : 5}>
+                      <div className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+                        <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center">
+                          <Plus className="h-6 w-6 text-muted-foreground" />
+                        </div>
+                        <div>
+                          <p className="font-medium text-foreground">Sin actividades registradas</p>
+                          <p className="text-sm text-muted-foreground mt-1">
+                            {isDraft
+                              ? "Registra las actividades realizadas durante el período para poder publicar el reporte."
+                              : "Este reporte no tiene actividades registradas."}
+                          </p>
+                        </div>
+                        {isDraft && (
+                          <Button onClick={openAddDialog} size="sm" className="mt-1">
+                            <Plus className="h-4 w-4 mr-2" />
+                            Agregar primera actividad
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ) : (

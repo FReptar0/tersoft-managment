@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Plus, Eye, ChevronDown, ChevronRight, FileText, Trash2, FileCheck, RotateCcw, ArrowUpDown, ArrowUp, ArrowDown, Download } from "lucide-react"
+import { Plus, Eye, ChevronDown, ChevronRight, FileText, Trash2, FileCheck, RotateCcw, ArrowUpDown, ArrowUp, ArrowDown, Download, Search } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { LoadingSpinner } from "@/components/loading-spinner"
@@ -88,6 +88,9 @@ export default function ReportsPage() {
   const [sortField, setSortField] = useState<string>("date")
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc")
 
+  // Status summary counts
+  const [statusCounts, setStatusCounts] = useState<{ total: number; drafts: number; published: number } | null>(null)
+
   // Debounce search term to avoid excessive API calls
   const debouncedSearch = useDebounce(searchTerm, 500)
 
@@ -134,6 +137,11 @@ export default function ReportsPage() {
       setReports(data.reports)
       setTotalCount(data.pagination.totalCount)
       setTotalPages(data.pagination.totalPages)
+
+      // Update status summary counts from API response
+      if (data.statusCounts) {
+        setStatusCounts(data.statusCounts)
+      }
 
       // Expand all periods by default
       const allPeriodKeys = new Set<string>()
@@ -571,6 +579,45 @@ export default function ReportsPage() {
         </Link>
       </div>
 
+      {/* Quick Status Summary Cards */}
+      {statusCounts && (
+        <div className="grid grid-cols-3 gap-3">
+          <button
+            onClick={() => setAdvancedFilters({ ...advancedFilters, status: "ALL" })}
+            className={`p-3 rounded-lg border text-left transition-all ${
+              advancedFilters.status === "ALL"
+                ? "border-primary bg-primary/5 shadow-sm"
+                : "border-border hover:border-muted-foreground hover:bg-accent/50"
+            }`}
+          >
+            <div className="text-2xl font-bold">{statusCounts.total}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">Total de reportes</div>
+          </button>
+          <button
+            onClick={() => setAdvancedFilters({ ...advancedFilters, status: "DRAFT" })}
+            className={`p-3 rounded-lg border text-left transition-all ${
+              advancedFilters.status === "DRAFT"
+                ? "border-amber-500 bg-amber-50 dark:bg-amber-900/20 shadow-sm"
+                : "border-border hover:border-amber-400 hover:bg-amber-50/50 dark:hover:bg-amber-900/10"
+            }`}
+          >
+            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">{statusCounts.drafts}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">Borradores pendientes</div>
+          </button>
+          <button
+            onClick={() => setAdvancedFilters({ ...advancedFilters, status: "PUBLISHED" })}
+            className={`p-3 rounded-lg border text-left transition-all ${
+              advancedFilters.status === "PUBLISHED"
+                ? "border-green-500 bg-green-50 dark:bg-green-900/20 shadow-sm"
+                : "border-border hover:border-green-400 hover:bg-green-50/50 dark:hover:bg-green-900/10"
+            }`}
+          >
+            <div className="text-2xl font-bold text-green-600 dark:text-green-400">{statusCounts.published}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">Publicados</div>
+          </button>
+        </div>
+      )}
+
       {error && (
         <div className="text-center py-12">
           <p className="text-destructive mb-4">{error}</p>
@@ -582,15 +629,56 @@ export default function ReportsPage() {
 
       {!error && !isLoading && (
         <>
-          {/* Search and Filter UI */}
-          <div className="space-y-4 mb-6">
-            <div className="flex flex-col sm:flex-row gap-4">
-              <Input
-                placeholder="Buscar por cliente, proyecto o consultor..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="sm:max-w-sm"
-              />
+          {/* Search, Status Tabs and Filter UI */}
+          <div className="space-y-3 mb-6">
+            {/* Status Quick Tabs */}
+            <div className="flex gap-1 bg-muted p-1 rounded-lg w-full sm:w-auto sm:inline-flex">
+              {[
+                { value: "ALL", label: "Todos" },
+                { value: "DRAFT", label: "Borradores" },
+                { value: "PUBLISHED", label: "Publicados" },
+              ].map((tab) => (
+                <button
+                  key={tab.value}
+                  onClick={() => {
+                    setAdvancedFilters({ ...advancedFilters, status: tab.value })
+                    setCurrentPage(1)
+                  }}
+                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-md text-sm font-medium transition-all flex-1 sm:flex-none justify-center ${
+                    advancedFilters.status === tab.value
+                      ? "bg-background shadow-sm text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {tab.label}
+                  {statusCounts && (
+                    <span className={`text-xs rounded-full px-1.5 py-0.5 font-normal ${
+                      advancedFilters.status === tab.value
+                        ? tab.value === "DRAFT"
+                          ? "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400"
+                          : tab.value === "PUBLISHED"
+                          ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400"
+                          : "bg-muted text-muted-foreground"
+                        : "bg-background/60 text-muted-foreground"
+                    }`}>
+                      {tab.value === "ALL" ? statusCounts.total : tab.value === "DRAFT" ? statusCounts.drafts : statusCounts.published}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            {/* Search and Advanced Filters */}
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1 sm:max-w-sm">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                <Input
+                  placeholder="Buscar por cliente, proyecto o consultor..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
               <div className="flex gap-2">
                 <AdvancedFilterDialog
                   filters={advancedFilters}
