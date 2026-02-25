@@ -1064,7 +1064,14 @@ export default function ReportDetailPage() {
         </div>
       </div>
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog open={isDialogOpen} onOpenChange={(open) => {
+        if (!open) {
+          setIsDialogOpen(false)
+          setEditingActivity(null)
+          setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
+          setActivityValidationErrors({})
+        }
+      }}>
         <DialogContent className="max-w-2xl">
           <form onSubmit={editingActivity ? handleEditActivity : handleAddActivity}>
             <DialogHeader>
@@ -1206,6 +1213,19 @@ export default function ReportDetailPage() {
               </div>
             </div>
             <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setIsDialogOpen(false)
+                  setEditingActivity(null)
+                  setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
+                  setActivityValidationErrors({})
+                }}
+                disabled={isAddingActivity || isEditingActivity}
+              >
+                Cancelar
+              </Button>
               <Button type="submit" disabled={isAddingActivity || isEditingActivity}>
                 {(isAddingActivity || isEditingActivity) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {editingActivity
