@@ -371,19 +371,19 @@ export function prepareDailyTasksGroupedEmail({
           .map(
             (task) => `
         <tr style="border-bottom: 1px solid #eee; background-color: #fff3cd;">
-          <td style="padding: 12px 8px; vertical-align: top;">
+          <td data-label="Tarea" style="padding: 12px 8px; vertical-align: top;">
             <strong style="color: #333;">${task.name}</strong>
             ${task.wbsCode ? `<br><span style="font-size: 12px; color: #999;">${task.wbsCode}</span>` : ""}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; color: #666;">
+          <td data-label="Proyecto" style="padding: 12px 8px; vertical-align: top; color: #666;">
             ${task.project.name}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top;">
+          <td data-label="Prioridad" style="padding: 12px 8px; vertical-align: top;">
             <span style="background-color: ${getPriorityBgColor(task.priority)}; color: ${getPriorityColor(task.priority)}; padding: 3px 8px; border-radius: 3px; font-size: 11px; font-weight: bold; white-space: nowrap;">
               ${getPriorityLabel(task.priority)}
             </span>
           </td>
-          <td style="padding: 12px 8px; vertical-align: top;">
+          <td data-label="Estado" style="padding: 12px 8px; vertical-align: top;">
             <span style="color: #666; font-size: 12px;">${getStatusLabel(task.status)}</span>
           </td>
         </tr>
@@ -398,19 +398,19 @@ export function prepareDailyTasksGroupedEmail({
           .map(
             (task) => `
         <tr style="border-bottom: 1px solid #eee;">
-          <td style="padding: 12px 8px; vertical-align: top;">
+          <td data-label="Tarea" style="padding: 12px 8px; vertical-align: top;">
             <strong style="color: #333;">${task.name}</strong>
             ${task.wbsCode ? `<br><span style="font-size: 12px; color: #999;">${task.wbsCode}</span>` : ""}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; color: #666;">
+          <td data-label="Proyecto" style="padding: 12px 8px; vertical-align: top; color: #666;">
             ${task.project.name}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top;">
+          <td data-label="Prioridad" style="padding: 12px 8px; vertical-align: top;">
             <span style="background-color: ${getPriorityBgColor(task.priority)}; color: ${getPriorityColor(task.priority)}; padding: 3px 8px; border-radius: 3px; font-size: 11px; font-weight: bold; white-space: nowrap;">
               ${getPriorityLabel(task.priority)}
             </span>
           </td>
-          <td style="padding: 12px 8px; vertical-align: top;">
+          <td data-label="Estado" style="padding: 12px 8px; vertical-align: top;">
             <span style="color: #666; font-size: 12px;">${getStatusLabel(task.status)}</span>
           </td>
         </tr>
@@ -430,6 +430,15 @@ export function prepareDailyTasksGroupedEmail({
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>${subject}</title>
+            <style>
+              @media only screen and (max-width: 600px) {
+                table.responsive-table thead { display: none !important; }
+                table.responsive-table tr { display: block !important; margin-bottom: 10px !important; border: 1px solid #dee2e6 !important; border-radius: 5px !important; overflow: hidden !important; }
+                table.responsive-table td { display: block !important; padding: 8px 10px !important; border-bottom: 1px solid #f0f0f0 !important; text-align: left !important; }
+                table.responsive-table td:last-child { border-bottom: 0 !important; }
+                table.responsive-table td::before { content: attr(data-label); display: block; font-weight: 700; font-size: 10px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px; }
+              }
+            </style>
           </head>
           <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 700px; margin: 0 auto; padding: 20px;">
             <div style="background-color: #f4f4f4; padding: 20px; border-radius: 10px;">
@@ -446,7 +455,7 @@ export function prepareDailyTasksGroupedEmail({
                   ⚠️ Tareas que Vencen HOY (${dueTodayTasks.length})
                 </h2>
 
-                <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                <table class="responsive-table" style="width: 100%; border-collapse: collapse; margin-top: 15px;">
                   <thead>
                     <tr style="background-color: #f8f9fa; border-bottom: 2px solid #dee2e6;">
                       <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Tarea</th>
@@ -469,7 +478,7 @@ export function prepareDailyTasksGroupedEmail({
                   📅 Tareas que Vencen Mañana (${dueTomorrowTasks.length})
                 </h2>
 
-                <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                <table class="responsive-table" style="width: 100%; border-collapse: collapse; margin-top: 15px;">
                   <thead>
                     <tr style="background-color: #f8f9fa; border-bottom: 2px solid #dee2e6;">
                       <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Tarea</th>
@@ -576,19 +585,19 @@ export async function sendWeeklySummaryEmail({
           .map(
             (task) => `
         <tr style="border-bottom: 1px solid #eee;">
-          <td style="padding: 12px 8px; vertical-align: top;">
+          <td data-label="Tarea" style="padding: 12px 8px; vertical-align: top;">
             <strong style="color: #333;">${task.name}</strong>
             ${task.wbsCode ? `<br><span style="font-size: 12px; color: #999;">${task.wbsCode}</span>` : ""}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; color: #666;">
+          <td data-label="Proyecto" style="padding: 12px 8px; vertical-align: top; color: #666;">
             ${task.project.name}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top;">
+          <td data-label="Prioridad" style="padding: 12px 8px; vertical-align: top;">
             <span style="background-color: ${getPriorityBgColor(task.priority)}; color: ${getPriorityColor(task.priority)}; padding: 3px 8px; border-radius: 3px; font-size: 11px; font-weight: bold; white-space: nowrap;">
               ${getPriorityLabel(task.priority)}
             </span>
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; color: #dc3545; font-weight: bold; font-size: 13px; white-space: nowrap;">
+          <td data-label="Estado" style="padding: 12px 8px; vertical-align: top; color: #dc3545; font-weight: bold; font-size: 13px;">
             ${task.endDate ? getOverdueMessage(task.endDate) : "Sin fecha"}
           </td>
         </tr>
@@ -609,19 +618,19 @@ export async function sendWeeklySummaryEmail({
           .map(
             (task) => `
         <tr style="border-bottom: 1px solid #eee;">
-          <td style="padding: 12px 8px; vertical-align: top;">
+          <td data-label="Tarea" style="padding: 12px 8px; vertical-align: top;">
             <strong style="color: #333;">${task.name}</strong>
             ${task.wbsCode ? `<br><span style="font-size: 12px; color: #999;">${task.wbsCode}</span>` : ""}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; color: #666;">
+          <td data-label="Proyecto" style="padding: 12px 8px; vertical-align: top; color: #666;">
             ${task.project.name}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top;">
+          <td data-label="Prioridad" style="padding: 12px 8px; vertical-align: top;">
             <span style="background-color: ${getPriorityBgColor(task.priority)}; color: ${getPriorityColor(task.priority)}; padding: 3px 8px; border-radius: 3px; font-size: 11px; font-weight: bold; white-space: nowrap;">
               ${getPriorityLabel(task.priority)}
             </span>
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; color: #666; font-size: 13px; white-space: nowrap;">
+          <td data-label="Vencimiento" style="padding: 12px 8px; vertical-align: top; color: #666; font-size: 13px;">
             ${task.endDate ? formatDateShortSpanish(task.endDate) : "Sin fecha"}
           </td>
         </tr>
@@ -647,6 +656,15 @@ export async function sendWeeklySummaryEmail({
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>${subject}</title>
+            <style>
+              @media only screen and (max-width: 600px) {
+                table.responsive-table thead { display: none !important; }
+                table.responsive-table tr { display: block !important; margin-bottom: 10px !important; border: 1px solid #dee2e6 !important; border-radius: 5px !important; overflow: hidden !important; }
+                table.responsive-table td { display: block !important; padding: 8px 10px !important; border-bottom: 1px solid #f0f0f0 !important; text-align: left !important; }
+                table.responsive-table td:last-child { border-bottom: 0 !important; }
+                table.responsive-table td::before { content: attr(data-label); display: block; font-weight: 700; font-size: 10px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px; }
+              }
+            </style>
           </head>
           <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 700px; margin: 0 auto; padding: 20px;">
             <div style="background-color: #f4f4f4; padding: 20px; border-radius: 10px;">
@@ -663,7 +681,7 @@ export async function sendWeeklySummaryEmail({
                   ⚠️ Tareas Retrasadas (${delayedTasks.length})
                 </h2>
 
-                <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                <table class="responsive-table" style="width: 100%; border-collapse: collapse; margin-top: 15px;">
                   <thead>
                     <tr style="background-color: #f8f9fa; border-bottom: 2px solid #dee2e6;">
                       <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Tarea</th>
@@ -684,7 +702,7 @@ export async function sendWeeklySummaryEmail({
                   📅 Tareas que Vencen Esta Semana (${dueThisWeekTasks.length})
                 </h2>
 
-                <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                <table class="responsive-table" style="width: 100%; border-collapse: collapse; margin-top: 15px;">
                   <thead>
                     <tr style="background-color: #f8f9fa; border-bottom: 2px solid #dee2e6;">
                       <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Tarea</th>
@@ -769,20 +787,20 @@ export async function sendExecutiveSummaryEmail({
           .map(
             (project) => `
         <tr style="border-bottom: 1px solid #eee;">
-          <td style="padding: 12px 8px; vertical-align: top;">
+          <td data-label="Proyecto / Cliente" style="padding: 12px 8px; vertical-align: top;">
             <strong style="color: #333;">${project.projectName}</strong>
             <br><span style="font-size: 12px; color: #999;">${project.clientName}</span>
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; text-align: center; color: #666;">
+          <td data-label="Total" style="padding: 12px 8px; vertical-align: top; text-align: center; color: #666;">
             ${project.totalTasks}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; text-align: center; color: #28a745; font-weight: bold;">
+          <td data-label="Completadas" style="padding: 12px 8px; vertical-align: top; text-align: center; color: #28a745; font-weight: bold;">
             ${project.completedTasks}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; text-align: center; color: #dc3545; font-weight: bold;">
+          <td data-label="Retrasadas" style="padding: 12px 8px; vertical-align: top; text-align: center; color: #dc3545; font-weight: bold;">
             ${project.overdueTasks}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; text-align: center;">
+          <td data-label="% Avance" style="padding: 12px 8px; vertical-align: top; text-align: center;">
             <span style="color: ${project.completionPercentage >= 75 ? "#28a745" : project.completionPercentage >= 50 ? "#ffc107" : "#dc3545"}; font-weight: bold;">
               ${project.completionPercentage}%
             </span>
@@ -806,17 +824,17 @@ export async function sendExecutiveSummaryEmail({
           .map(
             (member, index) => `
         <tr style="border-bottom: 1px solid #eee; ${index < 3 ? "background-color: #fff3cd;" : ""}">
-          <td style="padding: 12px 8px; vertical-align: top;">
+          <td data-label="Usuario" style="padding: 12px 8px; vertical-align: top;">
             <strong style="color: #333;">${member.userName}</strong>
             <br><span style="font-size: 12px; color: #999;">${member.email}</span>
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; text-align: center; color: #666; font-weight: bold; font-size: 16px;">
+          <td data-label="Tareas Activas" style="padding: 12px 8px; vertical-align: top; text-align: center; color: #666; font-weight: bold; font-size: 16px;">
             ${member.totalTasks}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; text-align: center; color: #dc3545; font-weight: bold;">
+          <td data-label="Urgentes" style="padding: 12px 8px; vertical-align: top; text-align: center; color: #dc3545; font-weight: bold;">
             ${member.urgentTasks}
           </td>
-          <td style="padding: 12px 8px; vertical-align: top; text-align: center; color: #ffc107; font-weight: bold;">
+          <td data-label="Alta Prioridad" style="padding: 12px 8px; vertical-align: top; text-align: center; color: #ffc107; font-weight: bold;">
             ${member.highPriorityTasks}
           </td>
         </tr>
@@ -842,6 +860,16 @@ export async function sendExecutiveSummaryEmail({
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>${subject}</title>
+            <style>
+              @media only screen and (max-width: 600px) {
+                table.responsive-table thead { display: none !important; }
+                table.responsive-table tr { display: block !important; margin-bottom: 10px !important; border: 1px solid #dee2e6 !important; border-radius: 5px !important; overflow: hidden !important; }
+                table.responsive-table td { display: block !important; padding: 8px 10px !important; border-bottom: 1px solid #f0f0f0 !important; text-align: left !important; }
+                table.responsive-table td:last-child { border-bottom: 0 !important; }
+                table.responsive-table td::before { content: attr(data-label); display: block; font-weight: 700; font-size: 10px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px; }
+                .stats-grid td { display: block !important; width: 100% !important; box-sizing: border-box !important; margin-bottom: 8px !important; }
+              }
+            </style>
           </head>
           <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 800px; margin: 0 auto; padding: 20px;">
             <div style="background-color: #f4f4f4; padding: 20px; border-radius: 10px;">
@@ -856,32 +884,30 @@ export async function sendExecutiveSummaryEmail({
               <div style="background-color: #fff; padding: 20px; border-radius: 5px; margin: 20px 0; border-left: 4px solid #428BCA;">
                 <h2 style="color: #428BCA; margin-top: 0; font-size: 16px; margin-bottom: 15px;">📊 Estadísticas Generales</h2>
 
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px;">
-                  <div style="text-align: center; padding: 10px; background-color: #f8f9fa; border-radius: 5px;">
-                    <div style="font-size: 28px; font-weight: bold; color: #428BCA;">${stats.totalProjects}</div>
-                    <div style="font-size: 12px; color: #666; margin-top: 5px;">Proyectos Totales</div>
-                  </div>
-
-                  <div style="text-align: center; padding: 10px; background-color: #f8f9fa; border-radius: 5px;">
-                    <div style="font-size: 28px; font-weight: bold; color: #28a745;">${stats.activeProjects}</div>
-                    <div style="font-size: 12px; color: #666; margin-top: 5px;">Proyectos Activos</div>
-                  </div>
-
-                  <div style="text-align: center; padding: 10px; background-color: #f8f9fa; border-radius: 5px;">
-                    <div style="font-size: 28px; font-weight: bold; color: #666;">${stats.totalTasks}</div>
-                    <div style="font-size: 12px; color: #666; margin-top: 5px;">Tareas Totales</div>
-                  </div>
-
-                  <div style="text-align: center; padding: 10px; background-color: #f8f9fa; border-radius: 5px;">
-                    <div style="font-size: 28px; font-weight: bold; color: ${stats.overdueTasks > 0 ? "#dc3545" : "#28a745"};">${stats.overdueTasks}</div>
-                    <div style="font-size: 12px; color: #666; margin-top: 5px;">Tareas Retrasadas</div>
-                  </div>
-
-                  <div style="text-align: center; padding: 10px; background-color: #e7f3ff; border-radius: 5px; border: 2px solid #428BCA;">
-                    <div style="font-size: 28px; font-weight: bold; color: ${stats.completionPercentage >= 75 ? "#28a745" : stats.completionPercentage >= 50 ? "#ffc107" : "#dc3545"};">${stats.completionPercentage}%</div>
-                    <div style="font-size: 12px; color: #666; margin-top: 5px;">Completado</div>
-                  </div>
-                </div>
+                <table class="stats-grid" style="width: 100%; border-collapse: separate; border-spacing: 8px;">
+                  <tr>
+                    <td style="text-align: center; padding: 10px; background-color: #f8f9fa; border-radius: 5px; width: 20%;">
+                      <div style="font-size: 28px; font-weight: bold; color: #428BCA;">${stats.totalProjects}</div>
+                      <div style="font-size: 12px; color: #666; margin-top: 5px;">Proyectos Totales</div>
+                    </td>
+                    <td style="text-align: center; padding: 10px; background-color: #f8f9fa; border-radius: 5px; width: 20%;">
+                      <div style="font-size: 28px; font-weight: bold; color: #28a745;">${stats.activeProjects}</div>
+                      <div style="font-size: 12px; color: #666; margin-top: 5px;">Proyectos Activos</div>
+                    </td>
+                    <td style="text-align: center; padding: 10px; background-color: #f8f9fa; border-radius: 5px; width: 20%;">
+                      <div style="font-size: 28px; font-weight: bold; color: #666;">${stats.totalTasks}</div>
+                      <div style="font-size: 12px; color: #666; margin-top: 5px;">Tareas Totales</div>
+                    </td>
+                    <td style="text-align: center; padding: 10px; background-color: #f8f9fa; border-radius: 5px; width: 20%;">
+                      <div style="font-size: 28px; font-weight: bold; color: ${stats.overdueTasks > 0 ? "#dc3545" : "#28a745"};">${stats.overdueTasks}</div>
+                      <div style="font-size: 12px; color: #666; margin-top: 5px;">Tareas Retrasadas</div>
+                    </td>
+                    <td style="text-align: center; padding: 10px; background-color: #e7f3ff; border-radius: 5px; border: 2px solid #428BCA; width: 20%;">
+                      <div style="font-size: 28px; font-weight: bold; color: ${stats.completionPercentage >= 75 ? "#28a745" : stats.completionPercentage >= 50 ? "#ffc107" : "#dc3545"};">${stats.completionPercentage}%</div>
+                      <div style="font-size: 12px; color: #666; margin-top: 5px;">Completado</div>
+                    </td>
+                  </tr>
+                </table>
               </div>
 
               <!-- Projects with Overdue Tasks -->
@@ -890,7 +916,7 @@ export async function sendExecutiveSummaryEmail({
                   ⚠️ Proyectos con Tareas Retrasadas (${projectsWithOverdue.length})
                 </h2>
 
-                <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                <table class="responsive-table" style="width: 100%; border-collapse: collapse; margin-top: 15px;">
                   <thead>
                     <tr style="background-color: #f8f9fa; border-bottom: 2px solid #dee2e6;">
                       <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Proyecto / Cliente</th>
@@ -914,7 +940,7 @@ export async function sendExecutiveSummaryEmail({
 
                 ${teamWorkload.length > 0 ? `<p style="font-size: 12px; color: #666; margin: 10px 0;"><em>Los 3 primeros tienen la mayor carga de trabajo</em></p>` : ""}
 
-                <table style="width: 100%; border-collapse: collapse; margin-top: 15px;">
+                <table class="responsive-table" style="width: 100%; border-collapse: collapse; margin-top: 15px;">
                   <thead>
                     <tr style="background-color: #f8f9fa; border-bottom: 2px solid #dee2e6;">
                       <th style="padding: 10px 8px; text-align: left; font-size: 12px; color: #666; font-weight: 600;">Usuario</th>
