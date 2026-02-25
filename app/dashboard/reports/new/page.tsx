@@ -4,11 +4,10 @@ import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { sileo } from "sileo"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, FilePlus2, Loader2 } from "lucide-react"
 import Link from "next/link"
 import { FormError } from "@/components/form-error"
 import { Breadcrumb } from "@/components/breadcrumb"
@@ -17,6 +16,9 @@ import { getAllSupportTypes, getSupportTypeInfo } from "@/lib/support-types"
 
 type Client = { id: string; name: string; type: string; contacts: any[] }
 type Project = { id: string; name: string; clientId: string }
+
+const CURRENT_YEAR = new Date().getFullYear()
+const AVAILABLE_YEARS = Array.from({ length: 5 }, (_, i) => CURRENT_YEAR - 2 + i)
 
 export default function NewReportPage() {
   const router = useRouter()
@@ -31,6 +33,7 @@ export default function NewReportPage() {
     supportTypes: [] as string[],
   })
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   useEffect(() => {
     fetch("/api/clients").then(r => r.json()).then(setClients)
@@ -46,6 +49,8 @@ export default function NewReportPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (isSubmitting) return
+    setIsSubmitting(true)
 
     // Validate that company clients have at least one contact
     const selectedClient = clients.find(c => c.id === formData.clientId)
@@ -88,6 +93,8 @@ export default function NewReportPage() {
     } catch (error) {
       console.error("Error creating report:", error)
       sileo.error({ title: "Ocurrió un error al crear el reporte" })
+    } finally {
+      setIsSubmitting(false)
     }
   }
 
@@ -117,13 +124,14 @@ export default function NewReportPage() {
         </Link>
         <div>
           <h1 className="text-3xl font-bold">Nuevo Reporte Mensual</h1>
+          <p className="text-muted-foreground mt-1 text-sm">Después de crear el reporte podrás agregar actividades, tipos de soporte y observaciones antes de publicarlo.</p>
         </div>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle>Detalles del Reporte</CardTitle>
-          <CardDescription>Crear un nuevo reporte mensual de actividades</CardDescription>
+          <CardDescription>Completa los datos básicos para crear el reporte. Podrás editar el contenido después.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -181,7 +189,21 @@ export default function NewReportPage() {
               </div>
               <div className="space-y-2">
                 <Label>Año <span className="text-destructive">*</span></Label>
-                <Input type="number" value={formData.year} onChange={(e) => { setFormData({ ...formData, year: parseInt(e.target.value) }); setValidationErrors({ ...validationErrors, year: "" }) }} required className={validationErrors.year ? "border-destructive" : ""} />
+                <Select
+                  value={formData.year.toString()}
+                  onValueChange={(value) => { setFormData({ ...formData, year: parseInt(value) }); setValidationErrors({ ...validationErrors, year: "" }) }}
+                >
+                  <SelectTrigger className={validationErrors.year ? "border-destructive" : ""}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {AVAILABLE_YEARS.map((year) => (
+                      <SelectItem key={year} value={year.toString()}>
+                        {year}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <FormError message={validationErrors.year} />
               </div>
             </div>
@@ -222,7 +244,22 @@ export default function NewReportPage() {
               </TooltipProvider>
               <FormError message={validationErrors.supportTypes} />
             </div>
-            <Button type="submit">Crear Reporte</Button>
+            <div className="flex items-center gap-4 pt-2">
+              <Button type="submit" size="lg" disabled={isSubmitting} className="font-semibold min-w-[160px]">
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Creando...
+                  </>
+                ) : (
+                  <>
+                    <FilePlus2 className="h-4 w-4 mr-2" />
+                    Crear Reporte
+                  </>
+                )}
+              </Button>
+              <p className="text-sm text-muted-foreground">Podrás agregar actividades a continuación</p>
+            </div>
           </form>
         </CardContent>
       </Card>

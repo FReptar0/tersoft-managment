@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useRef, useCallback } from "react"
 import { useParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -100,6 +100,10 @@ export default function ReportDetailPage() {
   const [isSaving, setIsSaving] = useState(false)
   const [lastSaved, setLastSaved] = useState<Date | null>(null)
   const [originalReport, setOriginalReport] = useState<{ supportTypes: string[], observations: string | null } | null>(null)
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
+  const [changeCount, setChangeCount] = useState(0)
+  const reportRef = useRef<Report | null>(null)
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const fetchReport = async () => {
     try {
@@ -126,6 +130,57 @@ export default function ReportDetailPage() {
   useEffect(() => {
     fetchReport()
   }, [params.id])
+
+  // Keep reportRef in sync so auto-save always has the latest data
+  useEffect(() => {
+    reportRef.current = report
+  }, [report])
+
+  // Auto-save: triggers 2 seconds after the last change (debounced)
+  useEffect(() => {
+    if (changeCount === 0) return
+
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
+
+    autoSaveTimerRef.current = setTimeout(async () => {
+      const currentReport = reportRef.current
+      if (!currentReport || currentReport.status !== "DRAFT") return
+
+      setAutoSaveStatus("saving")
+      setIsSaving(true)
+      try {
+        const response = await fetch(`/api/reports/${params.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            supportTypes: currentReport.supportTypes,
+            observations: currentReport.observations,
+          }),
+        })
+
+        if (response.ok) {
+          setHasUnsavedChanges(false)
+          setLastSaved(new Date())
+          setAutoSaveStatus("saved")
+          setOriginalReport({
+            supportTypes: currentReport.supportTypes,
+            observations: currentReport.observations,
+          })
+          setTimeout(() => setAutoSaveStatus(s => s === "saved" ? "idle" : s), 3000)
+        } else {
+          setAutoSaveStatus("error")
+        }
+      } catch {
+        setAutoSaveStatus("error")
+      } finally {
+        setIsSaving(false)
+      }
+    }, 2000)
+
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
+    }
+  }, [changeCount])
 
   // Warn user about unsaved changes when leaving page
   useEffect(() => {
@@ -269,10 +324,15 @@ export default function ReportDetailPage() {
     }
   }
 
+  // Manual save (Ctrl+S): cancels pending auto-save timer and saves immediately
   const handleUpdateReport = async () => {
     if (!report || isSaving) return
 
+    // Cancel pending auto-save to avoid double-save
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
+
     setIsSaving(true)
+    setAutoSaveStatus("saving")
     try {
       const response = await fetch(`/api/reports/${params.id}`, {
         method: "PUT",
@@ -284,16 +344,23 @@ export default function ReportDetailPage() {
       })
 
       if (response.ok) {
-        sileo.success({ title: "Cambios guardados exitosamente" })
         setHasUnsavedChanges(false)
         setLastSaved(new Date())
-        fetchReport()
+        setAutoSaveStatus("saved")
+        setOriginalReport({
+          supportTypes: report.supportTypes,
+          observations: report.observations,
+        })
+        setTimeout(() => setAutoSaveStatus(s => s === "saved" ? "idle" : s), 3000)
+        sileo.success({ title: "Cambios guardados" })
       } else {
         const error = await response.json()
+        setAutoSaveStatus("error")
         sileo.error({ title: error.error || "Error al actualizar el reporte" })
       }
     } catch (error) {
       console.error("Error updating report:", error)
+      setAutoSaveStatus("error")
       sileo.error({ title: "Ocurrió un error al actualizar el reporte" })
     } finally {
       setIsSaving(false)
@@ -473,6 +540,7 @@ export default function ReportDetailPage() {
         : [...report.supportTypes, type]
     })
     setHasUnsavedChanges(true)
+    setChangeCount(c => c + 1)
   }
 
   const convertMinutesToDecimal = (minutes: string) => {
@@ -596,7 +664,7 @@ export default function ReportDetailPage() {
         { label: report.period }
       ]} />
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         <div className="flex items-center gap-2">
           <Link href="/dashboard/reports">
             <Button variant="ghost" size="sm">
@@ -615,46 +683,142 @@ export default function ReportDetailPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold break-words">{report.period}</h1>
           <p className="text-sm sm:text-base text-muted-foreground mt-1 line-clamp-2">
-            {report.client.name} - {report.project.name}
+            {report.client.name} · {report.project.name} · {report.consultant.name}
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {isDraft && (
-            <Button onClick={() => setIsPublishDialogOpen(true)} variant="default" size="sm">
-              <FileCheck className="h-4 w-4 mr-2" />
-              Publicar Reporte
+        {isPublished && (
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setIsPdfPreviewOpen(true)} variant="outline" size="sm">
+              <Eye className="h-4 w-4 mr-2" />
+              Vista Previa PDF
             </Button>
-          )}
-          {isPublished && (
-            <>
-              <Button onClick={() => setIsPdfPreviewOpen(true)} variant="outline" size="sm">
-                <Eye className="h-4 w-4 mr-2" />
-                Vista Previa PDF
-              </Button>
-              <Button onClick={handleDownloadPDF} variant="outline" size="sm" disabled={isDownloading}>
-                {isDownloading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Generando PDF...
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-4 w-4 mr-2" />
-                    Descargar PDF
-                  </>
-                )}
-              </Button>
-              {canUnpublish && (
-                <Button onClick={() => setIsUnpublishDialogOpen(true)} variant="outline" size="sm">
-                  <RotateCcw className="h-4 w-4 mr-2" />
-                  Despublicar
-                </Button>
+            <Button onClick={handleDownloadPDF} variant="outline" size="sm" disabled={isDownloading}>
+              {isDownloading ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Generando PDF...
+                </>
+              ) : (
+                <>
+                  <Download className="h-4 w-4 mr-2" />
+                  Descargar PDF
+                </>
               )}
-            </>
-          )}
-        </div>
+            </Button>
+            {canUnpublish && (
+              <Button onClick={() => setIsUnpublishDialogOpen(true)} variant="outline" size="sm">
+                <RotateCcw className="h-4 w-4 mr-2" />
+                Despublicar
+              </Button>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Publication Progress Panel - only for DRAFT reports */}
+      {isDraft && (() => {
+        const blockers = getPublishBlockers()
+        const hasActivities = report.activities.length > 0
+        const hasSupportTypes = report.supportTypes.length > 0
+        const hasObservations = !!(report.observations && report.observations.trim() !== "" && report.observations !== "<p></p>")
+
+        return (
+          <Card className={`border-2 ${blockers.canPublish ? "border-green-200 dark:border-green-800 bg-green-50/50 dark:bg-green-900/10" : "border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-900/10"}`}>
+            <CardContent className="p-4">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                <div className="flex-1 space-y-3">
+                  <p className="text-sm font-semibold text-foreground">
+                    {blockers.canPublish ? "¡Listo para publicar!" : "Pasos para publicar el reporte:"}
+                  </p>
+                  <div className="flex flex-wrap gap-x-6 gap-y-2">
+                    {/* Step 1: Activities */}
+                    <div className={`flex items-center gap-2 text-sm ${hasActivities ? "text-green-700 dark:text-green-400" : "text-destructive font-medium"}`}>
+                      {hasActivities ? (
+                        <div className="h-5 w-5 rounded-full bg-green-100 dark:bg-green-900/40 flex items-center justify-center shrink-0">
+                          <Check className="h-3 w-3" />
+                        </div>
+                      ) : (
+                        <div className="h-5 w-5 rounded-full bg-red-100 dark:bg-red-900/40 border-2 border-destructive flex items-center justify-center shrink-0 text-xs font-bold">1</div>
+                      )}
+                      <span>
+                        Actividades
+                        {hasActivities && <span className="ml-1 text-xs font-normal text-muted-foreground">({report.activities.length} registrada{report.activities.length !== 1 ? "s" : ""})</span>}
+                      </span>
+                    </div>
+
+                    {/* Step 2: Support Types */}
+                    <div className={`flex items-center gap-2 text-sm ${hasSupportTypes ? "text-green-700 dark:text-green-400" : "text-destructive font-medium"}`}>
+                      {hasSupportTypes ? (
+                        <div className="h-5 w-5 rounded-full bg-green-100 dark:bg-green-900/40 flex items-center justify-center shrink-0">
+                          <Check className="h-3 w-3" />
+                        </div>
+                      ) : (
+                        <div className="h-5 w-5 rounded-full bg-red-100 dark:bg-red-900/40 border-2 border-destructive flex items-center justify-center shrink-0 text-xs font-bold">2</div>
+                      )}
+                      <span>
+                        Tipos de soporte
+                        {hasSupportTypes && <span className="ml-1 text-xs font-normal text-muted-foreground">({report.supportTypes.length} seleccionado{report.supportTypes.length !== 1 ? "s" : ""})</span>}
+                      </span>
+                    </div>
+
+                    {/* Step 3: Observations (optional) */}
+                    <div className={`flex items-center gap-2 text-sm ${hasObservations ? "text-green-700 dark:text-green-400" : "text-muted-foreground"}`}>
+                      {hasObservations ? (
+                        <div className="h-5 w-5 rounded-full bg-green-100 dark:bg-green-900/40 flex items-center justify-center shrink-0">
+                          <Check className="h-3 w-3" />
+                        </div>
+                      ) : (
+                        <div className="h-5 w-5 rounded-full border-2 border-muted-foreground/40 shrink-0" />
+                      )}
+                      <span>Observaciones <span className="text-xs font-normal opacity-70">(opcional)</span></span>
+                    </div>
+
+                    {/* Auto-save status */}
+                    {autoSaveStatus === "saving" && (
+                      <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Guardando...</span>
+                      </div>
+                    )}
+                    {autoSaveStatus === "saved" && (
+                      <div className="flex items-center gap-1.5 text-sm text-green-600 dark:text-green-400">
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Guardado automáticamente</span>
+                      </div>
+                    )}
+                    {autoSaveStatus === "error" && (
+                      <div className="flex items-center gap-1.5 text-sm text-destructive font-medium">
+                        <span>Error al guardar</span>
+                        <button onClick={handleUpdateReport} className="underline text-xs">Reintentar</button>
+                      </div>
+                    )}
+                    {autoSaveStatus === "idle" && hasUnsavedChanges && (
+                      <div className="flex items-center gap-1.5 text-sm text-amber-600 dark:text-amber-400">
+                        <div className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                        <span>Guardando en 2s...</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Publish action */}
+                <div className="flex items-center gap-3 shrink-0">
+                  <Button
+                    onClick={() => setIsPublishDialogOpen(true)}
+                    disabled={!blockers.canPublish || isSaving}
+                    size="lg"
+                    className={`font-semibold ${blockers.canPublish ? "" : "opacity-60"}`}
+                  >
+                    <FileCheck className="h-4 w-4 mr-2" />
+                    Publicar Reporte
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )
+      })()}
 
       <div className="grid gap-6 md:grid-cols-3 min-w-0">
         <Card className="md:col-span-2 min-w-0">
@@ -689,8 +853,26 @@ export default function ReportDetailPage() {
               <TableBody>
                 {report.activities.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={isDraft ? 6 : 5} className="text-center py-8 text-muted-foreground">
-                      No hay actividades aún. Agrega tu primera actividad para comenzar.
+                    <TableCell colSpan={isDraft ? 6 : 5}>
+                      <div className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+                        <div className="h-12 w-12 rounded-full bg-muted flex items-center justify-center">
+                          <Plus className="h-6 w-6 text-muted-foreground" />
+                        </div>
+                        <div>
+                          <p className="font-medium text-foreground">Sin actividades registradas</p>
+                          <p className="text-sm text-muted-foreground mt-1">
+                            {isDraft
+                              ? "Registra las actividades realizadas durante el período para poder publicar el reporte."
+                              : "Este reporte no tiene actividades registradas."}
+                          </p>
+                        </div>
+                        {isDraft && (
+                          <Button onClick={openAddDialog} size="sm" className="mt-1">
+                            <Plus className="h-4 w-4 mr-2" />
+                            Agregar primera actividad
+                          </Button>
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -728,10 +910,10 @@ export default function ReportDetailPage() {
                       </TableCell>
                       {isDraft && (
                         <TableCell className="text-right">
-                          <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <div className="flex justify-end gap-1 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                             <Button
                               variant="ghost"
-                              size="sm"
+                              size="icon-sm"
                               onClick={(e) => { e.stopPropagation(); openEditDialog(activity) }}
                               aria-label="Editar actividad"
                             >
@@ -739,7 +921,7 @@ export default function ReportDetailPage() {
                             </Button>
                             <Button
                               variant="ghost"
-                              size="sm"
+                              size="icon-sm"
                               onClick={(e) => { e.stopPropagation(); openDeleteActivityDialog(activity.id) }}
                               aria-label="Eliminar actividad"
                             >
@@ -777,34 +959,41 @@ export default function ReportDetailPage() {
             </CardContent>
           </Card>
 
-          <Card className={hasUnsavedChanges ? "border-amber-500 dark:border-amber-600 shadow-amber-100 dark:shadow-amber-900/20" : ""}>
+          <Card>
             <CardHeader>
-              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+              <div className="flex items-start justify-between gap-2">
                 <div className="flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <CardTitle>Información Adicional</CardTitle>
-                    {hasUnsavedChanges && (
-                      <Badge variant="warning" className="animate-pulse">
-                        Sin guardar
-                      </Badge>
-                    )}
-                    {!hasUnsavedChanges && lastSaved && (
-                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <Check className="h-3 w-3 text-green-600" />
-                        <span>Guardado {new Date(lastSaved).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</span>
-                      </div>
-                    )}
-                  </div>
+                  <CardTitle>Información Adicional</CardTitle>
                   <CardDescription className="mt-1">
                     {isDraft ? "Tipos de soporte y observaciones del reporte" : "Información adicional del reporte"}
                   </CardDescription>
                 </div>
-                {isDraft && hasUnsavedChanges && (
-                  <div className="text-xs text-muted-foreground flex items-center gap-1 bg-muted px-2 py-1 rounded">
-                    <kbd className="px-1.5 py-0.5 text-xs font-mono bg-background border rounded">Ctrl</kbd>
-                    <span>+</span>
-                    <kbd className="px-1.5 py-0.5 text-xs font-mono bg-background border rounded">S</kbd>
-                    <span className="ml-1">para guardar</span>
+                {isDraft && (
+                  <div className="shrink-0 text-xs text-muted-foreground min-w-[100px] text-right">
+                    {autoSaveStatus === "saving" && (
+                      <span className="flex items-center justify-end gap-1">
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                        Guardando...
+                      </span>
+                    )}
+                    {autoSaveStatus === "saved" && (
+                      <span className="flex items-center justify-end gap-1 text-green-600 dark:text-green-400">
+                        <Check className="h-3 w-3" />
+                        Guardado
+                      </span>
+                    )}
+                    {autoSaveStatus === "error" && (
+                      <span className="text-destructive">Error al guardar</span>
+                    )}
+                    {autoSaveStatus === "idle" && lastSaved && !hasUnsavedChanges && (
+                      <span className="flex items-center justify-end gap-1 text-green-600 dark:text-green-400">
+                        <Check className="h-3 w-3" />
+                        {new Date(lastSaved).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    )}
+                    {autoSaveStatus === "idle" && hasUnsavedChanges && (
+                      <span className="text-amber-600 dark:text-amber-400">Guardando en 2s...</span>
+                    )}
                   </div>
                 )}
               </div>
@@ -856,45 +1045,33 @@ export default function ReportDetailPage() {
                   onChange={(content) => {
                     setReport({ ...report, observations: content })
                     setHasUnsavedChanges(true)
+                    setChangeCount(c => c + 1)
                   }}
                   placeholder="Agrega observaciones, notas importantes, o detalles adicionales del reporte..."
                   disabled={!isDraft}
                 />
               </div>
 
-              {isDraft && (
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Button
-                    onClick={handleUpdateReport}
-                    className="flex-1"
-                    variant={hasUnsavedChanges ? "default" : "outline"}
-                    disabled={!hasUnsavedChanges || isSaving}
-                  >
-                    {isSaving ? (
-                      <>
-                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        Guardando...
-                      </>
-                    ) : hasUnsavedChanges ? (
-                      <>
-                        <Save className="h-4 w-4 mr-2" />
-                        Guardar Cambios
-                      </>
-                    ) : (
-                      <>
-                        <Check className="h-4 w-4 mr-2" />
-                        Todo Guardado
-                      </>
-                    )}
-                  </Button>
-                </div>
+              {isDraft && hasUnsavedChanges && (
+                <p className="text-xs text-muted-foreground">
+                  Guardado automático activo · Usa{" "}
+                  <kbd className="px-1 py-0.5 font-mono bg-muted border rounded text-xs">Ctrl+S</kbd>{" "}
+                  para guardar de inmediato
+                </p>
               )}
             </CardContent>
           </Card>
         </div>
       </div>
 
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog open={isDialogOpen} onOpenChange={(open) => {
+        if (!open) {
+          setIsDialogOpen(false)
+          setEditingActivity(null)
+          setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
+          setActivityValidationErrors({})
+        }
+      }}>
         <DialogContent className="max-w-2xl">
           <form onSubmit={editingActivity ? handleEditActivity : handleAddActivity}>
             <DialogHeader>
@@ -1036,6 +1213,19 @@ export default function ReportDetailPage() {
               </div>
             </div>
             <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setIsDialogOpen(false)
+                  setEditingActivity(null)
+                  setActivityForm({ day: "", description: "", contactName: "", hoursInput: "", minutesInput: "0", hours: "", status: "EN_PROCESO" })
+                  setActivityValidationErrors({})
+                }}
+                disabled={isAddingActivity || isEditingActivity}
+              >
+                Cancelar
+              </Button>
               <Button type="submit" disabled={isAddingActivity || isEditingActivity}>
                 {(isAddingActivity || isEditingActivity) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {editingActivity
