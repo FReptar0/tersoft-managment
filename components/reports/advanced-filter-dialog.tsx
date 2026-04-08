@@ -371,7 +371,7 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
                 {localFilters.projectIds.map((id) => {
                   const project = projects.find(p => p.id === id)
                   return (
-                    <Badge key={id} variant="secondary" className="gap-1 text-xs">
+                    <Badge key={id} variant="default" className="gap-1 text-xs">
                       {project?.name || id}
                       <button
                         onClick={() => toggleProject(id)}
