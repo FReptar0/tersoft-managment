@@ -26,6 +26,7 @@ export interface AdvancedFilters {
   status: string
   consultantIds?: string[]
   clientIds?: string[]
+  projectIds?: string[]
 }
 
 interface AdvancedFilterDialogProps {
@@ -44,12 +45,14 @@ const YEARS = Array.from({ length: 10 }, (_, i) => CURRENT_YEAR - i)
 
 type Consultant = { id: string; name: string }
 type Client = { id: string; name: string }
+type Project = { id: string; name: string; clientName: string }
 
 export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters }: AdvancedFilterDialogProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [localFilters, setLocalFilters] = useState<AdvancedFilters>(filters)
   const [consultants, setConsultants] = useState<Consultant[]>([])
   const [clients, setClients] = useState<Client[]>([])
+  const [projects, setProjects] = useState<Project[]>([])
   const [isLoading, setIsLoading] = useState(false)
 
   useEffect(() => {
@@ -62,11 +65,16 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
       setIsLoading(true)
       Promise.all([
         fetch("/api/users?role=CONSULTANT").then(r => r.json()),
-        fetch("/api/clients").then(r => r.json())
+        fetch("/api/clients").then(r => r.json()),
+        fetch("/api/projects").then(r => r.json())
       ])
-        .then(([consultantsData, clientsData]) => {
+        .then(([consultantsData, clientsData, projectsData]) => {
           setConsultants(consultantsData)
           setClients(clientsData)
+          const mappedProjects = (Array.isArray(projectsData) ? projectsData : []).map(
+            (p: any) => ({ id: p.id, name: p.name, clientName: p.client?.name || "" })
+          )
+          setProjects(mappedProjects)
         })
         .catch(error => {
           console.error("Error fetching filter options:", error)
@@ -91,7 +99,7 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
     setIsOpen(false)
   }
 
-  const hasActiveFilters = filters.startMonth || filters.startYear || filters.endMonth || filters.endYear || filters.status !== "ALL" || (filters.consultantIds && filters.consultantIds.length > 0) || (filters.clientIds && filters.clientIds.length > 0)
+  const hasActiveFilters = filters.startMonth || filters.startYear || filters.endMonth || filters.endYear || filters.status !== "ALL" || (filters.consultantIds && filters.consultantIds.length > 0) || (filters.clientIds && filters.clientIds.length > 0) || (filters.projectIds && filters.projectIds.length > 0)
 
   const getActiveFilterCount = () => {
     let count = 0
@@ -100,6 +108,7 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
     if (filters.status !== "ALL") count++
     if (filters.consultantIds && filters.consultantIds.length > 0) count++
     if (filters.clientIds && filters.clientIds.length > 0) count++
+    if (filters.projectIds && filters.projectIds.length > 0) count++
     return count
   }
 
@@ -117,6 +126,14 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
       ? current.filter(id => id !== clientId)
       : [...current, clientId]
     setLocalFilters({ ...localFilters, clientIds: updated.length > 0 ? updated : undefined })
+  }
+
+  const toggleProject = (projectId: string) => {
+    const current = localFilters.projectIds || []
+    const updated = current.includes(projectId)
+      ? current.filter(id => id !== projectId)
+      : [...current, projectId]
+    setLocalFilters({ ...localFilters, projectIds: updated.length > 0 ? updated : undefined })
   }
 
   return (
@@ -323,6 +340,46 @@ export function AdvancedFilterDialog({ filters, onFiltersChange, onClearFilters 
               )}
             </ScrollArea>
             </div>
+
+          {/* Project Multi-select */}
+            <div className="space-y-3 border-t pt-4 md:col-span-2">
+            <div className="flex items-center justify-between">
+              <Label className="text-base font-semibold">Proyectos</Label>
+              {localFilters.projectIds && localFilters.projectIds.length > 0 && (
+                <Badge variant="info" className="text-xs">
+                  {localFilters.projectIds.length} seleccionado{localFilters.projectIds.length > 1 ? 's' : ''}
+                </Badge>
+              )}
+            </div>
+            <ScrollArea className="h-[150px] rounded-md border p-3">
+              {isLoading ? (
+                <p className="text-sm text-muted-foreground">Cargando proyectos...</p>
+              ) : projects.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No hay proyectos disponibles</p>
+              ) : (
+                <div className="space-y-2">
+                  {projects.map((project) => (
+                    <div key={project.id} className="flex items-center space-x-2">
+                      <Checkbox
+                        id={`project-${project.id}`}
+                        checked={localFilters.projectIds?.includes(project.id)}
+                        onChange={() => toggleProject(project.id)}
+                      />
+                      <label
+                        htmlFor={`project-${project.id}`}
+                        className="text-sm font-normal cursor-pointer flex-1"
+                      >
+                        {project.name}
+                        {project.clientName && (
+                          <span className="text-muted-foreground ml-1">({project.clientName})</span>
+                        )}
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </ScrollArea>
+            </div>
           </div>
         </ScrollArea>
 
@@ -377,6 +434,11 @@ export function ActiveFilterBadges({ filters, onRemoveFilter, consultantNames = 
   if (filters.clientIds && filters.clientIds.length > 0) {
     const count = filters.clientIds.length
     badges.push({ key: "clientIds", label: `${count} Cliente${count > 1 ? 's' : ''}` })
+  }
+
+  if (filters.projectIds && filters.projectIds.length > 0) {
+    const count = filters.projectIds.length
+    badges.push({ key: "projectIds", label: `${count} Proyecto${count > 1 ? 's' : ''}` })
   }
 
   if (badges.length === 0) return null
