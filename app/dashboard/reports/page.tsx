@@ -127,6 +127,9 @@ export default function ReportsPage() {
       if (advancedFilters.clientIds && advancedFilters.clientIds.length > 0) {
         params.append("clientIds", advancedFilters.clientIds.join(","))
       }
+      if (advancedFilters.projectIds && advancedFilters.projectIds.length > 0) {
+        params.append("projectIds", advancedFilters.projectIds.join(","))
+      }
 
       const response = await fetch(`/api/reports?${params.toString()}`)
       if (!response.ok) {
@@ -196,6 +199,8 @@ export default function ReportsPage() {
       delete newFilters.consultantIds
     } else if (filterKey === "clientIds") {
       delete newFilters.clientIds
+    } else if (filterKey === "projectIds") {
+      delete newFilters.projectIds
     } else {
       delete newFilters[filterKey]
     }
