@@ -1,11 +1,14 @@
 // Support type utilities
 
+import type { LucideIcon } from "lucide-react"
+import { Building2, Landmark, Laptop, Phone } from "lucide-react"
+
 export type SupportType = "EN_SITIO" | "EN_TERP" | "REMOTO" | "TEL_EMAIL"
 
 export interface SupportTypeInfo {
   label: string
   description: string
-  icon: string
+  icon: LucideIcon
   color: string
 }
 
@@ -13,25 +16,25 @@ export const supportTypeData: Record<SupportType, SupportTypeInfo> = {
   EN_SITIO: {
     label: "En Sitio",
     description: "Soporte presencial en las instalaciones del cliente",
-    icon: "🏢",
+    icon: Building2,
     color: "bg-blue-100 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50"
   },
   EN_TERP: {
     label: "En TERP",
     description: "Soporte realizado en oficinas de TERP",
-    icon: "🏛️",
+    icon: Landmark,
     color: "bg-purple-100 text-purple-700 hover:bg-purple-200 dark:bg-purple-900/30 dark:text-purple-400 dark:hover:bg-purple-900/50"
   },
   REMOTO: {
     label: "Remoto",
     description: "Soporte realizado remotamente (VPN, escritorio remoto)",
-    icon: "💻",
+    icon: Laptop,
     color: "bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400 dark:hover:bg-green-900/50"
   },
   TEL_EMAIL: {
     label: "Tel/Email",
     description: "Soporte telefónico o por correo electrónico",
-    icon: "📞",
+    icon: Phone,
     color: "bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:hover:bg-amber-900/50"
   }
 }

@@ -1,16 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useMemo } from "react"
 import { Button } from "@/components/ui/button"
-import { toast } from "sonner"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { sileo } from "sileo"
 import {
   Dialog,
   DialogContent,
@@ -23,7 +15,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Checkbox } from "@/components/ui/checkbox"
 import {
   Select,
   SelectContent,
@@ -31,15 +22,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Plus, Trash2, Building2, Download, Loader2, FolderOpen, FileText } from "lucide-react"
-import { useSession } from "next-auth/react"
+import { Plus, Trash2, Download, Loader2, FolderOpen, Search, Grid3x3, Layers, CalendarIcon, AlertCircle } from "lucide-react"
+import { Calendar } from "@/components/ui/calendar"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { format } from "date-fns"
+import { es } from "date-fns/locale"
+import { cn } from "@/lib/utils"
+import { usePermissions } from "@/lib/hooks/use-permissions"
 import { useRouter } from "next/navigation"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { FormError } from "@/components/form-error"
-import { Pagination } from "@/components/pagination"
 import { Alert } from "@/components/ui/alert"
-import { SortableTableHead } from "@/components/sortable-table-head"
 import { EmptyState } from "@/components/empty-state"
+import { ProjectsDashboardStats } from "@/components/projects/projects-dashboard-stats"
+import { ProjectsGroupedByClient } from "@/components/projects/projects-grouped-by-client"
+import { ProjectCard } from "@/components/projects/project-card"
 
 type Project = {
   id: string
@@ -50,8 +47,14 @@ type Project = {
     name: string
     type: string
   }
+  stats: {
+    totalTasks: number
+    completedTasks: number
+    completionPercentage: number
+  }
   _count: {
     monthlyReports: number
+    tasks: number
   }
 }
 
@@ -64,28 +67,39 @@ type Client = {
 
 export default function ProjectsPage() {
   const router = useRouter()
-  const { data: session } = useSession()
+  const { can } = usePermissions()
   const [projects, setProjects] = useState<Project[]>([])
   const [clients, setClients] = useState<Client[]>([])
+  const [stats, setStats] = useState<{
+    totalProjects: number
+    activeProjects: number
+    completedProjects: number
+    totalHours: number
+    projectsByClient: Array<{
+      clientId: string
+      clientName: string
+      projectCount: number
+    }>
+  } | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isDownloadDialogOpen, setIsDownloadDialogOpen] = useState(false)
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
-  const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false)
   const [selectedProject, setSelectedProject] = useState<Project | null>(null)
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [searchTerm, setSearchTerm] = useState("")
   const [clientFilter, setClientFilter] = useState<string>("ALL")
-  const [currentPage, setCurrentPage] = useState(1)
-  const [itemsPerPage, setItemsPerPage] = useState(20)
-  const [sortField, setSortField] = useState<string | null>(null)
-  const [sortDirection, setSortDirection] = useState<"asc" | "desc" | null>(null)
+  const [sortBy, setSortBy] = useState<"name" | "recent" | "completion" | "tasks">("name")
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc")
+  const [isGrouped, setIsGrouped] = useState(false)
   const [formData, setFormData] = useState({
     clientId: "",
     name: "",
     description: "",
+    type: null as "INTERNAL" | "IMPLEMENTATION" | null,
+    startDate: null as Date | null,
+    endDate: null as Date | null,
   })
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
   const [downloadForm, setDownloadForm] = useState({
@@ -123,9 +137,22 @@ export default function ProjectsPage() {
     }
   }
 
+  const fetchStats = async () => {
+    try {
+      const response = await fetch("/api/projects/stats")
+      if (response.ok) {
+        const data = await response.json()
+        setStats(data)
+      }
+    } catch (error) {
+      console.error("Error fetching project stats:", error)
+    }
+  }
+
   useEffect(() => {
     fetchProjects()
     fetchClients()
+    fetchStats()
   }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -137,15 +164,23 @@ export default function ProjectsPage() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          clientId: formData.clientId,
+          name: formData.name,
+          description: formData.description || null,
+          type: formData.type,
+          startDate: formData.startDate?.toISOString(),
+          endDate: formData.endDate?.toISOString(),
+        }),
       })
 
       if (response.ok) {
         setIsDialogOpen(false)
-        setFormData({ clientId: "", name: "", description: "" })
+        setFormData({ clientId: "", name: "", description: "", type: null, startDate: null, endDate: null })
         setValidationErrors({})
-        toast.success("¡Proyecto creado exitosamente!")
+        sileo.success({ title: "¡Proyecto creado exitosamente!" })
         fetchProjects()
+        fetchStats()
       } else {
         const error = await response.json()
 
@@ -156,15 +191,15 @@ export default function ProjectsPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al crear el proyecto")
+        sileo.error({ title: error.error || "Error al crear el proyecto" })
       }
     } catch (error) {
       console.error("Error creating project:", error)
-      toast.error("Ocurrió un error al crear el proyecto")
+      sileo.error({ title: "Ocurrió un error al crear el proyecto" })
     } finally {
       setIsSubmitting(false)
     }
@@ -173,6 +208,13 @@ export default function ProjectsPage() {
   const openDeleteDialog = (project: Project) => {
     setSelectedProject(project)
     setIsDeleteDialogOpen(true)
+  }
+
+  const handleDeleteClick = (projectId: string) => {
+    const project = projects.find((p) => p.id === projectId)
+    if (project) {
+      openDeleteDialog(project)
+    }
   }
 
   const handleDelete = async () => {
@@ -186,43 +228,16 @@ export default function ProjectsPage() {
       if (response.ok) {
         setIsDeleteDialogOpen(false)
         setSelectedProject(null)
-        toast.success("Proyecto eliminado exitosamente")
+        sileo.success({ title: "Proyecto eliminado exitosamente" })
         fetchProjects()
+        fetchStats()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al eliminar el proyecto")
+        sileo.error({ title: error.error || "Error al eliminar el proyecto" })
       }
     } catch (error) {
       console.error("Error deleting project:", error)
-      toast.error("Ocurrió un error al eliminar el proyecto")
-    }
-  }
-
-  const handleBulkDelete = async () => {
-    if (selectedIds.size === 0) return
-
-    try {
-      const deletePromises = Array.from(selectedIds).map(id =>
-        fetch(`/api/projects/${id}`, { method: "DELETE" })
-      )
-
-      const results = await Promise.all(deletePromises)
-      const successCount = results.filter(r => r.ok).length
-      const failCount = results.length - successCount
-
-      setIsBulkDeleteDialogOpen(false)
-      setSelectedIds(new Set())
-
-      if (failCount === 0) {
-        toast.success(`${successCount} proyecto${successCount !== 1 ? 's' : ''} eliminado${successCount !== 1 ? 's' : ''} exitosamente`)
-      } else {
-        toast.warning(`${successCount} eliminado${successCount !== 1 ? 's' : ''}, ${failCount} fallido${failCount !== 1 ? 's' : ''}`)
-      }
-
-      fetchProjects()
-    } catch (error) {
-      console.error("Error deleting projects:", error)
-      toast.error("Ocurrió un error al eliminar los proyectos")
+      sileo.error({ title: "Ocurrió un error al eliminar el proyecto" })
     }
   }
 
@@ -245,15 +260,15 @@ export default function ProjectsPage() {
         a.click()
         window.URL.revokeObjectURL(url)
         document.body.removeChild(a)
-        toast.success("¡Reportes descargados exitosamente!")
+        sileo.success({ title: "¡Reportes descargados exitosamente!" })
         setIsDownloadDialogOpen(false)
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al descargar los reportes")
+        sileo.error({ title: error.error || "Error al descargar los reportes" })
       }
     } catch (error) {
       console.error("Error downloading reports:", error)
-      toast.error("Ocurrió un error al descargar los reportes")
+      sileo.error({ title: "Ocurrió un error al descargar los reportes" })
     }
   }
 
@@ -266,107 +281,73 @@ export default function ProjectsPage() {
     setIsDownloadDialogOpen(true)
   }
 
-  const canDownloadBulk = session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR"
+  const canDownloadBulk = can("projects", "download_reports")
 
-  // Filter projects
-  const filteredProjects = projects.filter(project => {
-    const matchesSearch = project.name.toLowerCase().includes(searchTerm.toLowerCase())
+  // Filter and sort projects
+  const sortedProjects = useMemo(() => {
+    // First filter
+    const filtered = projects.filter((project) => {
+      const matchesSearch = project.name
+        .toLowerCase()
+        .includes(searchTerm.toLowerCase())
 
-    const matchesClient =
-      clientFilter === "ALL" ||
-      project.client.id === clientFilter
+      const matchesClient =
+        clientFilter === "ALL" || project.client.id === clientFilter
 
-    return matchesSearch && matchesClient
-  })
+      return matchesSearch && matchesClient
+    })
 
-  // Sort projects
-  const sortedProjects = sortField && sortDirection
-    ? [...filteredProjects].sort((a, b) => {
-        let aVal: any
-        let bVal: any
+    // Then sort
+    const sorted = [...filtered]
 
-        switch (sortField) {
-          case "name":
-            aVal = a.name.toLowerCase()
-            bVal = b.name.toLowerCase()
-            break
-          case "client":
-            aVal = a.client.name.toLowerCase()
-            bVal = b.client.name.toLowerCase()
-            break
-          default:
-            return 0
-        }
-
-        if (sortDirection === "asc") {
-          return aVal > bVal ? 1 : aVal < bVal ? -1 : 0
-        } else {
-          return aVal < bVal ? 1 : aVal > bVal ? -1 : 0
-        }
-      })
-    : filteredProjects
-
-  // Pagination
-  const totalPages = Math.ceil(sortedProjects.length / itemsPerPage)
-  const paginatedProjects = sortedProjects.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  )
-
-  // Handle sorting
-  const handleSort = (field: string) => {
-    if (sortField === field) {
-      if (sortDirection === "asc") {
-        setSortDirection("desc")
-      } else if (sortDirection === "desc") {
-        setSortField(null)
-        setSortDirection(null)
-      }
-    } else {
-      setSortField(field)
-      setSortDirection("asc")
+    switch (sortBy) {
+      case "name":
+        sorted.sort((a, b) => a.name.localeCompare(b.name))
+        break
+      case "recent":
+        sorted.sort((a, b) => {
+          // Since we don't have createdAt in the type, we'll use the order from API
+          // which is already sorted by createdAt desc
+          return 0
+        })
+        break
+      case "completion":
+        sorted.sort(
+          (a, b) =>
+            b.stats.completionPercentage - a.stats.completionPercentage
+        )
+        break
+      case "tasks":
+        sorted.sort((a, b) => b.stats.totalTasks - a.stats.totalTasks)
+        break
     }
-  }
 
-  // Reset to page 1 when filters change
-  const handleSearchChange = (value: string) => {
-    setSearchTerm(value)
-    setCurrentPage(1)
-  }
+    return sortOrder === "desc" ? sorted.reverse() : sorted
+  }, [projects, searchTerm, clientFilter, sortBy, sortOrder])
 
-  const handleClientFilterChange = (value: string) => {
-    setClientFilter(value)
-    setCurrentPage(1)
-  }
-
-  const handleItemsPerPageChange = (value: number) => {
-    setItemsPerPage(value)
-    setCurrentPage(1)
-  }
+  const canDelete = can("projects", "delete")
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-bold">Proyectos</h1>
-          <p className="text-muted-foreground mt-2">Administrar proyectos de clientes</p>
-        </div>
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <h1 className="text-3xl font-bold">Proyectos</h1>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
             <Button>
               <Plus className="mr-2 h-4 w-4" />
-              Agregar Proyecto
+              Nuevo Proyecto
             </Button>
           </DialogTrigger>
-          <DialogContent>
-            <form onSubmit={handleSubmit}>
-              <DialogHeader>
+          <DialogContent className="max-w-2xl max-h-[95vh] sm:max-h-[90vh] overflow-hidden flex flex-col">
+            <form onSubmit={handleSubmit} className="flex flex-col h-full overflow-hidden">
+              <DialogHeader className="pb-4 flex-shrink-0">
                 <DialogTitle>Crear Nuevo Proyecto</DialogTitle>
                 <DialogDescription>
                   Agregar un nuevo proyecto para un cliente
                 </DialogDescription>
               </DialogHeader>
-              <div className="space-y-4 py-4">
+              <div className="space-y-4 py-2 overflow-y-auto flex-1 pr-2">
                 <div className="space-y-2">
                   <Label htmlFor="client">Cliente *</Label>
                   <Select
@@ -398,6 +379,7 @@ export default function ProjectsPage() {
                   </Select>
                   <FormError message={validationErrors.clientId} />
                 </div>
+
                 <div className="space-y-2">
                   <Label htmlFor="projectName">Nombre del Proyecto *</Label>
                   <Input
@@ -412,6 +394,7 @@ export default function ProjectsPage() {
                   />
                   <FormError message={validationErrors.name} />
                 </div>
+
                 <div className="space-y-2">
                   <Label htmlFor="description">Descripción</Label>
                   <Textarea
@@ -426,8 +409,132 @@ export default function ProjectsPage() {
                   />
                   <FormError message={validationErrors.description} />
                 </div>
+
+                {/* Project Type */}
+                <div className="space-y-2">
+                  <Label htmlFor="type">Tipo de Proyecto (Opcional)</Label>
+                  <Select
+                    value={formData.type || "unset"}
+                    onValueChange={(value) =>
+                      setFormData({
+                        ...formData,
+                        type: value === "unset" ? null : value as "INTERNAL" | "IMPLEMENTATION",
+                        // Clear dates if switching away from IMPLEMENTATION
+                        startDate: value === "IMPLEMENTATION" ? formData.startDate : null,
+                        endDate: value === "IMPLEMENTATION" ? formData.endDate : null
+                      })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Seleccionar tipo..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="unset">No establecer ahora</SelectItem>
+                      <SelectItem value="INTERNAL">Interno</SelectItem>
+                      <SelectItem value="IMPLEMENTATION">Implementación</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <div className="flex items-start gap-2 text-xs bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-md p-3">
+                    <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0 text-amber-600 dark:text-amber-500" />
+                    <p className="text-amber-900 dark:text-amber-300">
+                      Si no se establece ahora, un administrador deberá configurarlo más tarde antes de poder publicar el proyecto.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Conditional Date Fields for IMPLEMENTATION projects */}
+                {formData.type === "IMPLEMENTATION" && (
+                  <>
+                    <div className="space-y-2">
+                      <Label>Fecha de Inicio (Opcional)</Label>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className={cn(
+                              "w-full justify-start text-left font-normal",
+                              !formData.startDate && "text-muted-foreground"
+                            )}
+                          >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {formData.startDate ? (
+                              format(formData.startDate, "PPP", { locale: es })
+                            ) : (
+                              <span>Seleccionar fecha</span>
+                            )}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                          <Calendar
+                            mode="single"
+                            selected={formData.startDate || undefined}
+                            onSelect={(date) => {
+                              const newData: any = { ...formData, startDate: date || null }
+                              // Clear end date if new start date is after it
+                              if (date && formData.endDate && date > formData.endDate) {
+                                newData.endDate = null
+                              }
+                              setFormData(newData)
+                            }}
+                            locale={es}
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>Fecha de Fin (Opcional)</Label>
+                      <Popover>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            className={cn(
+                              "w-full justify-start text-left font-normal",
+                              !formData.endDate && "text-muted-foreground"
+                            )}
+                          >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {formData.endDate ? (
+                              format(formData.endDate, "PPP", { locale: es })
+                            ) : (
+                              <span>Seleccionar fecha</span>
+                            )}
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0">
+                          <Calendar
+                            mode="single"
+                            selected={formData.endDate || undefined}
+                            onSelect={(date) => setFormData({ ...formData, endDate: date || null })}
+                            disabled={(date) => {
+                              // Disable dates before start date
+                              if (formData.startDate) {
+                                const startDate = new Date(formData.startDate)
+                                const startOfStartDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate())
+                                const compareDate = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+                                return compareDate < startOfStartDate
+                              }
+                              return false
+                            }}
+                            locale={es}
+                          />
+                        </PopoverContent>
+                      </Popover>
+                    </div>
+
+                    <div className="flex items-start gap-2 text-xs bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-md p-3">
+                      <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0 text-blue-600 dark:text-blue-500" />
+                      <p className="text-blue-900 dark:text-blue-300">
+                        <strong className="font-semibold">Proyectos de Implementación:</strong> Requieren fechas configuradas antes de poder publicarse. Las fechas se bloquean al publicar el proyecto.
+                      </p>
+                    </div>
+                  </>
+                )}
               </div>
-              <DialogFooter>
+              <DialogFooter className="pt-4 border-t flex-shrink-0 mt-4">
+                <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
+                  Cancelar
+                </Button>
                 <Button type="submit" disabled={isSubmitting}>
                   {isSubmitting ? (
                     <>
@@ -460,189 +567,120 @@ export default function ProjectsPage() {
           description="Crea tu primer proyecto para comenzar a registrar actividades y generar reportes. Los proyectos están vinculados a clientes."
           action={{
             label: "Agregar Proyecto",
-            onClick: () => setIsDialogOpen(true)
+            onClick: () => setIsDialogOpen(true),
           }}
         />
-      ) : !error && !isLoading && (
-        <>
-          {/* Search and Filter UI */}
-          <div className="flex gap-4">
-            <Input
-              placeholder="Buscar por nombre del proyecto..."
-              value={searchTerm}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              className="max-w-sm"
-            />
-            <Select value={clientFilter} onValueChange={handleClientFilterChange}>
-              <SelectTrigger className="w-[240px]">
-                <SelectValue placeholder="Filtrar por cliente" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">Todos los clientes</SelectItem>
-                {clients.map((client) => (
-                  <SelectItem key={client.id} value={client.id}>
-                    {client.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {(searchTerm || clientFilter !== "ALL") && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  handleSearchChange("")
-                  handleClientFilterChange("ALL")
+      ) : (
+        !error &&
+        !isLoading && (
+          <>
+            {/* Dashboard Stats */}
+            {stats && <ProjectsDashboardStats stats={stats} />}
+
+            {/* Controls Bar */}
+            <div className="flex flex-col sm:flex-row gap-4">
+              {/* Search */}
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar proyectos..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+
+              {/* Client Filter */}
+              <Select value={clientFilter} onValueChange={setClientFilter}>
+                <SelectTrigger className="w-full sm:w-48">
+                  <SelectValue placeholder="Filtrar por cliente" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">Todos los clientes</SelectItem>
+                  {clients.map((client) => (
+                    <SelectItem key={client.id} value={client.id}>
+                      {client.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {/* Sort Dropdown */}
+              <Select
+                value={`${sortBy}-${sortOrder}`}
+                onValueChange={(value) => {
+                  const [sort, order] = value.split("-")
+                  setSortBy(sort as typeof sortBy)
+                  setSortOrder(order as typeof sortOrder)
                 }}
               >
-                Limpiar filtros
-              </Button>
-            )}
-          </div>
+                <SelectTrigger className="w-full sm:w-56">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="name-asc">Nombre (A-Z)</SelectItem>
+                  <SelectItem value="name-desc">Nombre (Z-A)</SelectItem>
+                  <SelectItem value="recent-desc">Más reciente</SelectItem>
+                  <SelectItem value="recent-asc">Más antiguo</SelectItem>
+                  <SelectItem value="completion-desc">
+                    Mayor completitud
+                  </SelectItem>
+                  <SelectItem value="completion-asc">
+                    Menor completitud
+                  </SelectItem>
+                  <SelectItem value="tasks-desc">Más tareas</SelectItem>
+                  <SelectItem value="tasks-asc">Menos tareas</SelectItem>
+                </SelectContent>
+              </Select>
 
-          {/* Bulk Actions Bar */}
-          {selectedIds.size > 0 && (
-            <div className="flex items-center gap-4 p-4 bg-accent rounded-md border">
-              <span className="text-sm font-medium">{selectedIds.size} seleccionado{selectedIds.size !== 1 ? 's' : ''}</span>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => setIsBulkDeleteDialogOpen(true)}
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Eliminar seleccionados
-              </Button>
+              {/* Group Toggle Button */}
               <Button
                 variant="outline"
-                size="sm"
-                onClick={() => setSelectedIds(new Set())}
+                size="default"
+                onClick={() => setIsGrouped(!isGrouped)}
+                className="w-full sm:w-auto"
               >
-                Cancelar
+                {isGrouped ? (
+                  <>
+                    <Grid3x3 className="h-4 w-4 mr-2" />
+                    Mostrar todo
+                  </>
+                ) : (
+                  <>
+                    <Layers className="h-4 w-4 mr-2" />
+                    Agrupar por cliente
+                  </>
+                )}
               </Button>
             </div>
-          )}
 
-          <div className="bg-card rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-12">
-                    <Checkbox
-                      checked={paginatedProjects.length > 0 && paginatedProjects.every(p => selectedIds.has(p.id))}
-                      onChange={(e) => {
-                        const newSet = new Set(selectedIds)
-                        if (e.target.checked) {
-                          paginatedProjects.forEach(p => newSet.add(p.id))
-                        } else {
-                          paginatedProjects.forEach(p => newSet.delete(p.id))
-                        }
-                        setSelectedIds(newSet)
-                      }}
-                      aria-label="Seleccionar todos"
-                    />
-                  </TableHead>
-                  <SortableTableHead
-                    label="Nombre del Proyecto"
-                    field="name"
-                    currentSortField={sortField}
-                    sortDirection={sortDirection}
-                    onSort={handleSort}
-                  />
-                  <SortableTableHead
-                    label="Cliente"
-                    field="client"
-                    currentSortField={sortField}
-                    sortDirection={sortDirection}
-                    onSort={handleSort}
-                  />
-                  <TableHead>Descripción</TableHead>
-                  <TableHead>Reportes</TableHead>
-                  <TableHead className="text-right">Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {paginatedProjects.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      {filteredProjects.length === 0 ? (
-                        "No se encontraron proyectos que coincidan con los filtros"
-                      ) : (
-                        "No hay proyectos en esta página"
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  paginatedProjects.map((project) => (
-                  <TableRow 
+            {/* Projects Display */}
+            {sortedProjects.length === 0 ? (
+              <div className="text-center py-12">
+                <p className="text-muted-foreground">
+                  No se encontraron proyectos que coincidan con los filtros
+                </p>
+              </div>
+            ) : isGrouped ? (
+              <ProjectsGroupedByClient
+                projects={sortedProjects}
+                onDelete={handleDeleteClick}
+                canDelete={canDelete}
+              />
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {sortedProjects.map((project) => (
+                  <ProjectCard
                     key={project.id}
-                    className="cursor-pointer hover:bg-muted/50"
-                    onClick={() => router.push(`/dashboard/projects/${project.id}/reports`)}
-                  >
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <Checkbox
-                        checked={selectedIds.has(project.id)}
-                        onChange={(e) => {
-                          const newSet = new Set(selectedIds)
-                          if (e.target.checked) {
-                            newSet.add(project.id)
-                          } else {
-                            newSet.delete(project.id)
-                          }
-                          setSelectedIds(newSet)
-                        }}
-                        aria-label={`Seleccionar ${project.name}`}
-                      />
-                    </TableCell>
-                    <TableCell className="font-medium">{project.name}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Building2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                        {project.client.name}
-                      </div>
-                    </TableCell>
-                    <TableCell className="max-w-md truncate">
-                      {project.description || "-"}
-                    </TableCell>
-                    <TableCell>{project._count.monthlyReports}</TableCell>
-                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex justify-end gap-2">
-                        {canDownloadBulk && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openDownloadDialog(project)}
-                            title="Descargar todos los reportes de un período"
-                          >
-                            <Download className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openDeleteDialog(project)}
-                          title="Eliminar proyecto"
-                        >
-                          <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-          {filteredProjects.length > 0 && (
-            <Pagination
-              currentPage={currentPage}
-              totalPages={totalPages}
-              totalItems={filteredProjects.length}
-              itemsPerPage={itemsPerPage}
-              onPageChange={setCurrentPage}
-              onItemsPerPageChange={handleItemsPerPageChange}
-            />
-          )}
-        </div>
-        </>
+                    project={project}
+                    onDelete={handleDeleteClick}
+                    canDelete={canDelete}
+                  />
+                ))}
+              </div>
+            )}
+          </>
+        )
       )}
 
       <Dialog open={isDownloadDialogOpen} onOpenChange={setIsDownloadDialogOpen}>
@@ -740,36 +778,6 @@ export default function ProjectsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Bulk Delete Confirmation Dialog */}
-      <Dialog open={isBulkDeleteDialogOpen} onOpenChange={setIsBulkDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Eliminar Múltiples Proyectos</DialogTitle>
-            <DialogDescription>
-              Esta acción eliminará permanentemente {selectedIds.size} proyecto{selectedIds.size !== 1 ? 's' : ''} y todos sus datos asociados.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <Alert variant="warning">
-              <strong>Advertencia:</strong> Esta acción no se puede deshacer. Se eliminarán:
-              <ul className="list-disc ml-5 mt-2">
-                <li>{selectedIds.size} proyecto{selectedIds.size !== 1 ? 's' : ''}</li>
-                <li>Todos los reportes mensuales de estos proyectos</li>
-                <li>Todas las actividades registradas en esos reportes</li>
-                <li>Historial completo de estos proyectos</li>
-              </ul>
-            </Alert>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setIsBulkDeleteDialogOpen(false)}>
-              Cancelar
-            </Button>
-            <Button type="button" variant="destructive" onClick={handleBulkDelete}>
-              Eliminar {selectedIds.size} Proyecto{selectedIds.size !== 1 ? 's' : ''}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

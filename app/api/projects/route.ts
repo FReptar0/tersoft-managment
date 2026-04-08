@@ -1,30 +1,52 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission, getClientFilter } from "@/lib/permissions"
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("projects", "view")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
+    }
+    const { session } = authResult
+
+    // Check for typeIsNull query parameter
+    const { searchParams } = new URL(request.url)
+    const typeIsNull = searchParams.get('typeIsNull') === 'true'
+
+    const whereClause: any = {
+      deletedAt: null,
+      client: {
+        deletedAt: null,
+      },
+      ...getClientFilter(session),
+    }
+
+    // Add type filter if requested
+    if (typeIsNull) {
+      whereClause.type = null
     }
 
     const projects = await prisma.project.findMany({
-      where: {
-        deletedAt: null,
-        client: {
-          deletedAt: null,
-        },
-      },
+      where: whereClause,
       include: {
         client: {
           include: {
             contacts: true,
           },
         },
+        tasks: {
+          where: { deletedAt: null },
+          select: {
+            id: true,
+            status: true,
+            progress: true,
+          },
+        },
         _count: {
           select: {
             monthlyReports: true,
+            tasks: true,
           },
         },
       },
@@ -33,7 +55,36 @@ export async function GET() {
       },
     })
 
-    return NextResponse.json(projects)
+    // Calculate stats for each project
+    const projectsWithStats = projects.map((project) => {
+      const tasks = project.tasks
+      const totalTasks = tasks.length
+      const completedTasks = tasks.filter((t) => t.status === "DONE").length
+      const completionPercentage =
+        totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0
+
+      return {
+        ...project,
+        stats: {
+          totalTasks,
+          completedTasks,
+          completionPercentage,
+        },
+      }
+    })
+
+    // For typeIsNull requests, return simpler format for migration UI
+    if (typeIsNull) {
+      const simplifiedProjects = projects.map((project) => ({
+        id: project.id,
+        name: project.name,
+        clientName: project.client.name,
+        type: project.type
+      }))
+      return NextResponse.json({ projects: simplifiedProjects })
+    }
+
+    return NextResponse.json(projectsWithStats)
   } catch (error) {
     console.error("Error fetching projects:", error)
     return NextResponse.json(
@@ -45,13 +96,13 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("projects", "create")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const body = await request.json()
-    const { clientId, name, description } = body
+    const { clientId, name, description, type, startDate, endDate } = body
 
     if (!clientId || !name) {
       return NextResponse.json(
@@ -85,6 +136,9 @@ export async function POST(request: NextRequest) {
         clientId,
         name,
         description: description || null,
+        type: type || null,
+        startDate: startDate ? new Date(startDate) : null,
+        endDate: endDate ? new Date(endDate) : null,
       },
       include: {
         client: true,

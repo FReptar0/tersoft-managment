@@ -1,20 +1,16 @@
-import { DashboardNav } from "@/components/dashboard-nav"
+import { auth } from "@/lib/auth"
+import { DashboardLayoutClient } from "@/components/dashboard-layout-client"
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  return (
-    <div className="flex h-screen">
-      <aside className="w-64">
-        <DashboardNav />
-      </aside>
-      <main className="flex-1 overflow-y-auto bg-background">
-        <div className="container mx-auto p-6">
-          {children}
-        </div>
-      </main>
-    </div>
-  )
+  const session = await auth()
+
+  // CLIENT users should not see the internal dashboard navigation
+  // They will be redirected by middleware, but if they somehow get here, show their portal layout
+  const showInternalNav = !session?.user?.isClientRole
+
+  return <DashboardLayoutClient showInternalNav={showInternalNav}>{children}</DashboardLayoutClient>
 }

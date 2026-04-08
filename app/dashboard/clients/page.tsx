@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { toast } from "sonner"
+import { sileo } from "sileo"
 import {
   Table,
   TableBody,
@@ -40,6 +40,7 @@ import { Alert } from "@/components/ui/alert"
 import { Pagination } from "@/components/pagination"
 import { SortableTableHead } from "@/components/sortable-table-head"
 import { EmptyState } from "@/components/empty-state"
+import { Card } from "@/components/ui/card"
 
 type Client = {
   id: string
@@ -70,11 +71,16 @@ export default function ClientsPage() {
   const [itemsPerPage, setItemsPerPage] = useState(20)
   const [sortField, setSortField] = useState<string | null>(null)
   const [sortDirection, setSortDirection] = useState<"asc" | "desc" | null>(null)
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{
+    name: string
+    type: string
+    email: string | null
+    phone: string | null
+  }>({
     name: "",
     type: "INDIVIDUAL",
-    email: "",
-    phone: "",
+    email: null,
+    phone: null,
   })
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({})
 
@@ -124,11 +130,11 @@ export default function ClientsPage() {
         setFormData({ name: "", type: "INDIVIDUAL", email: "", phone: "" })
         setValidationErrors({})
 
-        toast.success("¡Cliente creado exitosamente!")
+        sileo.success({ title: "¡Cliente creado exitosamente!" })
 
         // If company, redirect to detail page to add contacts
         if (client.type === "COMPANY") {
-          toast.info("Por favor agrega al menos un contacto para esta empresa")
+          sileo.info({ title: "Por favor agrega al menos un contacto para esta empresa" })
           router.push(`/dashboard/clients/${client.id}`)
         } else {
           fetchClients()
@@ -143,15 +149,15 @@ export default function ClientsPage() {
             errors[detail.path.join(".")] = detail.message
           })
           setValidationErrors(errors)
-          toast.error("Por favor, corrige los errores en el formulario")
+          sileo.error({ title: "Por favor, corrige los errores en el formulario" })
           return
         }
 
-        toast.error(error.error || "Error al crear el cliente")
+        sileo.error({ title: error.error || "Error al crear el cliente" })
       }
     } catch (error) {
       console.error("Error creating client:", error)
-      toast.error("Ocurrió un error al crear el cliente")
+      sileo.error({ title: "Ocurrió un error al crear el cliente" })
     } finally {
       setIsSubmitting(false)
     }
@@ -173,15 +179,15 @@ export default function ClientsPage() {
       if (response.ok) {
         setIsDeleteDialogOpen(false)
         setSelectedClient(null)
-        toast.success("Cliente eliminado exitosamente")
+        sileo.success({ title: "Cliente eliminado exitosamente" })
         fetchClients()
       } else {
         const error = await response.json()
-        toast.error(error.error || "Error al eliminar el cliente")
+        sileo.error({ title: error.error || "Error al eliminar el cliente" })
       }
     } catch (error) {
       console.error("Error deleting client:", error)
-      toast.error("Ocurrió un error al eliminar el cliente")
+      sileo.error({ title: "Ocurrió un error al eliminar el cliente" })
     }
   }
 
@@ -201,15 +207,15 @@ export default function ClientsPage() {
       setSelectedIds(new Set())
 
       if (failCount === 0) {
-        toast.success(`${successCount} cliente${successCount !== 1 ? 's' : ''} eliminado${successCount !== 1 ? 's' : ''} exitosamente`)
+        sileo.success({ title: `${successCount} cliente${successCount !== 1 ? 's' : ''} eliminado${successCount !== 1 ? 's' : ''} exitosamente` })
       } else {
-        toast.warning(`${successCount} eliminado${successCount !== 1 ? 's' : ''}, ${failCount} fallido${failCount !== 1 ? 's' : ''}`)
+        sileo.warning({ title: `${successCount} eliminado${successCount !== 1 ? 's' : ''}, ${failCount} fallido${failCount !== 1 ? 's' : ''}` })
       }
 
       fetchClients()
     } catch (error) {
       console.error("Error deleting clients:", error)
-      toast.error("Ocurrió un error al eliminar los clientes")
+      sileo.error({ title: "Ocurrió un error al eliminar los clientes" })
     }
   }
 
@@ -291,14 +297,14 @@ export default function ClientsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Clientes</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold">Clientes</h1>
           <p className="text-muted-foreground mt-2">Administra tus clientes y contactos</p>
         </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button>
+            <Button className="w-full sm:w-auto">
               <Plus className="mr-2 h-4 w-4" />
               Agregar Cliente
             </Button>
@@ -319,7 +325,7 @@ export default function ClientsPage() {
                     onValueChange={(value) => {
                       // Clear email and phone when switching to COMPANY
                       if (value === "COMPANY") {
-                        setFormData({ ...formData, type: value, email: "", phone: "" })
+                        setFormData({ ...formData, type: value, email: null, phone: null })
                       } else {
                         setFormData({ ...formData, type: value })
                       }
@@ -359,9 +365,10 @@ export default function ClientsPage() {
                       <Input
                         id="email"
                         type="email"
-                        value={formData.email}
+                        value={formData.email || ""}
                         onChange={(e) => {
-                          setFormData({ ...formData, email: e.target.value })
+                          const value = e.target.value || null
+                          setFormData({ ...formData, email: value })
                           setValidationErrors({
                             ...validationErrors,
                             email: validateEmail(e.target.value)
@@ -370,7 +377,7 @@ export default function ClientsPage() {
                         onBlur={() => {
                           setValidationErrors({
                             ...validationErrors,
-                            email: validateEmail(formData.email)
+                            email: validateEmail(formData.email || "")
                           })
                         }}
                         className={validationErrors.email ? "border-destructive" : ""}
@@ -381,9 +388,10 @@ export default function ClientsPage() {
                       <Label htmlFor="phone">Teléfono</Label>
                       <Input
                         id="phone"
-                        value={formData.phone}
+                        value={formData.phone || ""}
                         onChange={(e) => {
-                          setFormData({ ...formData, phone: e.target.value })
+                          const value = e.target.value || null
+                          setFormData({ ...formData, phone: value })
                           setValidationErrors({ ...validationErrors, phone: "" })
                         }}
                         className={validationErrors.phone ? "border-destructive" : ""}
@@ -432,15 +440,15 @@ export default function ClientsPage() {
       ) : !error && !isLoading && (
         <>
           {/* Search and Filter UI */}
-          <div className="flex gap-4">
+          <div className="flex flex-col sm:flex-row gap-3 sm:gap-4">
             <Input
               placeholder="Buscar por nombre..."
               value={searchTerm}
               onChange={(e) => handleSearchChange(e.target.value)}
-              className="max-w-sm"
+              className="w-full sm:max-w-sm"
             />
             <Select value={typeFilter} onValueChange={handleTypeFilterChange}>
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger className="w-full sm:w-[180px]">
                 <SelectValue placeholder="Filtrar por tipo" />
               </SelectTrigger>
               <SelectContent>
@@ -457,6 +465,7 @@ export default function ClientsPage() {
                   handleSearchChange("")
                   handleTypeFilterChange("ALL")
                 }}
+                className="w-full sm:w-auto"
               >
                 Limpiar filtros
               </Button>
@@ -465,27 +474,32 @@ export default function ClientsPage() {
 
           {/* Bulk Actions Bar */}
           {selectedIds.size > 0 && (
-            <div className="flex items-center gap-4 p-4 bg-accent rounded-md border">
-              <span className="text-sm font-medium">{selectedIds.size} seleccionado{selectedIds.size !== 1 ? 's' : ''}</span>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => setIsBulkDeleteDialogOpen(true)}
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Eliminar seleccionados
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setSelectedIds(new Set())}
-              >
-                Cancelar
-              </Button>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 p-4 bg-accent rounded-md border">
+              <span className="text-sm font-medium text-center sm:text-left">{selectedIds.size} seleccionado{selectedIds.size !== 1 ? 's' : ''}</span>
+              <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setIsBulkDeleteDialogOpen(true)}
+                  className="w-full sm:w-auto"
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Eliminar seleccionados
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="w-full sm:w-auto"
+                >
+                  Cancelar
+                </Button>
+              </div>
             </div>
           )}
 
-          <div className="bg-card rounded-lg border">
+          {/* Desktop Table View */}
+          <div className="hidden md:block bg-card rounded-lg border">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -603,6 +617,110 @@ export default function ClientsPage() {
             />
           )}
         </div>
+
+          {/* Mobile Card View */}
+          <div className="md:hidden space-y-3">
+            {paginatedClients.length === 0 ? (
+              <Card className="p-6">
+                <p className="text-center text-muted-foreground">
+                  {filteredClients.length === 0 ? (
+                    "No se encontraron clientes que coincidan con los filtros"
+                  ) : (
+                    "No hay clientes en esta página"
+                  )}
+                </p>
+              </Card>
+            ) : (
+              paginatedClients.map((client) => (
+                <Card
+                  key={client.id}
+                  className="p-4 cursor-pointer hover:bg-muted/50 active:bg-muted"
+                  onClick={() => router.push(`/dashboard/clients/${client.id}`)}
+                >
+                  <div className="space-y-3">
+                    {/* Header with checkbox and name */}
+                    <div className="flex items-start gap-3">
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedIds.has(client.id)}
+                          onChange={(e) => {
+                            const newSet = new Set(selectedIds)
+                            if (e.target.checked) {
+                              newSet.add(client.id)
+                            } else {
+                              newSet.delete(client.id)
+                            }
+                            setSelectedIds(newSet)
+                          }}
+                          aria-label={`Seleccionar ${client.name}`}
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          {client.type === "COMPANY" ? (
+                            <Building2 className="h-4 w-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
+                          ) : (
+                            <User className="h-4 w-4 text-green-600 dark:text-green-400 flex-shrink-0" />
+                          )}
+                          <h3 className="font-semibold text-base truncate">{client.name}</h3>
+                        </div>
+                        <Badge variant={client.type === "COMPANY" ? "info" : "success"} className="text-xs">
+                          {client.type === "COMPANY" ? "Empresa" : "Persona Física"}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    {/* Stats */}
+                    <div className="grid grid-cols-3 gap-2 text-center pt-2 border-t">
+                      <div>
+                        <p className="text-xs text-muted-foreground">Contactos</p>
+                        <p className="text-sm font-semibold">{client.contacts.length}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Proyectos</p>
+                        <p className="text-sm font-semibold">{client._count.projects}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">Reportes</p>
+                        <p className="text-sm font-semibold">{client._count.monthlyReports}</p>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex items-center justify-end gap-2 pt-2 border-t">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          openDeleteDialog(client)
+                        }}
+                        title="Eliminar cliente"
+                        className="w-full sm:w-auto"
+                      >
+                        <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400 mr-2" />
+                        Eliminar
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              ))
+            )}
+          </div>
+
+          {/* Mobile Pagination */}
+          <div className="md:hidden">
+            {filteredClients.length > 0 && (
+              <Pagination
+                currentPage={currentPage}
+                totalPages={totalPages}
+                totalItems={filteredClients.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                onItemsPerPageChange={handleItemsPerPageChange}
+              />
+            )}
+          </div>
         </>
       )}
 

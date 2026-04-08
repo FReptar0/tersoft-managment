@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission } from "@/lib/permissions"
 import { generateGroupedReportPDF } from "@/lib/pdf-generator"
 import JSZip from "jszip"
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("reports", "download")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const body = await request.json()
@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
 
     // Group reports by client, month, and year
     const groupedReports = new Map<string, typeof reports>()
-    
+
     for (const report of reports) {
       const key = `${report.clientId}-${report.year}-${report.month}`
       if (!groupedReports.has(key)) {
@@ -80,7 +80,21 @@ export async function POST(request: NextRequest) {
       groupedReports.get(key)!.push(report)
     }
 
-    // Create a ZIP archive
+    // If only ONE client/month group, return single PDF directly (not ZIP)
+    if (groupedReports.size === 1) {
+      const [groupReports] = Array.from(groupedReports.values())
+      const { buffer, fileName } = await generateGroupedReportPDF(groupReports)
+
+      return new NextResponse(new Uint8Array(buffer), {
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="${fileName}"`,
+          "Content-Length": buffer.length.toString(),
+        },
+      })
+    }
+
+    // Multiple client/month groups: Create a ZIP archive
     const zip = new JSZip()
 
     // Generate PDFs for each group

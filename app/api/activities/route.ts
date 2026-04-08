@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission, getPermissionScope } from "@/lib/permissions"
+import { PermissionScope } from "@/lib/permissions"
 import { createActivitySchema } from "@/lib/validations"
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("activities", "create")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const body = await request.json()
 
@@ -23,7 +25,7 @@ export async function POST(request: NextRequest) {
 
     const { monthlyReportId, day, description, contactName, startTime, endTime, hours, status } = validation.data
 
-    // Verify report ownership - consultants can only add activities to their own reports
+    // Verify report ownership
     const report = await prisma.monthlyReport.findUnique({
       where: { id: monthlyReportId, deletedAt: null },
     })
@@ -35,7 +37,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    if (session.user.role === "CONSULTANT" && report.consultantId !== session.user.id) {
+    // OWN scope: can only add activities to own reports
+    const scope = getPermissionScope(session, "activities", "create")
+    if (scope === PermissionScope.OWN && report.consultantId !== session.user.id) {
       return NextResponse.json(
         { error: "You don't have permission to add activities to this report" },
         { status: 403 }

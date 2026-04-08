@@ -1,27 +1,39 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission } from "@/lib/permissions"
+import { areProjectDatesLocked } from "@/lib/project-validation"
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("projects", "view")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id } = await params
 
-    const project = await prisma.project.findUnique({
-      where: { id },
+    const whereClause: any = { id, deletedAt: null }
+
+    // If client role, ensure they can only access their own projects
+    if (session.user.isClientRole) {
+      whereClause.clientId = session.user.clientId
+    }
+
+    const project = await prisma.project.findFirst({
+      where: whereClause,
       include: {
         client: {
           include: {
             contacts: true,
           },
         },
+        responsible: {
+          select: { id: true, name: true, email: true }
+        }
       },
     })
 
@@ -44,14 +56,41 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("projects", "edit")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { id } = await params
     const body = await request.json()
-    const { clientId, name, description } = body
+    const { clientId, name, description, startDate, endDate, realFinishDate, status, type, responsibleId } = body
+
+    // Get current project to check lock status
+    const currentProject = await prisma.project.findUnique({
+      where: { id },
+      select: { type: true, status: true }
+    })
+
+    if (!currentProject) {
+      return NextResponse.json({ error: "Proyecto no encontrado" }, { status: 404 })
+    }
+
+    // Check if trying to modify dates
+    const isModifyingDates =
+      startDate !== undefined ||
+      endDate !== undefined ||
+      realFinishDate !== undefined
+
+    if (isModifyingDates && areProjectDatesLocked(currentProject)) {
+      return NextResponse.json(
+        {
+          error: "No se pueden modificar las fechas: El proyecto está publicado y bloqueado",
+          projectType: currentProject.type,
+          projectStatus: currentProject.status
+        },
+        { status: 403 }
+      )
+    }
 
     const project = await prisma.project.update({
       where: { id },
@@ -59,9 +98,18 @@ export async function PUT(
         clientId,
         name,
         description: description || null,
+        ...(startDate !== undefined && { startDate: startDate ? new Date(startDate) : null }),
+        ...(endDate !== undefined && { endDate: endDate ? new Date(endDate) : null }),
+        ...(realFinishDate !== undefined && { realFinishDate: realFinishDate ? new Date(realFinishDate) : null }),
+        ...(status !== undefined && { status }),
+        ...(type !== undefined && { type }),
+        ...(responsibleId !== undefined && { responsibleId }),
       },
       include: {
         client: true,
+        responsible: {
+          select: { id: true, name: true, email: true }
+        }
       },
     })
 
@@ -80,9 +128,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("projects", "delete")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { id } = await params

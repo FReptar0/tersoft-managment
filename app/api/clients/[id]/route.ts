@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission } from "@/lib/permissions"
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("clients", "view")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { id } = await params
@@ -17,7 +17,9 @@ export async function GET(
     const client = await prisma.client.findUnique({
       where: { id },
       include: {
-        contacts: true,
+        contacts: {
+          where: { deletedAt: null },
+        },
         projects: true,
       },
     })
@@ -41,9 +43,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("clients", "edit")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { id } = await params
@@ -58,7 +60,9 @@ export async function PUT(
         type,
       },
       include: {
-        contacts: true,
+        contacts: {
+          where: { deletedAt: null },
+        },
       },
     })
 
@@ -78,7 +82,9 @@ export async function PUT(
     const updatedClient = await prisma.client.findUnique({
       where: { id },
       include: {
-        contacts: true,
+        contacts: {
+          where: { deletedAt: null },
+        },
       },
     })
 
@@ -97,9 +103,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("clients", "delete")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
     const { id } = await params

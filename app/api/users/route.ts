@@ -1,41 +1,44 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission, canManageUser } from "@/lib/permissions"
 import bcrypt from "bcryptjs"
 import { sendWelcomeEmail, generateTemporaryPassword } from "@/lib/email-service"
-import { UserRole } from "@prisma/client"
 import { createUserSchema } from "@/lib/validations"
 
 export async function GET() {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("users", "view")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
-    // Only SUPERADMIN, ADMIN and SUPERVISOR can view users
-    if (session.user.role !== "SUPERADMIN" && session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 })
-    }
+    const currentUserLevel = session.user.roleLevel || 0
 
-    // Build where clause based on role
-    // SUPERADMIN can see all users including other SUPERADMIN
-    // ADMIN can see all users except SUPERADMIN
-    // SUPERVISOR can only see CONSULTANT users
-    // Filter out soft-deleted users
-    const whereClause = session.user.role === "SUPERADMIN"
-      ? { deletedAt: null } // SUPERADMIN sees all non-deleted users
-      : session.user.role === "ADMIN"
-      ? { role: { not: UserRole.SUPERADMIN }, deletedAt: null } // ADMIN sees all except SUPERADMIN
-      : { role: UserRole.CONSULTANT, deletedAt: null } // SUPERVISOR only sees CONSULTANT
-
+    // Filter users: only show non-client users with lower role level
+    // Also exclude soft-deleted users
     const users = await prisma.user.findMany({
-      where: whereClause,
+      where: {
+        deletedAt: null,
+        dynamicRole: {
+          isClientRole: false,
+          level: { lt: currentUserLevel },
+        },
+      },
       select: {
         id: true,
         name: true,
         email: true,
         role: true,
+        roleId: true,
+        dynamicRole: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            level: true,
+          },
+        },
         canDeletePublishedReports: true,
         createdAt: true,
         _count: {
@@ -61,21 +64,14 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("users", "create")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
-
-    // Only SUPERADMIN, ADMIN and SUPERVISOR can create users
-    if (session.user.role !== "SUPERADMIN" && session.user.role !== "ADMIN" && session.user.role !== "SUPERVISOR") {
-      return NextResponse.json(
-        { error: "Only administrators and supervisors can create users" },
-        { status: 403 }
-      )
-    }
+    const { session } = authResult
 
     const body = await request.json()
-    const { mustChangePassword = true } = body
+    const { mustChangePassword = true, roleId: requestedRoleId } = body
 
     // Validate input with Zod
     const validation = createUserSchema.safeParse(body)
@@ -88,26 +84,41 @@ export async function POST(request: NextRequest) {
 
     const { name, email, role } = validation.data
 
-    // Role-based creation permissions
-    // SUPERADMIN can create any role including ADMIN
-    // ADMIN can create SUPERVISOR and CONSULTANT (not ADMIN or SUPERADMIN)
-    // SUPERVISOR can only create CONSULTANT
-    if (session.user.role === "SUPERVISOR") {
-      if (role !== "CONSULTANT") {
-        return NextResponse.json(
-          { error: "Supervisors can only create consultant users" },
-          { status: 403 }
-        )
+    // Determine the target role
+    let targetRole = null
+    if (requestedRoleId) {
+      // New system: roleId provided directly
+      targetRole = await prisma.role.findUnique({ where: { id: requestedRoleId } })
+    } else if (role) {
+      // Legacy: map enum to role slug
+      const slugMap: Record<string, string> = {
+        SUPERADMIN: "superadmin",
+        ADMIN: "admin",
+        SUPERVISOR: "supervisor",
+        CONSULTANT: "consultant",
+        CLIENT: "client",
       }
-    } else if (session.user.role === "ADMIN") {
-      if (role !== "SUPERVISOR" && role !== "CONSULTANT") {
-        return NextResponse.json(
-          { error: "Invalid role. Admins can only create supervisors and consultants" },
-          { status: 403 }
-        )
+      const slug = slugMap[role]
+      if (slug) {
+        targetRole = await prisma.role.findUnique({ where: { slug } })
       }
     }
-    // SUPERADMIN can create any role, no restrictions
+
+    if (!targetRole) {
+      return NextResponse.json(
+        { error: "Invalid role specified" },
+        { status: 400 }
+      )
+    }
+
+    // Level check: can only create users with lower level roles
+    const currentUserLevel = session.user.roleLevel || 0
+    if (!canManageUser(currentUserLevel, targetRole.level)) {
+      return NextResponse.json(
+        { error: "You cannot create a user with a role at or above your level" },
+        { status: 403 }
+      )
+    }
 
     // Check if email already exists (only among non-deleted users)
     const existingUser = await prisma.user.findFirst({
@@ -130,13 +141,14 @@ export async function POST(request: NextRequest) {
     // Hash password
     const hashedPassword = await bcrypt.hash(temporaryPassword, 10)
 
-    // Create user with mustChangePassword flag
+    // Create user with both legacy role and new roleId
     const user = await prisma.user.create({
       data: {
         name,
         email,
         password: hashedPassword,
-        role,
+        role: role || "CONSULTANT",
+        roleId: targetRole.id,
         mustChangePassword,
       },
       select: {
@@ -144,6 +156,14 @@ export async function POST(request: NextRequest) {
         name: true,
         email: true,
         role: true,
+        roleId: true,
+        dynamicRole: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+          },
+        },
         createdAt: true,
       },
     })
@@ -154,12 +174,11 @@ export async function POST(request: NextRequest) {
       name,
       email,
       temporaryPassword,
-      role,
+      roleName: targetRole.name,
     })
 
     if (!emailResult.success) {
       console.error("Failed to send welcome email:", emailResult.error)
-      // Don't fail user creation if email fails, but log it
     }
 
     return NextResponse.json(

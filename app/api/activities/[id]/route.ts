@@ -1,20 +1,21 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission, getPermissionScope } from "@/lib/permissions"
+import { PermissionScope } from "@/lib/permissions"
 
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("activities", "delete")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id } = await params
 
-    // Fetch activity with report to verify ownership
     const activity = await prisma.activity.findUnique({
       where: { id },
       include: {
@@ -26,8 +27,9 @@ export async function DELETE(
       return NextResponse.json({ error: "Activity not found" }, { status: 404 })
     }
 
-    // Verify ownership - consultants can only delete activities in their own reports
-    if (session.user.role === "CONSULTANT" && activity.monthlyReport.consultantId !== session.user.id) {
+    // OWN scope: can only delete activities in own reports
+    const scope = getPermissionScope(session, "activities", "delete")
+    if (scope === PermissionScope.OWN && activity.monthlyReport.consultantId !== session.user.id) {
       return NextResponse.json(
         { error: "You don't have permission to delete this activity" },
         { status: 403 }
@@ -75,16 +77,16 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("activities", "edit")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id } = await params
     const body = await request.json()
     const { day, description, contactName, startTime, endTime, hours, status } = body
 
-    // Fetch activity to verify ownership
     const existingActivity = await prisma.activity.findUnique({
       where: { id },
       include: {
@@ -96,8 +98,9 @@ export async function PUT(
       return NextResponse.json({ error: "Activity not found" }, { status: 404 })
     }
 
-    // Verify ownership - consultants can only update activities in their own reports
-    if (session.user.role === "CONSULTANT" && existingActivity.monthlyReport.consultantId !== session.user.id) {
+    // OWN scope: can only update activities in own reports
+    const scope = getPermissionScope(session, "activities", "edit")
+    if (scope === PermissionScope.OWN && existingActivity.monthlyReport.consultantId !== session.user.id) {
       return NextResponse.json(
         { error: "You don't have permission to update this activity" },
         { status: 403 }

@@ -1,5 +1,6 @@
 import jsPDF from "jspdf"
 import autoTable from "jspdf-autotable"
+import { htmlToText } from "html-to-text"
 
 type ReportData = {
   id: string
@@ -59,7 +60,7 @@ const COMPANY_INFO = {
   postalCode: "C.P. 03020",
   phone: "Tel. 5639 5440",
   delegation: "Del. Benito Juárez",
-  website: "www.tersoft.mx",
+  website: "www.tersoft.mx", // TODO: Update to www.nexwork.app when rebranding
 }
 
 export type GeneratedPDF = {
@@ -265,12 +266,15 @@ export async function generateReportPDF(report: ReportData): Promise<GeneratedPD
     doc.line(margin, yPos + 2, margin + 38, yPos + 2)
 
     yPos += 8
-    
-    // Observations text
+
+    // Observations text - Convert HTML to plain text
     doc.setTextColor(...COLORS.darkText)
     doc.setFontSize(9)
     doc.setFont("helvetica", "normal")
-    const obsLines = doc.splitTextToSize(report.observations, pageWidth - (margin * 2))
+    const plainTextObservations = htmlToText(report.observations, {
+      wordwrap: false,
+    })
+    const obsLines = doc.splitTextToSize(plainTextObservations.trim(), pageWidth - (margin * 2))
     doc.text(obsLines, margin, yPos)
   }
 
@@ -515,12 +519,15 @@ export async function generateGroupedReportPDF(reports: ReportData[]): Promise<G
       doc.line(margin, yPos + 2, margin + 38, yPos + 2)
 
       yPos += 8
-      
-      // Observations text
+
+      // Observations text - Convert HTML to plain text
       doc.setTextColor(...COLORS.darkText)
       doc.setFontSize(9)
       doc.setFont("helvetica", "normal")
-      const obsLines = doc.splitTextToSize(report.observations, pageWidth - (margin * 2))
+      const plainTextObservations = htmlToText(report.observations, {
+        wordwrap: false,
+      })
+      const obsLines = doc.splitTextToSize(plainTextObservations.trim(), pageWidth - (margin * 2))
       doc.text(obsLines, margin, yPos)
     }
 

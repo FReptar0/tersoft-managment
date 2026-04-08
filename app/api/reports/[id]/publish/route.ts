@@ -1,16 +1,18 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission, getPermissionScope } from "@/lib/permissions"
+import { PermissionScope } from "@/lib/permissions"
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("reports", "publish")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const { id: reportId } = await params
 
@@ -33,8 +35,9 @@ export async function POST(
       )
     }
 
-    // Verify ownership - consultants can only publish their own reports
-    if (session.user.role === "CONSULTANT" && report.consultantId !== session.user.id) {
+    // OWN scope: consultants can only publish their own reports
+    const publishScope = getPermissionScope(session, "reports", "publish")
+    if (publishScope === PermissionScope.OWN && report.consultantId !== session.user.id) {
       return NextResponse.json(
         { error: "You don't have permission to publish this report" },
         { status: 403 }

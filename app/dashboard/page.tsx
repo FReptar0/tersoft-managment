@@ -13,6 +13,11 @@ export default async function DashboardPage() {
     redirect("/login")
   }
 
+  // Redirect CLIENT users to their portal
+  if (session.user.isClientRole) {
+    redirect("/dashboard/client-portal")
+  }
+
   // Fetch real statistics from database
   const [clientsCount, projectsCount, reportsCount, consultantsCount] = await Promise.all([
     prisma.client.count({ where: { deletedAt: null } }),

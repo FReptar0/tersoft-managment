@@ -6,52 +6,31 @@ const prisma = new PrismaClient()
 async function main() {
   console.log('Starting database seed...')
 
-  // Ensure only ONE SUPERADMIN exists in the system
-  const existingSuperadmin = await prisma.user.findFirst({
+  // Create admin user for demo
+  const existingAdmin = await prisma.user.findFirst({
     where: {
-      role: 'SUPERADMIN',
+      email: 'admin@tersoft.mx',
       deletedAt: null,
     }
   })
 
-  if (existingSuperadmin) {
-    console.log(`SUPERADMIN already exists: ${existingSuperadmin.email}`)
-    console.log('✅ System has exactly one SUPERADMIN')
-  } else {
-    // Check if admin@tersoft.mx exists and upgrade to SUPERADMIN
-    const existingAdmin = await prisma.user.findFirst({
-      where: {
+  if (!existingAdmin) {
+    const adminPassword = await bcrypt.hash('admin123', 10)
+
+    const admin = await prisma.user.create({
+      data: {
+        name: 'Administrator',
         email: 'admin@tersoft.mx',
-        deletedAt: null,
+        password: adminPassword,
+        role: 'ADMIN',
+        mustChangePassword: false,
+        canDeletePublishedReports: true
       }
     })
 
-    if (existingAdmin) {
-      await prisma.user.update({
-        where: { id: existingAdmin.id },
-        data: {
-          role: 'SUPERADMIN',
-          canDeletePublishedReports: true // SUPERADMIN always has this permission
-        }
-      })
-      console.log('✅ Upgraded admin@tersoft.mx to SUPERADMIN role')
-    } else {
-      // Create the ONE SUPERADMIN user
-      const superadminPassword = await bcrypt.hash('admin123', 10)
-
-      const superadmin = await prisma.user.create({
-        data: {
-          name: 'Super Administrator',
-          email: 'admin@tersoft.mx',
-          password: superadminPassword,
-          role: 'SUPERADMIN',
-          mustChangePassword: false,
-          canDeletePublishedReports: true
-        }
-      })
-
-      console.log('✅ Created SUPERADMIN user:', superadmin.email)
-    }
+    console.log('✅ Created ADMIN user:', admin.email)
+  } else {
+    console.log(`ADMIN already exists: ${existingAdmin.email}`)
   }
 
   // Create a sample consultant user
@@ -277,7 +256,7 @@ async function main() {
 
   console.log('\n✅ Database seeded successfully!')
   console.log('\nDefault credentials:')
-  console.log('SUPERADMIN: admin@tersoft.mx / admin123 (ONLY ONE IN SYSTEM)')
+  console.log('ADMIN: admin@tersoft.mx / admin123')
   console.log('Supervisor: supervisor@tersoft.mx / supervisor123')
   console.log('Consultant: fernando@tersoft.mx / consultant123')
   console.log(`\n📊 Demo Data:`)

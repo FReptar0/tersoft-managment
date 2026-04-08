@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Plus, Eye, ChevronDown, ChevronRight, FileText, Trash2, FileCheck, RotateCcw, ArrowUpDown, ArrowUp, ArrowDown, Download } from "lucide-react"
+import { Plus, Eye, ChevronDown, ChevronRight, FileText, Trash2, FileCheck, RotateCcw, ArrowUpDown, ArrowUp, ArrowDown, Download, Search } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { LoadingSpinner } from "@/components/loading-spinner"
@@ -29,8 +29,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { toast } from "sonner"
-import { useSession } from "next-auth/react"
+import { sileo } from "sileo"
+import { usePermissions } from "@/lib/hooks/use-permissions"
 import { Pagination } from "@/components/pagination"
 import { useDebounce } from "@/lib/hooks/use-debounce"
 import { AdvancedFilterDialog, ActiveFilterBadges, type AdvancedFilters } from "@/components/reports/advanced-filter-dialog"
@@ -59,7 +59,7 @@ type Report = {
 
 export default function ReportsPage() {
   const router = useRouter()
-  const { data: session } = useSession()
+  const { can, scopeFor } = usePermissions()
   const [reports, setReports] = useState<Report[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -67,6 +67,7 @@ export default function ReportsPage() {
   const [expandedPeriods, setExpandedPeriods] = useState<Set<string>>(new Set())
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const [reportToDelete, setReportToDelete] = useState<Report | null>(null)
+  const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false)
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1)
@@ -86,6 +87,9 @@ export default function ReportsPage() {
   // Sorting state
   const [sortField, setSortField] = useState<string>("date")
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc")
+
+  // Status summary counts
+  const [statusCounts, setStatusCounts] = useState<{ total: number; drafts: number; published: number } | null>(null)
 
   // Debounce search term to avoid excessive API calls
   const debouncedSearch = useDebounce(searchTerm, 500)
@@ -123,6 +127,9 @@ export default function ReportsPage() {
       if (advancedFilters.clientIds && advancedFilters.clientIds.length > 0) {
         params.append("clientIds", advancedFilters.clientIds.join(","))
       }
+      if (advancedFilters.projectIds && advancedFilters.projectIds.length > 0) {
+        params.append("projectIds", advancedFilters.projectIds.join(","))
+      }
 
       const response = await fetch(`/api/reports?${params.toString()}`)
       if (!response.ok) {
@@ -133,6 +140,11 @@ export default function ReportsPage() {
       setReports(data.reports)
       setTotalCount(data.pagination.totalCount)
       setTotalPages(data.pagination.totalPages)
+
+      // Update status summary counts from API response
+      if (data.statusCounts) {
+        setStatusCounts(data.statusCounts)
+      }
 
       // Expand all periods by default
       const allPeriodKeys = new Set<string>()
@@ -187,6 +199,8 @@ export default function ReportsPage() {
       delete newFilters.consultantIds
     } else if (filterKey === "clientIds") {
       delete newFilters.clientIds
+    } else if (filterKey === "projectIds") {
+      delete newFilters.projectIds
     } else {
       delete newFilters[filterKey]
     }
@@ -257,31 +271,26 @@ export default function ReportsPage() {
 
       if (!response.ok) {
         const error = await response.json()
-        toast.error(error.error || "Error al eliminar el reporte")
+        sileo.error({ title: error.error || "Error al eliminar el reporte" })
         return
       }
 
-      toast.success("Reporte eliminado exitosamente")
+      sileo.success({ title: "Reporte eliminado exitosamente" })
       setIsDeleteDialogOpen(false)
       setReportToDelete(null)
       fetchReports()
     } catch (error) {
       console.error("Error deleting report:", error)
-      toast.error("Ocurrió un error al eliminar el reporte")
+      sileo.error({ title: "Ocurrió un error al eliminar el reporte" })
     }
   }
 
   const canDeleteReport = (report: Report) => {
-    // SUPERADMIN and ADMIN can always delete any report
-    if (session?.user?.role === "SUPERADMIN" || session?.user?.role === "ADMIN") {
-      return true
-    }
-    // SUPERVISOR can delete draft reports always, published reports need permission (checked by API)
-    if (session?.user?.role === "SUPERVISOR") {
-      return true // API will enforce the permission check for published reports
-    }
-    // Consultants can only delete their own draft reports
-    return session?.user?.role === "CONSULTANT" && report.status === "DRAFT"
+    if (!can("reports", "delete")) return false
+    // ALL scope can delete any report (API enforces published report permission)
+    if (scopeFor("reports", "delete") === "ALL") return true
+    // OWN scope can only delete drafts (API enforces ownership)
+    return report.status === "DRAFT"
   }
 
   // Sorting
@@ -364,6 +373,12 @@ export default function ReportsPage() {
   const handleBulkAction = async (action: "publish" | "unpublish" | "delete" | "download") => {
     if (selectedReportIds.size === 0) return
 
+    // Show confirmation dialog for delete action
+    if (action === "delete") {
+      setIsBulkDeleteDialogOpen(true)
+      return
+    }
+
     const actionLabels = {
       publish: "publicar",
       unpublish: "despublicar",
@@ -389,17 +404,51 @@ export default function ReportsPage() {
 
       if (!response.ok) {
         const error = await response.json()
-        toast.error(error.error || `Error al ${actionLabels[action]} reportes`)
+        sileo.error({ title: error.error || `Error al ${actionLabels[action]} reportes` })
         return
       }
 
       const result = await response.json()
-      toast.success(result.message)
+      sileo.success({ title: result.message })
       setSelectedReportIds(new Set())
       fetchReports()
     } catch (error) {
       console.error(`Error performing bulk ${action}:`, error)
-      toast.error(`Ocurrió un error al ${actionLabels[action]} reportes`)
+      sileo.error({ title: `Ocurrió un error al ${actionLabels[action]} reportes` })
+    } finally {
+      setIsBulkActionInProgress(false)
+    }
+  }
+
+  const confirmBulkDelete = async () => {
+    if (selectedReportIds.size === 0) return
+
+    setIsBulkActionInProgress(true)
+    setIsBulkDeleteDialogOpen(false)
+
+    try {
+      const response = await fetch("/api/reports/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reportIds: Array.from(selectedReportIds),
+          action: "delete",
+        }),
+      })
+
+      if (!response.ok) {
+        const error = await response.json()
+        sileo.error({ title: error.error || "Error al eliminar reportes" })
+        return
+      }
+
+      const result = await response.json()
+      sileo.success({ title: result.message })
+      setSelectedReportIds(new Set())
+      fetchReports()
+    } catch (error) {
+      console.error("Error performing bulk delete:", error)
+      sileo.error({ title: "Ocurrió un error al eliminar reportes" })
     } finally {
       setIsBulkActionInProgress(false)
     }
@@ -418,19 +467,18 @@ export default function ReportsPage() {
       const draftReports = reportIds.length - reportsToDownload.length
 
       if (reportsToDownload.length === 0) {
-        toast.error('Solo se pueden descargar reportes publicados')
+        sileo.error({ title: 'Solo se pueden descargar reportes publicados' })
         setIsBulkActionInProgress(false)
         return
       }
 
       if (draftReports > 0) {
-        toast.warning(`${draftReports} reporte${draftReports > 1 ? 's no publicados fueron' : ' no publicado fue'} omitido${draftReports > 1 ? 's' : ''}`)
+        sileo.warning({ title: `${draftReports} reporte${draftReports > 1 ? 's no publicados fueron' : ' no publicado fue'} omitido${draftReports > 1 ? 's' : ''}` })
       }
 
       const reportCount = reportsToDownload.length
-      toast.info(`Generando archivo ZIP con ${reportCount} reporte${reportCount > 1 ? 's' : ''}...`)
 
-      // Download all reports as a single ZIP file
+      // Download reports (single PDF or ZIP depending on client/month groups)
       const response = await fetch('/api/reports/bulk/download', {
         method: 'POST',
         headers: {
@@ -446,28 +494,39 @@ export default function ReportsPage() {
         throw new Error(error.error || 'Error al generar la descarga')
       }
 
-      // Download the ZIP file
+      // Check if response is PDF or ZIP based on Content-Type
+      const contentType = response.headers.get('Content-Type')
+      const isPDF = contentType === 'application/pdf'
+
+      // Show appropriate loading message
+      if (isPDF) {
+        sileo.info({ title: `Generando PDF combinado con ${reportCount} reporte${reportCount > 1 ? 's' : ''}...` })
+      } else {
+        sileo.info({ title: `Generando archivo ZIP...` })
+      }
+
+      // Download the file (PDF or ZIP)
       const blob = await response.blob()
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      
+
       // Get filename from Content-Disposition header
       const contentDisposition = response.headers.get('Content-Disposition')
       const filenameMatch = contentDisposition?.match(/filename="(.+)"/)
-      const filename = filenameMatch ? filenameMatch[1] : 'reportes.zip'
-      
+      const filename = filenameMatch ? filenameMatch[1] : (isPDF ? 'reporte.pdf' : 'reportes.zip')
+
       a.download = filename
       document.body.appendChild(a)
       a.click()
       window.URL.revokeObjectURL(url)
       document.body.removeChild(a)
 
-      toast.success(`${reportCount} reporte${reportCount > 1 ? 's descargados' : ' descargado'} exitosamente`)
+      sileo.success({ title: `${reportCount} reporte${reportCount > 1 ? 's descargados' : ' descargado'} exitosamente` })
       setSelectedReportIds(new Set())
     } catch (error) {
       console.error('Error downloading reports:', error)
-      toast.error('Ocurrió un error al descargar los reportes')
+      sileo.error({ title: 'Ocurrió un error al descargar los reportes' })
     } finally {
       setIsBulkActionInProgress(false)
     }
@@ -478,7 +537,7 @@ export default function ReportsPage() {
       // Check if report is published
       const report = reports.find(r => r.id === reportId)
       if (report && report.status !== "PUBLISHED") {
-        toast.error('Solo se pueden descargar reportes publicados')
+        sileo.error({ title: 'Solo se pueden descargar reportes publicados' })
         return
       }
 
@@ -499,31 +558,70 @@ export default function ReportsPage() {
         window.URL.revokeObjectURL(url)
         document.body.removeChild(a)
 
-        toast.success('Reporte descargado exitosamente')
+        sileo.success({ title: 'Reporte descargado exitosamente' })
       } else {
         const error = await response.json()
-        toast.error(error.error || 'Error al descargar el reporte')
+        sileo.error({ title: error.error || 'Error al descargar el reporte' })
       }
     } catch (error) {
       console.error('Error downloading report:', error)
-      toast.error('Ocurrió un error al descargar el reporte')
+      sileo.error({ title: 'Ocurrió un error al descargar el reporte' })
     }
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Reportes Mensuales</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold">Reportes Mensuales</h1>
           <p className="text-muted-foreground mt-2">Crear y administrar reportes de actividades</p>
         </div>
-        <Link href="/dashboard/reports/new">
-          <Button>
+        <Link href="/dashboard/reports/new" className="w-full sm:w-auto">
+          <Button className="w-full sm:w-auto">
             <Plus className="mr-2 h-4 w-4" />
             Nuevo Reporte
           </Button>
         </Link>
       </div>
+
+      {/* Quick Status Summary Cards */}
+      {statusCounts && (
+        <div className="grid grid-cols-3 gap-3">
+          <button
+            onClick={() => setAdvancedFilters({ ...advancedFilters, status: "ALL" })}
+            className={`p-3 rounded-lg border text-left transition-all ${
+              advancedFilters.status === "ALL"
+                ? "border-primary bg-primary/5 shadow-sm"
+                : "border-border hover:border-muted-foreground hover:bg-accent/50"
+            }`}
+          >
+            <div className="text-2xl font-bold">{statusCounts.total}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">Total de reportes</div>
+          </button>
+          <button
+            onClick={() => setAdvancedFilters({ ...advancedFilters, status: "DRAFT" })}
+            className={`p-3 rounded-lg border text-left transition-all ${
+              advancedFilters.status === "DRAFT"
+                ? "border-amber-500 bg-amber-50 dark:bg-amber-900/20 shadow-sm"
+                : "border-border hover:border-amber-400 hover:bg-amber-50/50 dark:hover:bg-amber-900/10"
+            }`}
+          >
+            <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">{statusCounts.drafts}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">Borradores pendientes</div>
+          </button>
+          <button
+            onClick={() => setAdvancedFilters({ ...advancedFilters, status: "PUBLISHED" })}
+            className={`p-3 rounded-lg border text-left transition-all ${
+              advancedFilters.status === "PUBLISHED"
+                ? "border-green-500 bg-green-50 dark:bg-green-900/20 shadow-sm"
+                : "border-border hover:border-green-400 hover:bg-green-50/50 dark:hover:bg-green-900/10"
+            }`}
+          >
+            <div className="text-2xl font-bold text-green-600 dark:text-green-400">{statusCounts.published}</div>
+            <div className="text-xs text-muted-foreground mt-0.5">Publicados</div>
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="text-center py-12">
@@ -536,15 +634,56 @@ export default function ReportsPage() {
 
       {!error && !isLoading && (
         <>
-          {/* Search and Filter UI */}
-          <div className="space-y-4 mb-6">
-            <div className="flex flex-col sm:flex-row gap-4">
-              <Input
-                placeholder="Buscar por cliente, proyecto o consultor..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="sm:max-w-sm"
-              />
+          {/* Search, Status Tabs and Filter UI */}
+          <div className="space-y-3 mb-6">
+            {/* Status Quick Tabs */}
+            <div className="flex gap-1 bg-muted p-1 rounded-lg w-full sm:w-auto sm:inline-flex">
+              {[
+                { value: "ALL", label: "Todos" },
+                { value: "DRAFT", label: "Borradores" },
+                { value: "PUBLISHED", label: "Publicados" },
+              ].map((tab) => (
+                <button
+                  key={tab.value}
+                  onClick={() => {
+                    setAdvancedFilters({ ...advancedFilters, status: tab.value })
+                    setCurrentPage(1)
+                  }}
+                  className={`flex items-center gap-1.5 px-4 py-1.5 rounded-md text-sm font-medium transition-all flex-1 sm:flex-none justify-center ${
+                    advancedFilters.status === tab.value
+                      ? "bg-background shadow-sm text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {tab.label}
+                  {statusCounts && (
+                    <span className={`text-xs rounded-full px-1.5 py-0.5 font-normal ${
+                      advancedFilters.status === tab.value
+                        ? tab.value === "DRAFT"
+                          ? "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400"
+                          : tab.value === "PUBLISHED"
+                          ? "bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400"
+                          : "bg-muted text-muted-foreground"
+                        : "bg-background/60 text-muted-foreground"
+                    }`}>
+                      {tab.value === "ALL" ? statusCounts.total : tab.value === "DRAFT" ? statusCounts.drafts : statusCounts.published}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            {/* Search and Advanced Filters */}
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="relative flex-1 sm:max-w-sm">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                <Input
+                  placeholder="Buscar por cliente, proyecto o consultor..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-9"
+                />
+              </div>
               <div className="flex gap-2">
                 <AdvancedFilterDialog
                   filters={advancedFilters}
@@ -572,8 +711,8 @@ export default function ReportsPage() {
 
           {/* Bulk Actions Toolbar */}
           {selectedReportIds.size > 0 && (
-            <Card className="border-l-4 border-l-blue-500 dark:border-l-blue-400 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/30 dark:to-indigo-950/30 shadow-md">
-              <CardContent className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 py-4">
+            <Card className="border-l-4 border-l-primary bg-muted/50 shadow-sm">
+              <CardContent className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 p-3 sm:py-4">
                 <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
                   <div className="flex items-center gap-2">
                     <div className="p-2 bg-blue-100 dark:bg-blue-900/50 rounded-md">
@@ -618,7 +757,7 @@ export default function ReportsPage() {
                     <Download className="h-4 w-4 mr-2" />
                     Descargar
                   </Button>
-                  {(session?.user?.role === "ADMIN" || session?.user?.role === "SUPERVISOR") && (
+                  {can("reports", "unpublish") && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -731,45 +870,93 @@ export default function ReportsPage() {
                       const allPeriodSelected = periodReportIds.every(id => selectedReportIds.has(id))
                       
                       return (
-                        <Card key={periodKey} className="transition-all duration-200 hover:shadow-lg border-l-4 border-l-blue-500 dark:border-l-blue-400">
-                          <CardHeader className="hover:bg-accent/50 transition-all duration-200">
-                            <CardTitle className="text-lg flex items-center justify-between">
-                              <div className="flex items-center gap-3">
-                                <Checkbox
-                                  checked={periodReportIds.length > 0 && allPeriodSelected}
-                                  onChange={() => toggleSelectPeriodReports(periodReports)}
-                                  onClick={(e) => e.stopPropagation()}
-                                  aria-label={`Seleccionar todos los reportes de ${label}`}
-                                />
-                                <div 
-                                  className="flex items-center gap-3 cursor-pointer flex-1"
-                                  onClick={() => togglePeriod(periodKey)}
-                                >
-                                  <div className="p-1.5 rounded-md bg-blue-50 dark:bg-blue-900/30">
-                                    {expandedPeriods.has(periodKey) ? (
-                                      <ChevronDown className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                                    ) : (
-                                      <ChevronRight className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                                    )}
+                        <Card key={periodKey} className="transition-all duration-200 hover:shadow-md">
+                          <CardHeader className="hover:bg-accent/50 transition-all duration-200 p-3 sm:p-6">
+                            <CardTitle className="text-base sm:text-lg">
+                              {/* Desktop Layout */}
+                              <div className="hidden sm:flex items-center justify-between">
+                                <div className="flex items-center gap-3">
+                                  <Checkbox
+                                    checked={periodReportIds.length > 0 && allPeriodSelected}
+                                    onChange={() => toggleSelectPeriodReports(periodReports)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    aria-label={`Seleccionar todos los reportes de ${label}`}
+                                  />
+                                  <div
+                                    className="flex items-center gap-3 cursor-pointer flex-1"
+                                    onClick={() => togglePeriod(periodKey)}
+                                  >
+                                    <div className="p-1.5 rounded-md bg-primary/10">
+                                      {expandedPeriods.has(periodKey) ? (
+                                        <ChevronDown className="h-5 w-5" />
+                                      ) : (
+                                        <ChevronRight className="h-5 w-5" />
+                                      )}
+                                    </div>
+                                    <span className="font-semibold">{label}</span>
                                   </div>
-                                  <span className="font-semibold">{label}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      handleBulkDownload(periodReportIds)
+                                    }}
+                                    title="Descargar reportes del mes"
+                                  >
+                                    <Download className="h-4 w-4" />
+                                  </Button>
+                                  <Badge variant="info" className="px-3 py-1">
+                                    {periodReports.length} reporte{periodReports.length !== 1 ? 's' : ''}
+                                  </Badge>
                                 </div>
                               </div>
-                              <div className="flex items-center gap-2">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    handleBulkDownload(periodReportIds)
-                                  }}
-                                  title="Descargar reportes del mes"
-                                >
-                                  <Download className="h-4 w-4" />
-                                </Button>
-                                <Badge variant="info" className="px-3 py-1">
-                                  {periodReports.length} reporte{periodReports.length !== 1 ? 's' : ''}
-                                </Badge>
+
+                              {/* Mobile Layout */}
+                              <div className="sm:hidden space-y-3">
+                                <div className="flex items-center justify-between">
+                                  <div
+                                    className="flex items-center gap-2 cursor-pointer flex-1"
+                                    onClick={() => togglePeriod(periodKey)}
+                                  >
+                                    <div className="p-1 rounded-md bg-primary/10">
+                                      {expandedPeriods.has(periodKey) ? (
+                                        <ChevronDown className="h-5 w-5" />
+                                      ) : (
+                                        <ChevronRight className="h-5 w-5" />
+                                      )}
+                                    </div>
+                                    <span className="font-semibold">{label}</span>
+                                  </div>
+                                  <Badge variant="info" className="px-2 py-1 text-xs">
+                                    {periodReports.length} reporte{periodReports.length !== 1 ? 's' : ''}
+                                  </Badge>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Checkbox
+                                    checked={periodReportIds.length > 0 && allPeriodSelected}
+                                    onChange={() => toggleSelectPeriodReports(periodReports)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    aria-label={`Seleccionar todos los reportes de ${label}`}
+                                  />
+                                  <span className="text-xs text-muted-foreground">Seleccionar todos</span>
+                                  <div className="flex-1" />
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      handleBulkDownload(periodReportIds)
+                                    }}
+                                    title="Descargar reportes del mes"
+                                    className="h-8"
+                                  >
+                                    <Download className="h-4 w-4 mr-1" />
+                                    Descargar
+                                  </Button>
+                                </div>
                               </div>
                             </CardTitle>
                           </CardHeader>
@@ -853,20 +1040,20 @@ export default function ReportsPage() {
                             {/* Mobile Card View */}
                             <div className="md:hidden space-y-3">
                               {periodReports.map((report) => (
-                                <Card 
-                                  key={report.id} 
-                                  className="border-l-4 border-l-blue-400 transition-all hover:shadow-lg hover:border-l-blue-600 overflow-hidden cursor-pointer"
-                                  onClick={() => router.push(`/dashboard/reports/${report.id}`)}
+                                <Card
+                                  key={report.id}
+                                  className="transition-all hover:shadow-md overflow-hidden"
                                 >
-                                  <CardContent className="p-4">
-                                      <div className="flex items-start justify-between mb-4">
+                                  <CardContent className="p-0">
+                                    {/* Header Section */}
+                                    <div className="flex items-center justify-between p-3 bg-muted/30 border-b">
                                       <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                                         <Checkbox
                                           checked={selectedReportIds.has(report.id)}
                                           onChange={() => toggleReportSelection(report.id)}
                                           aria-label={`Seleccionar reporte de ${report.client.name}`}
                                         />
-                                        <Badge role="status" variant={report.status === "PUBLISHED" ? "success" : "warning"} className="shadow-sm">
+                                        <Badge variant={report.status === "PUBLISHED" ? "success" : "warning"}>
                                           {report.status === "PUBLISHED" ? (
                                             <>
                                               <FileCheck className="h-3 w-3 mr-1" />
@@ -881,50 +1068,60 @@ export default function ReportsPage() {
                                         <Button
                                           variant="ghost"
                                           size="sm"
-                                          className="h-8 w-8 p-0"
+                                          className="h-8 w-8 p-0 hover:bg-green-100 dark:hover:bg-green-900/20"
                                           onClick={() => handleDownloadSingleReport(report.id)}
                                           aria-label="Descargar reporte"
                                           title="Descargar reporte"
                                         >
-                                          <Download className="h-4 w-4 text-green-600 dark:text-green-400" />
+                                          <Download className="h-4 w-4" />
                                         </Button>
                                         {canDeleteReport(report) && (
                                           <Button
                                             variant="ghost"
                                             size="sm"
-                                            className="h-8 w-8 p-0"
+                                            className="h-8 w-8 p-0 hover:bg-red-100 dark:hover:bg-red-900/20"
                                             onClick={() => openDeleteDialog(report)}
                                             aria-label="Eliminar reporte"
                                             title="Eliminar reporte"
                                           >
-                                            <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                                            <Trash2 className="h-4 w-4" />
                                           </Button>
                                         )}
                                       </div>
                                     </div>
-                                    <div className="space-y-3">
-                                      <div className="bg-gradient-to-r from-blue-50/50 to-transparent dark:from-blue-950/20 p-3 rounded-md border border-blue-100 dark:border-blue-900/30">
-                                        <div className="text-xs text-blue-600 dark:text-blue-400 font-medium mb-1">Cliente</div>
-                                        <div className="font-semibold text-sm">{report.client.name}</div>
+
+                                    {/* Content Section - Clickable */}
+                                    <div
+                                      className="p-4 space-y-3 cursor-pointer active:bg-muted/50"
+                                      onClick={() => router.push(`/dashboard/reports/${report.id}`)}
+                                    >
+                                      {/* Client */}
+                                      <div>
+                                        <div className="text-xs text-muted-foreground mb-1">Cliente</div>
+                                        <div className="font-semibold text-base">{report.client.name}</div>
                                       </div>
+
+                                      {/* Project and Consultant */}
                                       <div className="grid grid-cols-2 gap-3">
-                                        <div className="bg-slate-50 dark:bg-slate-900/30 p-2.5 rounded-md">
+                                        <div>
                                           <div className="text-xs text-muted-foreground mb-1">Proyecto</div>
-                                          <div className="font-medium text-sm line-clamp-1">{report.project.name}</div>
+                                          <div className="font-medium text-sm truncate">{report.project.name}</div>
                                         </div>
-                                        <div className="bg-slate-50 dark:bg-slate-900/30 p-2.5 rounded-md">
+                                        <div>
                                           <div className="text-xs text-muted-foreground mb-1">Consultor</div>
-                                          <div className="font-medium text-sm line-clamp-1">{report.consultant.name}</div>
+                                          <div className="font-medium text-sm truncate">{report.consultant.name}</div>
                                         </div>
                                       </div>
-                                      <div className="flex gap-3 pt-2 border-t border-dashed">
-                                        <div className="flex-1 text-center p-2 bg-green-50 dark:bg-green-950/20 rounded-md border border-green-200 dark:border-green-900/30">
-                                          <div className="text-xs text-green-600 dark:text-green-400 mb-0.5">Actividades</div>
-                                          <div className="font-bold text-lg text-green-700 dark:text-green-300">{report._count.activities}</div>
+
+                                      {/* Stats */}
+                                      <div className="flex gap-3 pt-3 border-t">
+                                        <div className="flex-1">
+                                          <div className="text-xs text-muted-foreground mb-1">Actividades</div>
+                                          <div className="font-bold text-2xl">{report._count.activities}</div>
                                         </div>
-                                        <div className="flex-1 text-center p-2 bg-purple-50 dark:bg-purple-950/20 rounded-md border border-purple-200 dark:border-purple-900/30">
-                                          <div className="text-xs text-purple-600 dark:text-purple-400 mb-0.5">Horas</div>
-                                          <div className="font-bold text-lg text-purple-700 dark:text-purple-300">{report.totalHours.toFixed(2)}</div>
+                                        <div className="flex-1">
+                                          <div className="text-xs text-muted-foreground mb-1">Horas</div>
+                                          <div className="font-bold text-2xl">{report.totalHours.toFixed(2)}</div>
                                         </div>
                                       </div>
                                     </div>
@@ -984,6 +1181,47 @@ export default function ReportsPage() {
             </Button>
             <Button variant="destructive" onClick={handleDeleteReport}>
               Eliminar Permanentemente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Delete Confirmation Dialog */}
+      <Dialog open={isBulkDeleteDialogOpen} onOpenChange={setIsBulkDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Eliminar Reportes Seleccionados</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que deseas eliminar {selectedReportIds.size} reporte{selectedReportIds.size !== 1 ? 's' : ''}? Esta acción no se puede deshacer.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <div className="bg-destructive/10 border border-destructive/20 rounded-md p-4">
+              <div className="flex items-start gap-3">
+                <Trash2 className="h-5 w-5 text-destructive flex-shrink-0 mt-0.5" />
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold text-destructive">Advertencia</p>
+                  <p className="text-sm text-muted-foreground">
+                    Se eliminarán permanentemente <strong>{selectedReportIds.size}</strong> reporte{selectedReportIds.size !== 1 ? 's' : ''} junto con todas sus actividades asociadas.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setIsBulkDeleteDialogOpen(false)}
+              disabled={isBulkActionInProgress}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmBulkDelete}
+              disabled={isBulkActionInProgress}
+            >
+              {isBulkActionInProgress ? "Eliminando..." : "Eliminar Permanentemente"}
             </Button>
           </DialogFooter>
         </DialogContent>

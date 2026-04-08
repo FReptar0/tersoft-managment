@@ -58,3 +58,6 @@ prisma/seed.prod.ts
 
 # OS files
 Thumbs.db
+
+# Private files (logs, exports, sensitive data)
+.private/

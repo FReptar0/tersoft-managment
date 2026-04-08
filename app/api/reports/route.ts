@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
-import { auth } from "@/lib/auth"
+import { requirePermission, getPermissionScope } from "@/lib/permissions"
+import { PermissionScope } from "@/lib/permissions"
 import { createReportSchema } from "@/lib/validations"
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("reports", "view")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     // Extract query parameters
     const { searchParams } = new URL(request.url)
@@ -60,16 +62,19 @@ export async function GET(request: NextRequest) {
       dateFilters.push({ month: { lte: endMonth } })
     }
 
-    // Build where clause
-    const where: any = {
+    // Determine scope-based filtering
+    const viewScope = getPermissionScope(session, "reports", "view")
+
+    // Build base where clause (without status filter, for counting per-status)
+    const baseWhere: any = {
       deletedAt: null,
-      // Filter based on role - consultants can only see their own reports
-      ...(session.user.role === "CONSULTANT" && {
+      // OWN scope for consultants: only see their own reports
+      ...(viewScope === PermissionScope.OWN && !session.user.isClientRole && {
         consultantId: session.user.id,
       }),
-      // Status filter
-      ...(status !== "ALL" && {
-        status: status,
+      // Client role: only see reports for their client
+      ...(session.user.isClientRole && {
+        clientId: session.user.clientId,
       }),
       // Date range filters
       ...(dateFilters.length > 0 && {
@@ -124,8 +129,18 @@ export async function GET(request: NextRequest) {
       }),
     }
 
-    // Get total count for pagination
-    const totalCount = await prisma.monthlyReport.count({ where })
+    // Build filtered where clause (with status filter applied)
+    const where: any = {
+      ...baseWhere,
+      ...(status !== "ALL" && { status }),
+    }
+
+    // Get total count for pagination and per-status counts in parallel
+    const [totalCount, draftCount, publishedCount] = await Promise.all([
+      prisma.monthlyReport.count({ where }),
+      prisma.monthlyReport.count({ where: { ...baseWhere, status: "DRAFT" } }),
+      prisma.monthlyReport.count({ where: { ...baseWhere, status: "PUBLISHED" } }),
+    ])
 
     // Build orderBy clause based on sortField
     let orderBy: any = [
@@ -208,6 +223,11 @@ export async function GET(request: NextRequest) {
         totalCount,
         totalPages,
       },
+      statusCounts: {
+        total: draftCount + publishedCount,
+        drafts: draftCount,
+        published: publishedCount,
+      },
     })
   } catch (error) {
     console.error("Error fetching reports:", error)
@@ -220,10 +240,11 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await auth()
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    const authResult = await requirePermission("reports", "create")
+    if (!authResult.authorized) {
+      return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
+    const { session } = authResult
 
     const body = await request.json()
 
@@ -258,10 +279,12 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Check if report already exists for this client/month/year (only among non-deleted reports)
+    // Check if report already exists for this consultant/client/project/month/year
     const existing = await prisma.monthlyReport.findFirst({
       where: {
+        consultantId: session?.user?.id || "",
         clientId,
+        projectId,
         month,
         year,
         deletedAt: null,
@@ -270,7 +293,7 @@ export async function POST(request: NextRequest) {
 
     if (existing) {
       return NextResponse.json(
-        { error: "A report already exists for this client and month" },
+        { error: "You already have a report for this client, project, and month" },
         { status: 409 }
       )
     }
@@ -283,7 +306,7 @@ export async function POST(request: NextRequest) {
       data: {
         clientId,
         projectId,
-        consultantId: session.user.id,
+        consultantId: session?.user?.id || "",
         month,
         year,
         period,
@@ -304,8 +327,17 @@ export async function POST(request: NextRequest) {
     })
 
     return NextResponse.json(report, { status: 201 })
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error creating report:", error)
+
+    // Handle unique constraint violation (Prisma error code P2002)
+    if (error.code === 'P2002') {
+      return NextResponse.json(
+        { error: "A report already exists for this consultant, client, project, and month." },
+        { status: 409 }
+      )
+    }
+
     return NextResponse.json(
       { error: "Failed to create report" },
       { status: 500 }
