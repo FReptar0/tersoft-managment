@@ -279,58 +279,74 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Check if report already exists for this consultant/client/project/month/year
+    const consultantId = session?.user?.id || ""
+
+    // Look up any existing report for this key — including soft-deleted ones.
+    // The partial unique index (see migration 20260505_partial_unique_active_monthly_reports)
+    // only enforces uniqueness on non-deleted rows, so a soft-deleted row here
+    // means the user previously had this report and deleted it; we restore it
+    // instead of erroring, mirroring the behavior of /api/tasks/[taskId]/add-to-report.
     const existing = await prisma.monthlyReport.findFirst({
       where: {
-        consultantId: session?.user?.id || "",
+        consultantId,
         clientId,
         projectId,
         month,
         year,
-        deletedAt: null,
       },
     })
 
-    if (existing) {
+    if (existing && existing.deletedAt === null) {
       return NextResponse.json(
         { error: "You already have a report for this client, project, and month" },
         { status: 409 }
       )
     }
 
-    // Create period string (e.g., "oct-25")
     const monthNames = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
     const period = `${monthNames[month - 1]}-${year.toString().slice(-2)}`
 
-    const report = await prisma.monthlyReport.create({
-      data: {
-        clientId,
-        projectId,
-        consultantId: session?.user?.id || "",
-        month,
-        year,
-        period,
-        supportTypes: supportTypes || [],
-        status: "DRAFT",
-        autoCreated: false,
-      },
-      include: {
-        client: true,
-        project: true,
-        consultant: {
-          select: {
-            id: true,
-            name: true,
+    const report = existing
+      ? await prisma.monthlyReport.update({
+          where: { id: existing.id },
+          data: {
+            deletedAt: null,
+            status: "DRAFT",
+            supportTypes: supportTypes || [],
+            period,
           },
-        },
-      },
-    })
+          include: {
+            client: true,
+            project: true,
+            consultant: { select: { id: true, name: true } },
+          },
+        })
+      : await prisma.monthlyReport.create({
+          data: {
+            clientId,
+            projectId,
+            consultantId,
+            month,
+            year,
+            period,
+            supportTypes: supportTypes || [],
+            status: "DRAFT",
+            autoCreated: false,
+          },
+          include: {
+            client: true,
+            project: true,
+            consultant: { select: { id: true, name: true } },
+          },
+        })
 
-    return NextResponse.json(report, { status: 201 })
+    return NextResponse.json(report, { status: existing ? 200 : 201 })
   } catch (error: any) {
     console.error("Error creating report:", error)
 
-    // Handle unique constraint violation (Prisma error code P2002)
+    // Defensive: with the partial unique index + restore-on-soft-deleted logic
+    // above, P2002 should be unreachable. Keep this branch as a guard against
+    // a race between two concurrent creates landing the same key.
     if (error.code === 'P2002') {
       return NextResponse.json(
         { error: "A report already exists for this consultant, client, project, and month." },

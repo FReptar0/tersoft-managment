@@ -254,7 +254,12 @@ model MonthlyReport {
   @@index([consultantId])
   @@index([year, month])
   @@index([deletedAt])
-  @@unique([consultantId, clientId, projectId, month, year])
+  // Uniqueness over (consultantId, clientId, projectId, month, year) is enforced
+  // by the partial unique index "monthly_reports_active_unique" defined in
+  // migration 20260505_partial_unique_active_monthly_reports. It ignores
+  // soft-deleted rows (WHERE "deletedAt" IS NULL), which Prisma cannot express
+  // natively in @@unique. Do not re-add @@unique here — it would shadow the
+  // partial index with a full one and reintroduce the soft-delete duplicate bug.
   @@map("monthly_reports")
 }
 
