@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requirePermission, getPermissionScope, hasPermission } from "@/lib/permissions"
 import { PermissionScope } from "@/lib/permissions"
+import { updateReportSchema } from "@/lib/validations"
+import { daysInMonth } from "@/lib/utils"
+
+const MONTH_NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"] as const
 
 export async function GET(
   request: NextRequest,
@@ -79,7 +83,15 @@ export async function PUT(
 
     const { id } = await params
     const body = await request.json()
-    const { supportTypes, observations } = body
+
+    const validation = updateReportSchema.safeParse(body)
+    if (!validation.success) {
+      return NextResponse.json(
+        { error: "Validation failed", details: validation.error.issues },
+        { status: 400 }
+      )
+    }
+    const { supportTypes, observations, month, year } = validation.data
 
     const existingReport = await prisma.monthlyReport.findUnique({
       where: { id, deletedAt: null },
@@ -98,11 +110,128 @@ export async function PUT(
       )
     }
 
+    const isPeriodChange =
+      (month !== undefined && month !== existingReport.month) ||
+      (year !== undefined && year !== existingReport.year)
+
+    // Period changes are only allowed on DRAFT reports. Other field edits on
+    // PUBLISHED reports are intentionally left unchanged here — see TODO in
+    // commit message.
+    if (isPeriodChange && existingReport.status !== "DRAFT") {
+      return NextResponse.json(
+        { error: "Solo se puede cambiar la fecha de un reporte en borrador" },
+        { status: 403 }
+      )
+    }
+
+    if (isPeriodChange) {
+      const targetMonth = month ?? existingReport.month
+      const targetYear = year ?? existingReport.year
+
+      try {
+        const report = await prisma.$transaction(async (tx) => {
+          // Lock the report row to serialize concurrent date changes / activity
+          // creations against the same report.
+          await tx.$executeRaw`SELECT id FROM "monthly_reports" WHERE id = ${id} FOR UPDATE`
+
+          const conflicting = await tx.monthlyReport.findFirst({
+            where: {
+              consultantId: existingReport.consultantId,
+              clientId: existingReport.clientId,
+              projectId: existingReport.projectId,
+              month: targetMonth,
+              year: targetYear,
+              deletedAt: null,
+              NOT: { id },
+            },
+            select: { id: true, status: true },
+          })
+
+          if (conflicting) {
+            throw new PeriodConflictError(targetMonth, targetYear, conflicting.id, conflicting.status)
+          }
+
+          const maxDay = daysInMonth(targetYear, targetMonth)
+          const outOfRange = await tx.activity.findMany({
+            where: {
+              monthlyReportId: id,
+              deletedAt: null,
+              day: { gt: maxDay },
+            },
+            select: {
+              id: true,
+              day: true,
+              description: true,
+              contactName: true,
+              hours: true,
+            },
+            orderBy: { day: "asc" },
+          })
+
+          if (outOfRange.length > 0) {
+            throw new ActivityDayOutOfRangeError(targetMonth, targetYear, maxDay, outOfRange)
+          }
+
+          const period = `${MONTH_NAMES[targetMonth - 1]}-${targetYear.toString().slice(-2)}`
+
+          return tx.monthlyReport.update({
+            where: { id },
+            data: {
+              month: targetMonth,
+              year: targetYear,
+              period,
+              autoCreated: false,
+              ...(supportTypes !== undefined && { supportTypes }),
+              ...(observations !== undefined && { observations }),
+            },
+            include: {
+              client: true,
+              project: true,
+              activities: {
+                where: { deletedAt: null },
+              },
+            },
+          })
+        })
+
+        return NextResponse.json(report)
+      } catch (err) {
+        if (err instanceof PeriodConflictError) {
+          return NextResponse.json(
+            {
+              error: `Ya tienes un reporte de ${formatPeriodEs(err.month, err.year)} para este cliente y proyecto`,
+              code: "PERIOD_ALREADY_EXISTS",
+              targetMonth: err.month,
+              targetYear: err.year,
+              conflictingReportId: err.reportId,
+              conflictingReportStatus: err.reportStatus,
+            },
+            { status: 409 }
+          )
+        }
+        if (err instanceof ActivityDayOutOfRangeError) {
+          return NextResponse.json(
+            {
+              error: "Algunas actividades tienen un día que no existe en el mes destino",
+              code: "ACTIVITY_DAY_OUT_OF_RANGE",
+              targetMonth: err.month,
+              targetYear: err.year,
+              maxDayInTargetMonth: err.maxDay,
+              conflictingActivities: err.activities,
+            },
+            { status: 422 }
+          )
+        }
+        throw err
+      }
+    }
+
+    // Non-period update path (existing behavior).
     const report = await prisma.monthlyReport.update({
       where: { id },
       data: {
-        supportTypes: supportTypes || [],
-        observations,
+        ...(supportTypes !== undefined && { supportTypes }),
+        ...(observations !== undefined && { observations }),
       },
       include: {
         client: true,
@@ -116,13 +245,57 @@ export async function PUT(
     })
 
     return NextResponse.json(report)
-  } catch (error) {
+  } catch (error: any) {
     console.error("Error updating report:", error)
+
+    // Defensive: with the partial unique index + pre-check inside the
+    // transaction, P2002 should be unreachable. Kept as a guard against a
+    // race between two concurrent date changes targeting the same key.
+    if (error.code === 'P2002') {
+      return NextResponse.json(
+        { error: "Otro reporte ya ocupa esa combinación de cliente, proyecto y mes." },
+        { status: 409 }
+      )
+    }
+
     return NextResponse.json(
       { error: "Failed to update report" },
       { status: 500 }
     )
   }
+}
+
+class PeriodConflictError extends Error {
+  constructor(
+    public month: number,
+    public year: number,
+    public reportId: string,
+    public reportStatus: string
+  ) {
+    super("PERIOD_ALREADY_EXISTS")
+  }
+}
+
+class ActivityDayOutOfRangeError extends Error {
+  constructor(
+    public month: number,
+    public year: number,
+    public maxDay: number,
+    public activities: Array<{
+      id: string
+      day: number | null
+      description: string
+      contactName: string
+      hours: number
+    }>
+  ) {
+    super("ACTIVITY_DAY_OUT_OF_RANGE")
+  }
+}
+
+function formatPeriodEs(month: number, year: number): string {
+  const names = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+  return `${names[month - 1]} ${year}`
 }
 
 export async function DELETE(

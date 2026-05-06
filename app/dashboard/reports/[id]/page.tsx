@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, Plus, Trash2, Pencil, FileCheck, Download, RotateCcw, Eye, Loader2 } from "lucide-react"
+import { ArrowLeft, Plus, Trash2, Pencil, FileCheck, Download, RotateCcw, Eye, Loader2, Calendar } from "lucide-react"
 import { sileo } from "sileo"
 import Link from "next/link"
 import { minutesToDecimal } from "@/lib/time-utils"
@@ -102,6 +102,15 @@ export default function ReportDetailPage() {
   const [originalReport, setOriginalReport] = useState<{ supportTypes: string[], observations: string | null } | null>(null)
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle")
   const [changeCount, setChangeCount] = useState(0)
+  const [isDateDialogOpen, setIsDateDialogOpen] = useState(false)
+  const [isChangingDate, setIsChangingDate] = useState(false)
+  const [dateForm, setDateForm] = useState<{ month: number; year: number }>({ month: 1, year: new Date().getFullYear() })
+  const [dateConflicts, setDateConflicts] = useState<{
+    activities: Array<{ id: string; day: number | null; description: string; contactName: string; hours: number }>
+    maxDay: number
+    targetMonth: number
+    targetYear: number
+  } | null>(null)
   const reportRef = useRef<Report | null>(null)
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -396,6 +405,63 @@ export default function ReportDetailPage() {
     }
   }
 
+  const openChangeDateDialog = () => {
+    if (!report) return
+    setDateForm({ month: report.month, year: report.year })
+    setDateConflicts(null)
+    setIsDateDialogOpen(true)
+  }
+
+  const handleChangeDate = async () => {
+    if (!report || isChangingDate) return
+    if (dateForm.month === report.month && dateForm.year === report.year) {
+      setIsDateDialogOpen(false)
+      return
+    }
+
+    setIsChangingDate(true)
+    setDateConflicts(null)
+    try {
+      const response = await fetch(`/api/reports/${params.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ month: dateForm.month, year: dateForm.year }),
+      })
+
+      if (response.ok) {
+        setIsDateDialogOpen(false)
+        sileo.success({ title: "Fecha del reporte actualizada" })
+        fetchReport()
+        return
+      }
+
+      const error = await response.json().catch(() => ({}))
+      if (response.status === 422 && error.code === "ACTIVITY_DAY_OUT_OF_RANGE") {
+        setDateConflicts({
+          activities: error.conflictingActivities || [],
+          maxDay: error.maxDayInTargetMonth,
+          targetMonth: error.targetMonth,
+          targetYear: error.targetYear,
+        })
+        return
+      }
+      if (response.status === 409) {
+        sileo.error({ title: error.error || "Ya existe un reporte para esa fecha" })
+        return
+      }
+      if (response.status === 403) {
+        sileo.error({ title: error.error || "No puedes cambiar la fecha de este reporte" })
+        return
+      }
+      sileo.error({ title: error.error || "Error al cambiar la fecha" })
+    } catch (err) {
+      console.error("Error changing report date:", err)
+      sileo.error({ title: "Ocurrió un error al cambiar la fecha" })
+    } finally {
+      setIsChangingDate(false)
+    }
+  }
+
   const handlePublishReport = async () => {
     if (!report) return
 
@@ -681,7 +747,15 @@ export default function ReportDetailPage() {
         </div>
 
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold break-words">{report.period}</h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl font-bold break-words">{report.period}</h1>
+            {isDraft && can("reports", "edit") && (
+              <Button variant="ghost" size="sm" onClick={openChangeDateDialog} className="h-8 gap-1.5">
+                <Calendar className="h-4 w-4" />
+                <span className="text-xs sm:text-sm">Cambiar fecha</span>
+              </Button>
+            )}
+          </div>
           <p className="text-sm sm:text-base text-muted-foreground mt-1 line-clamp-2">
             {report.client.name} · {report.project.name} · {report.consultant.name}
           </p>
@@ -1520,6 +1594,97 @@ export default function ReportDetailPage() {
             <Button variant="destructive" onClick={handleDeleteActivity} disabled={isDeletingActivity}>
               {isDeletingActivity && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {isDeletingActivity ? "Eliminando..." : "Eliminar"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Change Date Dialog (DRAFT only) */}
+      <Dialog open={isDateDialogOpen} onOpenChange={(open) => {
+        setIsDateDialogOpen(open)
+        if (!open) setDateConflicts(null)
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cambiar fecha del reporte</DialogTitle>
+            <DialogDescription>
+              Selecciona el mes y año al que quieres mover este reporte. Solo se permite mientras esté en borrador.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="change-date-month">Mes</Label>
+              <Select
+                value={String(dateForm.month)}
+                onValueChange={(v) => setDateForm((f) => ({ ...f, month: parseInt(v) }))}
+              >
+                <SelectTrigger id="change-date-month">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"].map((name, idx) => (
+                    <SelectItem key={idx + 1} value={String(idx + 1)}>{name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="change-date-year">Año</Label>
+              <Select
+                value={String(dateForm.year)}
+                onValueChange={(v) => setDateForm((f) => ({ ...f, year: parseInt(v) }))}
+              >
+                <SelectTrigger id="change-date-year">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(() => {
+                    const current = new Date().getFullYear()
+                    const reportYear = report?.year ?? current
+                    const minYear = Math.min(current - 2, reportYear)
+                    const maxYear = Math.max(current + 2, reportYear)
+                    const years: number[] = []
+                    for (let y = minYear; y <= maxYear; y++) years.push(y)
+                    return years.map((y) => (
+                      <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                    ))
+                  })()}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {dateConflicts && (
+            <div className="rounded-md border border-destructive/50 bg-destructive/5 p-3 space-y-2">
+              <p className="text-sm font-medium text-destructive">
+                No se puede mover a este mes: hay actividades con un día que no existe.
+              </p>
+              <p className="text-xs text-muted-foreground">
+                El mes destino tiene {dateConflicts.maxDay} días. Edita el día de las siguientes actividades antes de reintentar:
+              </p>
+              <ul className="text-sm space-y-1 max-h-40 overflow-auto">
+                {dateConflicts.activities.map((a) => (
+                  <li key={a.id} className="flex items-center justify-between gap-2 border-b last:border-0 pb-1 last:pb-0">
+                    <span className="truncate">
+                      <span className="font-medium">Día {a.day}</span>
+                      {" — "}
+                      <span className="text-muted-foreground">{a.contactName}</span>
+                      {" · "}
+                      <span className="text-muted-foreground">{a.hours}h</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDateDialogOpen(false)} disabled={isChangingDate}>
+              Cancelar
+            </Button>
+            <Button onClick={handleChangeDate} disabled={isChangingDate}>
+              {isChangingDate && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {isChangingDate ? "Guardando..." : "Cambiar fecha"}
             </Button>
           </DialogFooter>
         </DialogContent>
