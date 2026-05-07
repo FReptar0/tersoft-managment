@@ -5,8 +5,12 @@
 # production deploy via deploy hook.
 #
 # Manual trigger: GitHub Actions UI -> "Deploy Production" -> "Run workflow".
-# Useful for first-time validation: with no pending migrations, the deploy
-# steps are no-ops and the only side effect is one extra Vercel deploy.
+#
+# IMPORTANT: This workflow assumes Vercel auto-deploy on `main` is disabled
+# via "Ignored Build Step" in the project's Build & Deployment settings.
+# Without that, every push to `main` produces two production deploys (one
+# from Vercel's git integration, one from this workflow's deploy hook). The
+# configured rule skips builds when VERCEL_GIT_COMMIT_REF == "main".
 #
 # Required secrets:
 #   - PROD_DATABASE_URL       Postgres URL pointing at the public schema
