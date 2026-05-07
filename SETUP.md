@@ -217,6 +217,28 @@ After changing `prisma/schema.prisma`:
 npx prisma migrate dev --name description_of_change
 ```
 
+### Apply Migrations to Production
+
+The Vercel build does not run migrations. After merging a migration, apply it
+manually against the production database:
+
+```bash
+DATABASE_URL="<production_url>" npx prisma migrate deploy
+```
+
+`migrate deploy` only applies pending migrations and never resets data.
+
+### Manual / Partial Indexes
+
+Prisma cannot express partial unique indexes (e.g. `WHERE "deletedAt" IS NULL`)
+in `@@unique`. When uniqueness needs to ignore soft-deleted rows, write the
+index as raw SQL inside a migration and leave a comment in `schema.prisma`
+pointing to that migration. See
+`prisma/migrations/20260505000000_partial_unique_active_monthly_reports` and
+the comment on `model MonthlyReport` for the canonical example. If a future
+`prisma migrate dev` proposes dropping such an index, edit the generated SQL
+to preserve it.
+
 ## Troubleshooting
 
 ### Database Connection Failed

@@ -13,6 +13,8 @@ export const createReportSchema = z.object({
 export const updateReportSchema = z.object({
   supportTypes: z.array(z.nativeEnum(SupportType)).optional(),
   observations: z.string().optional(),
+  month: z.number().int().min(1, "Month must be between 1 and 12").max(12, "Month must be between 1 and 12").optional(),
+  year: z.number().int().min(2020, "Year must be 2020 or later").max(2100, "Year must be 2100 or earlier").optional(),
 })
 
 // Activity validation schemas
