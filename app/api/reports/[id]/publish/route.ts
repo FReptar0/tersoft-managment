@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requirePermission, getPermissionScope } from "@/lib/permissions"
 import { PermissionScope } from "@/lib/permissions"
+import { daysInMonth } from "@/lib/utils"
 
 export async function POST(
   request: NextRequest,
@@ -65,6 +66,36 @@ export async function POST(
       return NextResponse.json(
         { error: "Cannot publish a report without support types. Please select at least one support type." },
         { status: 400 }
+      )
+    }
+
+    // Belt-and-suspenders against legacy / racey inconsistencies: a report may
+    // hold activities whose `day` is outside the report's month if T1 was ever
+    // bypassed or if a period change committed before the day-bound activity
+    // write. Refuse to publish in that case; force the consultant to fix the
+    // out-of-range activities first.
+    const maxDay = daysInMonth(report.year, report.month)
+    const outOfRange = report.activities
+      .filter((a) => a.day != null && a.day > maxDay)
+      .map((a) => ({
+        id: a.id,
+        day: a.day,
+        description: a.description,
+        contactName: a.contactName,
+        hours: a.hours,
+      }))
+
+    if (outOfRange.length > 0) {
+      return NextResponse.json(
+        {
+          error: "Algunas actividades tienen un día que no existe en el mes del reporte",
+          code: "ACTIVITY_DAY_OUT_OF_RANGE",
+          reportMonth: report.month,
+          reportYear: report.year,
+          maxDayInReportMonth: maxDay,
+          conflictingActivities: outOfRange,
+        },
+        { status: 422 }
       )
     }
 
