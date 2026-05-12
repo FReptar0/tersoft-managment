@@ -1,6 +1,6 @@
 # ADR-0003 — Tier 2B: PUBLISHED report edit guard
 
-**Status**: Pending product decision (see §Decision)
+**Status**: Accepted — Option A (strict freeze) — 2026-05-12
 
 ## Context
 
@@ -15,82 +15,76 @@ UX context: PUBLISHED reports are exposed to clients via the portal and may be d
 
 ## Decision
 
-**PENDING USER (product) DECISION**. Two coherent positions:
+**Option A — Strict freeze.** Publishing freezes the report. Any field-edit attempt on a PUBLISHED report returns 403. To correct a mistake, the consultant must explicitly unpublish (existing endpoint), edit while DRAFT, and republish.
 
-### Option A — Strict freeze (chosen if user picks this)
+This matches the user-visible contract that publishing is a deliberate, definitive action — and aligns with the period-change gate already in place from PR #16.
 
-Publishing freezes the report. Any field-edit attempt on a PUBLISHED report returns 403.
+## Alternatives considered
 
-Implementation: add at the top of the non-period branch in `PUT /api/reports/[id]`:
+- **Option B — Allow with audit.** Observations and supportTypes remain editable post-publish. Document the exception. Requires ADR-0005 (audit log) to be implemented first or in the same PR. *Rejected* because the "publish freezes" semantics are simpler to reason about and clearly communicate to clients receiving the PDF.
+- **Option C — Permission-gated override.** Strict freeze, but introduce a `reports:edit-published` permission allowing admins to bypass. *Rejected* because (a) the rare legitimate cases are well-served by unpublish/edit/republish, (b) adding the permission expands the seed surface and requires migration work without proportional value.
+- **Status quo (do nothing).** *Rejected* — the asymmetry with the period-change gate confuses future readers and leaves the published-state contract undefined.
+
+## Consequences
+
+After this PR ships:
+
+- A PUT to `/api/reports/[id]` with the report in PUBLISHED returns 403.
+- A consultant who wants to fix a PUBLISHED report must:
+  1. Click "Unpublish" (already exists; idempotent).
+  2. Edit the field.
+  3. Click "Publish" again.
+  4. The audit log (once ADR-0005 ships) records the unpublish/edit/publish triplet, making the trail clearer than a silent mutation would have been.
+
+UX trade-off: legitimate "I forgot a note" cases now require three clicks instead of one. Acceptable because:
+
+- Unpublishing is fast and reversible.
+- It forces a moment of consideration ("am I really changing the canonical record?").
+- The previous PDF link should be regenerated on republish (already the case — `pdfUrl` is invalidated and re-generated on download).
+
+## Implementation plan
+
+### File: `app/api/reports/[id]/route.ts`
+
+In the PUT handler, **after** the period-change branch but **before** the non-period update, add:
 
 ```ts
+// Non-period field edits require DRAFT — publishing freezes the report.
+// To correct a PUBLISHED report, unpublish first, edit, then republish.
 if (existingReport.status !== 'DRAFT') {
   return NextResponse.json(
-    { error: 'No se puede editar un reporte publicado' },
+    { error: 'No se puede editar un reporte publicado. Despublique el reporte para editarlo.' },
     { status: 403 }
   )
 }
 ```
 
-### Option B — Allow with audit
+The check goes at the entry of the non-period path so the existing period-change behavior (which has its own DRAFT check) is unaffected.
 
-Observations and supportTypes remain editable post-publish. Document the exception, and **require ADR-0005 (audit log) to be implemented first or in the same PR**, so post-publish edits leave a trail.
+### UI verification (no code changes expected)
 
-Implementation: no code change, but a comment in the route explaining the deliberate exception, and a clear note in the audit log payload distinguishing pre- vs post-publish edits.
+`app/dashboard/reports/[id]/page.tsx` already gates the "Save changes" / "Guardar cambios" button by `isDraft`. The new server-side guard is defense-in-depth — if the UI ever drifts and exposes the edit form on PUBLISHED, the server will reject the request with a clear message.
 
-### Option C — Strict freeze with override permission
+Add a regression test (see Tests section) confirming the button is not rendered on PUBLISHED.
 
-Like A, but introduce a new permission `reports:edit-published` (Admin-only by default) that allows the edit. The 403 only fires if the user lacks that permission. Adds a permission row to the DB seed.
+### Error message wording
 
-This is the "compromise" position. More code, more surface area, but matches the existing permission model.
-
-## Alternatives considered
-
-- **Status quo (do nothing).** Rejected: the asymmetry with period-change confuses future engineers reading the code. Even if Option B is chosen, we should document the choice.
-
-## Consequences (per option)
-
-| | Strictness | Recovery if mistake | Effort |
-|---|---|---|---|
-| A — Strict | Highest | Requires unpublishing the report (existing endpoint), edit, republish | Lowest |
-| B — Allow with audit | Lowest | Edit directly; audit shows the change | Medium (requires ADR-0005) |
-| C — Permission-gated | Medium | Admin edits; consultant cannot | Highest |
-
-UX trade-off:
-- A makes legitimate "I forgot to add a note" cases painful: the consultant must unpublish, edit, republish.
-- B makes those cases easy but loses the "publish = canonical" guarantee.
-- C is the most operationally sensible but adds code surface.
-
-## Implementation plan
-
-**Will be filled in once the user decides A / B / C.**
-
-The PR for this ADR will start with an `AskUserQuestion` invocation surfacing the three options with rationale. The choice is recorded in the ADR's Status field (Accepted) and the PR description.
+The error explicitly tells the user the workaround ("Despublique el reporte para editarlo.") instead of just refusing — UX over terseness.
 
 ## Tests / validation
 
-For Option A:
+E2E `e2e/published-edit-guard.spec.ts`:
 
-- E2E `e2e/published-edit-guard.spec.ts`:
-  - Create + publish a report. Try to PUT `{observations: 'x'}` → expect 403.
-  - Try to PUT `{supportTypes: ['REMOTE']}` → expect 403.
-  - Verify the UI doesn't expose the edit button on PUBLISHED reports (regression check).
+- Setup: create a DRAFT report with one activity, publish it.
+- Test 1: `PUT /api/reports/<id>` with `{ observations: 'edited after publish' }` → expect status 403, body contains the Spanish message.
+- Test 2: `PUT /api/reports/<id>` with `{ supportTypes: ['REMOTE'] }` → expect status 403.
+- Test 3: in the UI, navigate to the report detail page while PUBLISHED. Assert the "Guardar cambios" button is not present (or is disabled).
+- Test 4: unpublish via the API, then `PUT { observations: 'edited' }` → expect 200 and updated value (regression check that DRAFT remains editable).
 
-For Option B:
-
-- E2E that successfully edits observations on a PUBLISHED report.
-- E2E that asserts an audit log row was written (depends on ADR-0005).
-
-For Option C:
-
-- E2E with a consultant user editing PUBLISHED → 403.
-- E2E with an Admin user editing PUBLISHED → 200.
-- E2E with an Admin user lacking `reports:edit-published` → 403.
-
-Type / lint / schema: standard.
+Type / lint / schema: standard checks per `docs/INTEGRITY-CHECKLIST.md`.
 
 ## Rollback plan
 
-- Option A: revert PR. Edit guard removed. Pre-existing leniency returns.
-- Option B: revert PR. Original behavior unchanged (this option doesn't change code).
-- Option C: revert PR + revert seed migration that adds the permission. If the permission was assigned to roles, those assignments stay until cleaned up — write a follow-up migration to drop them.
+- Revert the PR. The 403 guard disappears; pre-existing leniency returns.
+- No DB schema change → no migration rollback concern.
+- If users have started relying on the "unpublish to edit" workflow, reverting could cause confusion. Mitigation: announce the rollback to the team before merging the revert.

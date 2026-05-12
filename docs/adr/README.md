@@ -31,7 +31,7 @@ Each file is named `NNNN-short-title.md` where `NNNN` is a zero-padded sequence.
 |---|---|---|
 | [0001](./0001-tier-1-cleanup-and-playwright-bootstrap.md) | Tier 1 — Post-iter-1 cleanup + Playwright bootstrap | Proposed |
 | [0002](./0002-activity-day-coherence.md) | Tier 2A — Activity.day coherence (T1 + T4) | Proposed |
-| [0003](./0003-published-report-edit-guard.md) | Tier 2B — PUBLISHED report edit guard | Pending product decision |
+| [0003](./0003-published-report-edit-guard.md) | Tier 2B — PUBLISHED report edit guard | Accepted (Option A) |
 | [0004](./0004-pipeline-iter-2-hardening.md) | Tier 3 — Pipeline iter 2 hardening | Proposed |
 | [0005](./0005-report-mutation-audit-log.md) | Tier 4 — Report mutation audit log | Proposed (phase A first) |
 
