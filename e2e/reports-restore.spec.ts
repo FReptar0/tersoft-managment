@@ -21,8 +21,11 @@ import { PrismaClient } from '@prisma/client'
 const EMAIL = process.env.E2E_TEST_USER_EMAIL!
 const PASSWORD = process.env.E2E_TEST_USER_PASSWORD!
 
-const E2E_CLIENT_ID = 'e2e-test-client-id'
-const E2E_PROJECT_ID = 'e2e-test-project-id'
+// Client/project IDs are Prisma-generated CUIDs. The createReportSchema
+// validates clientId / projectId as cuid(), so we can't hardcode an id and
+// must look up these fixtures by name.
+const E2E_CLIENT_NAME = 'E2E Test Client'
+const E2E_PROJECT_NAME = 'E2E Test Project'
 
 const prisma = new PrismaClient()
 
@@ -47,32 +50,32 @@ test('restored report from soft-delete has no stale published-state fields', asy
   if (!user) return
 
   // INDIVIDUAL clients don't need contacts, avoiding the COMPANY-with-no-contacts
-  // 400 in POST /api/reports.
-  await prisma.client.upsert({
-    where: { id: E2E_CLIENT_ID },
-    create: { id: E2E_CLIENT_ID, name: 'E2E Test Client', type: 'INDIVIDUAL' },
-    update: {},
-  })
+  // 400 in POST /api/reports. Find-or-create by name keeps the test idempotent
+  // without relying on a deterministic id (Prisma generates CUIDs).
+  const client =
+    (await prisma.client.findFirst({ where: { name: E2E_CLIENT_NAME, deletedAt: null } })) ??
+    (await prisma.client.create({ data: { name: E2E_CLIENT_NAME, type: 'INDIVIDUAL' } }))
 
-  await prisma.project.upsert({
-    where: { id: E2E_PROJECT_ID },
-    create: {
-      id: E2E_PROJECT_ID,
-      name: 'E2E Test Project',
-      clientId: E2E_CLIENT_ID,
-      responsibleId: user.id,
-      type: 'INTERNAL',
-      status: 'ACTIVE',
-    },
-    update: {},
-  })
+  const project =
+    (await prisma.project.findFirst({
+      where: { name: E2E_PROJECT_NAME, clientId: client.id, deletedAt: null },
+    })) ??
+    (await prisma.project.create({
+      data: {
+        name: E2E_PROJECT_NAME,
+        clientId: client.id,
+        responsibleId: user.id,
+        type: 'INTERNAL',
+        status: 'ACTIVE',
+      },
+    }))
 
   const month = 1
   const year = 2030 // avoid collision with real data
 
   // Clean any prior test state.
   const existingReport = await prisma.monthlyReport.findFirst({
-    where: { consultantId: user.id, clientId: E2E_CLIENT_ID, projectId: E2E_PROJECT_ID, month, year },
+    where: { consultantId: user.id, clientId: client.id, projectId: project.id, month, year },
   })
   if (existingReport) {
     await prisma.activity.deleteMany({ where: { monthlyReportId: existingReport.id } })
@@ -81,7 +84,7 @@ test('restored report from soft-delete has no stale published-state fields', asy
 
   // ----- step 1: create initial report -----
   const createRes = await request.post('/api/reports', {
-    data: { clientId: E2E_CLIENT_ID, projectId: E2E_PROJECT_ID, month, year, supportTypes: ['REMOTO'] },
+    data: { clientId: client.id, projectId: project.id, month, year, supportTypes: ['REMOTO'] },
   })
   expect(createRes.status(), 'first create returns 201').toBe(201)
   const created = await createRes.json()
@@ -124,7 +127,7 @@ test('restored report from soft-delete has no stale published-state fields', asy
 
   // ----- step 4: recreate with same key → must restore -----
   const restoreRes = await request.post('/api/reports', {
-    data: { clientId: E2E_CLIENT_ID, projectId: E2E_PROJECT_ID, month, year, supportTypes: ['REMOTO'] },
+    data: { clientId: client.id, projectId: project.id, month, year, supportTypes: ['REMOTO'] },
   })
   expect(restoreRes.status(), 'restore returns 200').toBe(200)
   const restored = await restoreRes.json()
