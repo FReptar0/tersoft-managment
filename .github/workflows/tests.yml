@@ -55,6 +55,13 @@ jobs:
       DEMO_MODE: 'false'
       TIMEZONE: America/Mexico_City
       CI: 'true'
+      # Dummy values so `next build` collect-page-data doesn't fail when modules
+      # construct service clients at import time. These clients never actually
+      # send anything during CI runs — they exist solely to satisfy the build.
+      RESEND_API_KEY: 're_ephemeral_ci_key_not_used'
+      EMAIL_FROM: 'noreply@tersoft.test'
+      CRON_SECRET: 'ci-ephemeral-cron-secret'
+      ADMIN_PASSWORD: 'ci-ephemeral-admin-password'
 
     steps:
       - name: Checkout
