@@ -226,7 +226,20 @@ export async function PUT(
       }
     }
 
-    // Non-period update path (existing behavior).
+    // Non-period field edits (supportTypes / observations) are only allowed on
+    // DRAFT reports — publishing freezes the report. Mirrors the gate on
+    // period-change above, so the published-state contract is symmetric.
+    // To correct a PUBLISHED report: unpublish (existing endpoint), edit,
+    // republish. See docs/adr/0003-published-report-edit-guard.md.
+    if (existingReport.status !== "DRAFT") {
+      return NextResponse.json(
+        {
+          error: "No se puede editar un reporte publicado. Despublique el reporte para editarlo.",
+        },
+        { status: 403 }
+      )
+    }
+
     const report = await prisma.monthlyReport.update({
       where: { id },
       data: {
