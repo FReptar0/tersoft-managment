@@ -86,10 +86,13 @@ jobs:
       - name: Sync schema to ephemeral DB
         run: npx prisma db push --skip-generate
 
-      - name: Baseline seed (roles, permissions, admin)
+      - name: Seed roles + permissions (Role table, PermissionsMap)
+        run: npx tsx prisma/seeds/permissions-seed.ts
+
+      - name: Seed baseline users (admin, consultant, supervisor)
         run: npm run db:seed
 
-      - name: E2E user seed
+      - name: Seed E2E test user (SuperAdmin with roleId set)
         run: npx tsx prisma/seed-e2e.ts
 
       - name: Install Playwright browsers
