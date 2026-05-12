@@ -72,8 +72,19 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate
 
-      - name: Apply migrations
-        run: npx prisma migrate deploy
+      # NOTE: uses `prisma db push` instead of `prisma migrate deploy` because
+      # the migrations directory has known drift from historical `prisma db push`
+      # use against shared environments (T6 in closed issue #21 was the partial
+      # unique index; Project.status/type/responsibleId/dates were added the
+      # same way and never backfilled into migration files). The follow-up
+      # issue tracks generating a baseline drift-fix migration.
+      #
+      # `db push` is acceptable here because the target DB is the ephemeral
+      # CI service container — not a shared environment. CONTRIBUTING.md
+      # (added in ADR-0004 T3.1) still forbids `db push` against any shared
+      # database.
+      - name: Sync schema to ephemeral DB
+        run: npx prisma db push --skip-generate
 
       - name: Baseline seed (roles, permissions, admin)
         run: npm run db:seed
@@ -108,7 +119,7 @@ jobs:
 
       - name: Upload Playwright report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: playwright-report-${{ github.run_id }}
           path: playwright-report/
