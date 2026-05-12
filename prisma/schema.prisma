@@ -1,5 +1,18 @@
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
+//
+// ============================================================================
+//  ⚠️  NEVER run `prisma db push` against shared databases.
+//
+//  Schema changes must go through `prisma migrate dev --name <description>`.
+//  The migration is reviewed in a PR, validated by
+//  .github/workflows/migrations-lint.yml on the PR, and applied to production
+//  by .github/workflows/deploy-prod.yml on merge.
+//
+//  Historical drift from db-push (issue #21 T6, issue #29) is still being
+//  cleaned up. Do not add to it. See CONTRIBUTING.md and
+//  docs/INTEGRITY-CHECKLIST.md for the full process.
+// ============================================================================
 
 generator client {
   provider = "prisma-client-js"
