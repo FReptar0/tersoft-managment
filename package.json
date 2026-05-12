@@ -15,7 +15,11 @@
     "demo:seed": "DEMO_MODE=true tsx prisma/seed.ts",
     "demo:reset": "DEMO_MODE=true npx prisma migrate reset --force",
     "prod:reset": "DEMO_MODE=false npx prisma migrate reset --force --skip-seed && npm run seed:prod",
-    "prod:seed-only": "DEMO_MODE=false tsx prisma/seed.prod.ts"
+    "prod:seed-only": "DEMO_MODE=false tsx prisma/seed.prod.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install --with-deps chromium",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:seed": "tsx prisma/seed-e2e.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

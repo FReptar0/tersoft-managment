@@ -1,0 +1,136 @@
+# Pre-merge E2E tests.
+#
+# Runs Playwright against an ephemeral Postgres service container on every PR
+# touching application code. Required by docs/INTEGRITY-CHECKLIST.md when the
+# PR contains functional changes.
+#
+# Required secrets:
+#   - none (auth secret is generated per-run; test user credentials are
+#     generated per-run; DB is ephemeral)
+
+name: E2E Tests
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Playwright (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tersoft_management
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tersoft_management?schema=public
+      AUTH_SECRET: github-actions-ephemeral-secret-${{ github.run_id }}
+      AUTH_URL: http://localhost:3000
+      NEXTAUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_URL: http://localhost:3000
+      E2E_TEST_USER_EMAIL: e2e@tersoft.test
+      E2E_TEST_USER_PASSWORD: e2e-ci-password-${{ github.run_id }}
+      NODE_ENV: test
+      DEMO_MODE: 'false'
+      TIMEZONE: America/Mexico_City
+      CI: 'true'
+      # Dummy values so `next build` collect-page-data doesn't fail when modules
+      # construct service clients at import time. These clients never actually
+      # send anything during CI runs — they exist solely to satisfy the build.
+      RESEND_API_KEY: 're_ephemeral_ci_key_not_used'
+      EMAIL_FROM: 'noreply@tersoft.test'
+      CRON_SECRET: 'ci-ephemeral-cron-secret'
+      ADMIN_PASSWORD: 'ci-ephemeral-admin-password'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      # NOTE: uses `prisma db push` instead of `prisma migrate deploy` because
+      # the migrations directory has known drift from historical `prisma db push`
+      # use against shared environments (T6 in closed issue #21 was the partial
+      # unique index; Project.status/type/responsibleId/dates were added the
+      # same way and never backfilled into migration files). The follow-up
+      # issue tracks generating a baseline drift-fix migration.
+      #
+      # `db push` is acceptable here because the target DB is the ephemeral
+      # CI service container — not a shared environment. CONTRIBUTING.md
+      # (added in ADR-0004 T3.1) still forbids `db push` against any shared
+      # database.
+      - name: Sync schema to ephemeral DB
+        run: npx prisma db push --skip-generate
+
+      - name: Seed roles + permissions (Role table, PermissionsMap)
+        run: npx tsx prisma/seeds/permissions-seed.ts
+
+      - name: Seed baseline users (admin, consultant, supervisor)
+        run: npm run db:seed
+
+      - name: Seed E2E test user (SuperAdmin with roleId set)
+        run: npx tsx prisma/seed-e2e.ts
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Build Next.js app
+        run: npm run build
+
+      - name: Run E2E tests
+        env:
+          PLAYWRIGHT_BASE_URL: http://localhost:3000
+        run: |
+          npm start &
+          SERVER_PID=$!
+          # wait for server to respond
+          for i in {1..60}; do
+            if curl -sf http://localhost:3000 > /dev/null 2>&1; then
+              echo "Server is up after ${i}s"
+              break
+            fi
+            sleep 1
+          done
+          npx playwright test
+          status=$?
+          kill $SERVER_PID 2>/dev/null || true
+          exit $status
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: playwright-report-${{ github.run_id }}
+          path: playwright-report/
+          retention-days: 7

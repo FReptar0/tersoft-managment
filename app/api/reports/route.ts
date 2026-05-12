@@ -314,6 +314,16 @@ export async function POST(request: NextRequest) {
             status: "DRAFT",
             supportTypes: supportTypes || [],
             period,
+            // Clear fields that the previous (deleted) row may have populated
+            // while it was PUBLISHED — the restored row must look like a fresh
+            // DRAFT, not a half-deleted PUBLISHED one. totalHours gets
+            // recomputed from activities on the next activity mutation.
+            publishedAt: null,
+            pdfPath: null,
+            totalHours: 0,
+            observations: null,
+            clientAuthorization: null,
+            autoCreated: false,
           },
           include: {
             client: true,

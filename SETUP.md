@@ -217,16 +217,17 @@ After changing `prisma/schema.prisma`:
 npx prisma migrate dev --name description_of_change
 ```
 
-### Apply Migrations to Production
+### Production migrations
 
-The Vercel build does not run migrations. After merging a migration, apply it
-manually against the production database:
+Production migrations are applied automatically by `.github/workflows/deploy-prod.yml`
+on every push to `main`. The workflow runs `prisma migrate deploy` against the
+public schema, then against the demo schema, then triggers a Vercel deploy
+via deploy hook.
 
-```bash
-DATABASE_URL="<production_url>" npx prisma migrate deploy
-```
+Do not run `prisma migrate deploy` against the production database by hand.
 
-`migrate deploy` only applies pending migrations and never resets data.
+See `docs/INTEGRITY-CHECKLIST.md` for the pre/post-merge gates every PR must
+clear and the failure protocol for failed migrations.
 
 ### Manual / Partial Indexes
 
