@@ -62,6 +62,12 @@ jobs:
       EMAIL_FROM: 'noreply@tersoft.test'
       CRON_SECRET: 'ci-ephemeral-cron-secret'
       ADMIN_PASSWORD: 'ci-ephemeral-admin-password'
+      # The proxy.ts middleware rate-limits login to 10/min per IP in prod.
+      # All Playwright tests share the "unknown" IP bucket (no X-Forwarded-For
+      # from the loopback Chromium), so each spec's login call accumulates
+      # against the same bucket. Raise the ceiling for CI runs so adding test
+      # specs doesn't push the suite past the 10-login window.
+      LOGIN_RATE_LIMIT_MAX: '100'
 
     steps:
       - name: Checkout
