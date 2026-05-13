@@ -17,6 +17,10 @@
 #   - PROD_DATABASE_URL       Postgres URL pointing at the public schema
 #   - PROD_DATABASE_URL_DEMO  Same URL but pointing at the demo schema
 #   - VERCEL_DEPLOY_HOOK_PROD URL of the Vercel deploy hook for `main`
+#
+# Optional secrets:
+#   - DISCORD_WEBHOOK_URL     If set, the workflow posts a success/failure
+#                             summary embed at the end of every run.
 
 name: Deploy Production
 
@@ -90,3 +94,54 @@ jobs:
             echo "- **Event**: ${{ github.event_name }}"
             echo "- **Result**: ${{ job.status }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Optional Discord notification. The step is a no-op if the
+      # DISCORD_WEBHOOK_URL secret is not set, so the workflow keeps working
+      # for teams that haven't wired up a channel.
+      - name: Notify Discord
+        if: ${{ always() && env.DISCORD_WEBHOOK_URL != '' }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          STATUS: ${{ job.status }}
+          ACTOR: ${{ github.actor }}
+          COMMIT_SHA: ${{ github.sha }}
+          COMMIT_REF: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -e
+          if [ "$STATUS" = "success" ]; then
+            color=3066993   # green
+            emoji=":rocket:"
+          elif [ "$STATUS" = "cancelled" ]; then
+            color=10070709  # grey
+            emoji=":no_entry_sign:"
+          else
+            color=15158332  # red
+            emoji=":fire:"
+          fi
+          short_sha=${COMMIT_SHA:0:7}
+          payload=$(jq -n \
+            --arg title "$emoji Deploy Production — $STATUS" \
+            --arg actor "$ACTOR" \
+            --arg sha "$short_sha" \
+            --arg ref "$COMMIT_REF" \
+            --arg event "$EVENT" \
+            --arg run_url "$RUN_URL" \
+            --argjson color "$color" \
+            '{
+              embeds: [{
+                title: $title,
+                color: $color,
+                url: $run_url,
+                fields: [
+                  { name: "Actor",  value: $actor, inline: true },
+                  { name: "Branch", value: $ref,   inline: true },
+                  { name: "Commit", value: $sha,   inline: true },
+                  { name: "Event",  value: $event, inline: true }
+                ]
+              }]
+            }')
+          curl -fsS -X POST -H "Content-Type: application/json" \
+               -d "$payload" "$DISCORD_WEBHOOK_URL" > /dev/null
+          echo "Discord notification sent."
