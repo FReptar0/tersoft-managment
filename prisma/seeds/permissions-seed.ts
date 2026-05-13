@@ -81,7 +81,7 @@ const PERMISSIONS: PermDef[] = [
   { module: "projects", action: "bulk_set_type", description: "Asignar tipos masivamente" },
   { module: "projects", action: "download_reports", description: "Descargar reportes de proyectos" },
 
-  // Reports (9)
+  // Reports (10)
   { module: "reports", action: "view", description: "Ver reportes" },
   { module: "reports", action: "create", description: "Crear reportes" },
   { module: "reports", action: "edit", description: "Editar reportes" },
@@ -91,6 +91,7 @@ const PERMISSIONS: PermDef[] = [
   { module: "reports", action: "unpublish", description: "Despublicar reportes" },
   { module: "reports", action: "bulk_actions", description: "Acciones masivas en reportes" },
   { module: "reports", action: "download", description: "Descargar reportes" },
+  { module: "reports", action: "view_audit", description: "Ver historial de cambios de reportes" },
 
   // Activities (4)
   { module: "activities", action: "view", description: "Ver actividades" },
@@ -171,6 +172,7 @@ const ROLE_PERMISSIONS: Record<string, ScopeMatrix> = {
     "reports:unpublish": ALL,
     "reports:bulk_actions": ALL,
     "reports:download": ALL,
+    "reports:view_audit": ALL,
 
     // Activities
     "activities:view": ALL,
@@ -229,6 +231,7 @@ const ROLE_PERMISSIONS: Record<string, ScopeMatrix> = {
     "reports:unpublish": NONE,
     "reports:bulk_actions": OWN,
     "reports:download": OWN,
+    "reports:view_audit": NONE,
 
     // Activities (own scope)
     "activities:view": OWN,
@@ -287,6 +290,7 @@ const ROLE_PERMISSIONS: Record<string, ScopeMatrix> = {
     "reports:unpublish": NONE,
     "reports:bulk_actions": NONE,
     "reports:download": OWN,
+    "reports:view_audit": NONE,
 
     // Activities
     "activities:view": OWN,

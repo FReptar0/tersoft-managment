@@ -3,8 +3,13 @@ import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 import { rateLimiter } from "@/lib/rate-limit"
 
-// Rate limiter for login attempts only: 10 attempts per minute
-const loginRateLimiter = rateLimiter(10, 60000)
+// Rate limiter for login attempts only: 10/min in prod. CI (and any other
+// non-prod env that exercises the login flow more aggressively) can raise the
+// ceiling via LOGIN_RATE_LIMIT_MAX without touching production behavior.
+const loginRateLimiter = rateLimiter(
+  Number.parseInt(process.env.LOGIN_RATE_LIMIT_MAX ?? "10", 10),
+  Number.parseInt(process.env.LOGIN_RATE_LIMIT_WINDOW_MS ?? "60000", 10)
+)
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
