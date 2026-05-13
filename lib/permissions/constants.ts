@@ -31,6 +31,7 @@ export const ACTIONS = {
   UNPUBLISH: "unpublish",
   BULK_ACTIONS: "bulk_actions",
   DOWNLOAD: "download",
+  VIEW_AUDIT: "view_audit",
 
   // Clients
   MANAGE_CONTACTS: "manage_contacts",
@@ -84,6 +85,7 @@ export const MODULE_ACTIONS: Record<string, string[]> = {
     ACTIONS.UNPUBLISH,
     ACTIONS.BULK_ACTIONS,
     ACTIONS.DOWNLOAD,
+    ACTIONS.VIEW_AUDIT,
   ],
   [MODULES.ACTIVITIES]: [
     ACTIONS.VIEW,
@@ -147,6 +149,7 @@ export const PERMISSION_DESCRIPTIONS: Record<string, string> = {
   "reports:unpublish": "Despublicar reportes",
   "reports:bulk_actions": "Acciones masivas en reportes",
   "reports:download": "Descargar reportes",
+  "reports:view_audit": "Ver historial de cambios de reportes",
 
   // Activities
   "activities:view": "Ver actividades",
@@ -214,6 +217,7 @@ export const ACTION_LABELS: Record<string, string> = {
   [ACTIONS.UNPUBLISH]: "Despublicar",
   [ACTIONS.BULK_ACTIONS]: "Acciones masivas",
   [ACTIONS.DOWNLOAD]: "Descargar",
+  [ACTIONS.VIEW_AUDIT]: "Ver historial",
   [ACTIONS.MANAGE_CONTACTS]: "Gestionar contactos",
   [ACTIONS.MANAGE_ACCESS]: "Gestionar acceso",
   [ACTIONS.CHANGE_ROLE]: "Cambiar rol",

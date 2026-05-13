@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
-import { ArrowLeft, Plus, Trash2, Pencil, FileCheck, Download, RotateCcw, Eye, Loader2, Calendar } from "lucide-react"
+import { ArrowLeft, Plus, Trash2, Pencil, FileCheck, Download, RotateCcw, Eye, Loader2, Calendar, History } from "lucide-react"
 import { sileo } from "sileo"
 import Link from "next/link"
 import { minutesToDecimal } from "@/lib/time-utils"
@@ -754,6 +754,14 @@ export default function ReportDetailPage() {
                 <Calendar className="h-4 w-4" />
                 <span className="text-xs sm:text-sm">Cambiar fecha</span>
               </Button>
+            )}
+            {can("reports", "view_audit") && (
+              <Link href={`/dashboard/reports/${report.id}/history`}>
+                <Button variant="ghost" size="sm" className="h-8 gap-1.5">
+                  <History className="h-4 w-4" />
+                  <span className="text-xs sm:text-sm">Historial</span>
+                </Button>
+              </Link>
             )}
           </div>
           <p className="text-sm sm:text-base text-muted-foreground mt-1 line-clamp-2">
