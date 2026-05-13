@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { requirePermission, getPermissionScope } from "@/lib/permissions"
 import { PermissionScope } from "@/lib/permissions"
 import { createReportSchema } from "@/lib/validations"
+import { writeReportAudit } from "@/lib/audit/report"
 
 export async function GET(request: NextRequest) {
   try {
@@ -306,8 +307,12 @@ export async function POST(request: NextRequest) {
     const monthNames = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
     const period = `${monthNames[month - 1]}-${year.toString().slice(-2)}`
 
-    const report = existing
-      ? await prisma.monthlyReport.update({
+    // Wrap the create-or-restore branch + audit write in a single transaction
+    // so the audit row can't drift from the mutation. See
+    // docs/adr/0005-report-mutation-audit-log.md.
+    const report = await prisma.$transaction(async (tx) => {
+      if (existing) {
+        const restored = await tx.monthlyReport.update({
           where: { id: existing.id },
           data: {
             deletedAt: null,
@@ -331,24 +336,62 @@ export async function POST(request: NextRequest) {
             consultant: { select: { id: true, name: true } },
           },
         })
-      : await prisma.monthlyReport.create({
-          data: {
-            clientId,
-            projectId,
-            consultantId,
-            month,
-            year,
-            period,
-            supportTypes: supportTypes || [],
-            status: "DRAFT",
-            autoCreated: false,
+
+        await writeReportAudit(tx, {
+          reportId: existing.id,
+          userId: consultantId,
+          action: "RESTORED",
+          before: {
+            deletedAt: existing.deletedAt?.toISOString() ?? null,
+            status: existing.status,
           },
-          include: {
-            client: true,
-            project: true,
-            consultant: { select: { id: true, name: true } },
+          after: { status: "DRAFT", deletedAt: null },
+          metadata: {
+            // Capture the original soft-delete instant so an auditor can
+            // correlate the restore with the prior SOFT_DELETED row.
+            originalDeletedAt: existing.deletedAt?.toISOString() ?? null,
           },
         })
+
+        return restored
+      }
+
+      const created = await tx.monthlyReport.create({
+        data: {
+          clientId,
+          projectId,
+          consultantId,
+          month,
+          year,
+          period,
+          supportTypes: supportTypes || [],
+          status: "DRAFT",
+          autoCreated: false,
+        },
+        include: {
+          client: true,
+          project: true,
+          consultant: { select: { id: true, name: true } },
+        },
+      })
+
+      await writeReportAudit(tx, {
+        reportId: created.id,
+        userId: consultantId,
+        action: "CREATED",
+        before: null,
+        after: {
+          clientId,
+          projectId,
+          consultantId,
+          month,
+          year,
+          supportTypes: supportTypes || [],
+        },
+      })
+
+      return created
+    })
 
     return NextResponse.json(report, { status: existing ? 200 : 201 })
   } catch (error: any) {

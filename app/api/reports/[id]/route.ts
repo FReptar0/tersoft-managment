@@ -4,6 +4,7 @@ import { requirePermission, getPermissionScope, hasPermission } from "@/lib/perm
 import { PermissionScope } from "@/lib/permissions"
 import { updateReportSchema } from "@/lib/validations"
 import { daysInMonth } from "@/lib/utils"
+import { writeReportAudit } from "@/lib/audit/report"
 
 const MONTH_NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"] as const
 
@@ -174,7 +175,7 @@ export async function PUT(
 
           const period = `${MONTH_NAMES[targetMonth - 1]}-${targetYear.toString().slice(-2)}`
 
-          return tx.monthlyReport.update({
+          const updated = await tx.monthlyReport.update({
             where: { id },
             data: {
               month: targetMonth,
@@ -192,6 +193,24 @@ export async function PUT(
               },
             },
           })
+
+          await writeReportAudit(tx, {
+            reportId: id,
+            userId: session.user.id,
+            action: "PERIOD_CHANGED",
+            before: {
+              month: existingReport.month,
+              year: existingReport.year,
+              period: existingReport.period,
+            },
+            after: {
+              month: targetMonth,
+              year: targetYear,
+              period,
+            },
+          })
+
+          return updated
         })
 
         return NextResponse.json(report)
@@ -240,21 +259,53 @@ export async function PUT(
       )
     }
 
-    const report = await prisma.monthlyReport.update({
-      where: { id },
-      data: {
-        ...(supportTypes !== undefined && { supportTypes }),
-        ...(observations !== undefined && { observations }),
-      },
-      include: {
-        client: true,
-        project: true,
-        activities: {
-          where: {
-            deletedAt: null,
+    // Compute the per-field diff. Only fields that actually changed go into
+    // the audit row's before/after so the payload stays small and the diff
+    // renders cleanly downstream.
+    const beforeDiff: Record<string, unknown> = {}
+    const afterDiff: Record<string, unknown> = {}
+    if (supportTypes !== undefined &&
+        JSON.stringify(existingReport.supportTypes) !== JSON.stringify(supportTypes)) {
+      beforeDiff.supportTypes = existingReport.supportTypes
+      afterDiff.supportTypes = supportTypes
+    }
+    if (observations !== undefined && existingReport.observations !== observations) {
+      beforeDiff.observations = existingReport.observations
+      afterDiff.observations = observations
+    }
+    const hasChanges = Object.keys(afterDiff).length > 0
+
+    const report = await prisma.$transaction(async (tx) => {
+      const updated = await tx.monthlyReport.update({
+        where: { id },
+        data: {
+          ...(supportTypes !== undefined && { supportTypes }),
+          ...(observations !== undefined && { observations }),
+        },
+        include: {
+          client: true,
+          project: true,
+          activities: {
+            where: {
+              deletedAt: null,
+            },
           },
         },
-      },
+      })
+
+      // Skip the audit row entirely on no-op PUTs (e.g., client sends the same
+      // values back). Otherwise the audit log fills with empty-diff noise.
+      if (hasChanges) {
+        await writeReportAudit(tx, {
+          reportId: id,
+          userId: session.user.id,
+          action: "UPDATED",
+          before: beforeDiff,
+          after: afterDiff,
+        })
+      }
+
+      return updated
     })
 
     return NextResponse.json(report)
@@ -351,10 +402,21 @@ export async function DELETE(
       }
     }
 
-    // Soft delete the report
-    await prisma.monthlyReport.update({
-      where: { id },
-      data: { deletedAt: new Date() },
+    // Soft delete the report and audit-log in the same transaction so the log
+    // can't drift from reality. See docs/adr/0005-report-mutation-audit-log.md.
+    const deletedAt = new Date()
+    await prisma.$transaction(async (tx) => {
+      await tx.monthlyReport.update({
+        where: { id },
+        data: { deletedAt },
+      })
+      await writeReportAudit(tx, {
+        reportId: id,
+        userId: session.user.id,
+        action: "SOFT_DELETED",
+        before: { deletedAt: null, status: report.status },
+        after: { deletedAt: deletedAt.toISOString() },
+      })
     })
 
     return NextResponse.json({ message: "Report deleted successfully" })
