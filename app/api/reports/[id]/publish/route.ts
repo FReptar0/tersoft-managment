@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma"
 import { requirePermission, getPermissionScope } from "@/lib/permissions"
 import { PermissionScope } from "@/lib/permissions"
 import { daysInMonth } from "@/lib/utils"
+import { writeReportAudit } from "@/lib/audit/report"
 
 export async function POST(
   request: NextRequest,
@@ -99,32 +100,47 @@ export async function POST(
       )
     }
 
-    // Update the report to PUBLISHED status (PDF is generated on-demand when downloading)
-    const publishedReport = await prisma.monthlyReport.update({
-      where: { id: reportId },
-      data: {
-        status: "PUBLISHED",
-        publishedAt: new Date(),
-      },
-      include: {
-        client: true,
-        project: true,
-        consultant: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
+    // Update the report to PUBLISHED status and audit-log in the same
+    // transaction so the log can't drift from reality. PDF is generated
+    // on-demand when downloading. See docs/adr/0005-report-mutation-audit-log.md.
+    const publishedAt = new Date()
+    const publishedReport = await prisma.$transaction(async (tx) => {
+      const updated = await tx.monthlyReport.update({
+        where: { id: reportId },
+        data: {
+          status: "PUBLISHED",
+          publishedAt,
+        },
+        include: {
+          client: true,
+          project: true,
+          consultant: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
+          },
+          activities: {
+            where: {
+              deletedAt: null,
+            },
+            orderBy: {
+              day: "asc",
+            },
           },
         },
-        activities: {
-          where: {
-            deletedAt: null,
-          },
-          orderBy: {
-            day: "asc",
-          },
-        },
-      },
+      })
+
+      await writeReportAudit(tx, {
+        reportId,
+        userId: session.user.id,
+        action: "PUBLISHED",
+        before: { status: "DRAFT" },
+        after: { status: "PUBLISHED", publishedAt: publishedAt.toISOString() },
+      })
+
+      return updated
     })
 
     return NextResponse.json(publishedReport)

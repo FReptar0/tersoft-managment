@@ -94,6 +94,16 @@ enum ProjectType {
   IMPLEMENTATION
 }
 
+enum ReportAuditAction {
+  CREATED
+  RESTORED
+  UPDATED
+  PERIOD_CHANGED
+  PUBLISHED
+  UNPUBLISHED
+  SOFT_DELETED
+}
+
 model User {
   id                        String    @id @default(cuid())
   name                      String
@@ -107,13 +117,14 @@ model User {
   updatedAt                 DateTime  @updatedAt
   deletedAt                 DateTime?
 
-  dynamicRole         Role?           @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  dynamicRole         Role?            @relation(fields: [roleId], references: [id], onDelete: SetNull)
   monthlyReports      MonthlyReport[]
-  assignedTasks       Task[]          @relation("AssignedTasks")
-  createdTasks        Task[]          @relation("TaskCreator")
+  assignedTasks       Task[]           @relation("AssignedTasks")
+  createdTasks        Task[]           @relation("TaskCreator")
   taskComments        TaskComment[]
   clientContact       ClientContact?
-  responsibleProjects Project[]       @relation("ProjectResponsible")
+  responsibleProjects Project[]        @relation("ProjectResponsible")
+  reportAuditEntries  ReportAuditLog[]
 
   @@index([email])
   @@index([deletedAt])
@@ -211,19 +222,19 @@ model ClientContact {
 }
 
 model Project {
-  id              String         @id @default(cuid())
-  clientId        String
-  name            String
-  description     String?
-  startDate       DateTime?
-  endDate         DateTime?
-  realFinishDate  DateTime?
-  status          ProjectStatus  @default(DRAFT)
-  type            ProjectType?
-  responsibleId   String?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  deletedAt       DateTime?
+  id             String        @id @default(cuid())
+  clientId       String
+  name           String
+  description    String?
+  startDate      DateTime?
+  endDate        DateTime?
+  realFinishDate DateTime?
+  status         ProjectStatus @default(DRAFT)
+  type           ProjectType?
+  responsibleId  String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  deletedAt      DateTime?
 
   client         Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
   responsible    User?           @relation("ProjectResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
@@ -238,29 +249,30 @@ model Project {
 }
 
 model MonthlyReport {
-  id                  String         @id @default(cuid())
+  id                  String        @id @default(cuid())
   clientId            String
   projectId           String
   consultantId        String
   month               Int
   year                Int
   period              String
-  status              ReportStatus   @default(DRAFT)
+  status              ReportStatus  @default(DRAFT)
   supportTypes        SupportType[]
-  totalHours          Float          @default(0)
+  totalHours          Float         @default(0)
   observations        String?
   clientAuthorization String?
   pdfPath             String?
-  autoCreated         Boolean        @default(false)
-  createdAt           DateTime       @default(now())
+  autoCreated         Boolean       @default(false)
+  createdAt           DateTime      @default(now())
   publishedAt         DateTime?
-  updatedAt           DateTime       @updatedAt
+  updatedAt           DateTime      @updatedAt
   deletedAt           DateTime?
 
-  client     Client     @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  consultant User       @relation(fields: [consultantId], references: [id], onDelete: Cascade)
+  client     Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  project    Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  consultant User             @relation(fields: [consultantId], references: [id], onDelete: Cascade)
   activities Activity[]
+  auditLog   ReportAuditLog[]
 
   @@index([clientId])
   @@index([projectId])
@@ -274,6 +286,25 @@ model MonthlyReport {
   // natively in @@unique. Do not re-add @@unique here — it would shadow the
   // partial index with a full one and reintroduce the soft-delete duplicate bug.
   @@map("monthly_reports")
+}
+
+// Append-only history of mutations against MonthlyReport. Written from the
+// same transaction as each mutation so the log can't drift from reality.
+// See docs/adr/0005-report-mutation-audit-log.md.
+model ReportAuditLog {
+  id        String            @id @default(cuid())
+  reportId  String
+  userId    String
+  action    ReportAuditAction
+  payload   Json
+  createdAt DateTime          @default(now())
+
+  report MonthlyReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  user   User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([reportId, createdAt])
+  @@index([userId])
+  @@map("report_audit_log")
 }
 
 model Activity {
@@ -300,40 +331,40 @@ model Activity {
 }
 
 model Task {
-  id            String        @id @default(cuid())
+  id            String       @id @default(cuid())
   projectId     String
   parentTaskId  String?
   wbsCode       String?
   name          String
-  description   String?       @db.Text
-  status        TaskStatus    @default(TODO)
-  priority      TaskPriority  @default(MEDIUM)
+  description   String?      @db.Text
+  status        TaskStatus   @default(TODO)
+  priority      TaskPriority @default(MEDIUM)
   startDate     DateTime?
   endDate       DateTime?
   completedAt   DateTime?
-  progress      Int           @default(0)
+  progress      Int          @default(0)
   assigneeId    String?
   clientId      String?
   contactId     String?
   requestedById String?
-  order         Int           @default(0)
+  order         Int          @default(0)
   createdBy     String
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
   deletedAt     DateTime?
 
-  project       Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  parentTask    Task?             @relation("TaskHierarchy", fields: [parentTaskId], references: [id], onDelete: Restrict)
-  subtasks      Task[]            @relation("TaskHierarchy")
-  assignee      User?             @relation("AssignedTasks", fields: [assigneeId], references: [id], onDelete: SetNull)
-  client        Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
-  contact       ClientContact?    @relation("TaskContact", fields: [contactId], references: [id], onDelete: SetNull)
-  requestedBy   ClientContact?    @relation("TaskRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
-  creator       User              @relation("TaskCreator", fields: [createdBy], references: [id], onDelete: Restrict)
-  dependencies  TaskDependency[]  @relation("DependentTask")
-  dependents    TaskDependency[]  @relation("PredecessorTask")
-  comments      TaskComment[]
-  activities    Activity[]
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parentTask   Task?            @relation("TaskHierarchy", fields: [parentTaskId], references: [id], onDelete: Restrict)
+  subtasks     Task[]           @relation("TaskHierarchy")
+  assignee     User?            @relation("AssignedTasks", fields: [assigneeId], references: [id], onDelete: SetNull)
+  client       Client?          @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  contact      ClientContact?   @relation("TaskContact", fields: [contactId], references: [id], onDelete: SetNull)
+  requestedBy  ClientContact?   @relation("TaskRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  creator      User             @relation("TaskCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  dependencies TaskDependency[] @relation("DependentTask")
+  dependents   TaskDependency[] @relation("PredecessorTask")
+  comments     TaskComment[]
+  activities   Activity[]
 
   @@index([projectId])
   @@index([parentTaskId])
