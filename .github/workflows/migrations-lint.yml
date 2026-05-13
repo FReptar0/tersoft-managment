@@ -1,0 +1,118 @@
+# Pre-merge defense for Prisma migrations.
+#
+# Triggered on any PR that touches prisma/** or this workflow file. Runs the
+# following checks against an ephemeral Postgres:
+#
+# 1. Apply all migrations from the PR — catches malformed SQL early.
+# 2. `prisma validate` — schema.prisma is syntactically correct.
+# 3. Destructive-op lint — any migration.sql added/modified in the PR with
+#    DROP COLUMN / DROP TABLE / DROP TYPE / DROP CONSTRAINT / ALTER COLUMN
+#    ... NOT NULL / ALTER TYPE in its SQL must start with the marker
+#    `-- destructive: ack <reason>` on the first line.
+#
+# TODO(#29): once the backfill drift migration ships, add a step that runs
+# `prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel
+# prisma/schema.prisma --shadow-database-url $DATABASE_URL --script` and
+# fails the workflow if the output is non-empty (catches T6-style drift
+# introduction at PR time). Currently this would fail every PR because the
+# Project.status/type/responsibleId drift is still live.
+#
+# Required secrets: none. The Postgres service is ephemeral; no real data
+# is involved.
+
+name: Migrations Lint
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'prisma/**'
+      - '.github/workflows/migrations-lint.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: migrations-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tersoft_lint
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tersoft_lint?schema=public
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply migrations from PR
+        run: npx prisma migrate deploy
+
+      - name: Validate schema.prisma syntax
+        run: npx prisma validate
+
+      - name: Lint destructive ops without ack marker
+        run: |
+          set -e
+          # Look only at migration files NEW or MODIFIED in this PR.
+          base="${{ github.event.pull_request.base.sha }}"
+          head="${{ github.event.pull_request.head.sha }}"
+          # Fallback for workflow_dispatch where pull_request context is empty.
+          if [ -z "$base" ] || [ -z "$head" ]; then
+            echo "Not in a pull_request context — skipping destructive-op lint."
+            exit 0
+          fi
+          # All migration.sql files changed in the PR diff.
+          changed=$(git diff --name-only --diff-filter=AM "$base" "$head" -- 'prisma/migrations/**/migration.sql' || true)
+          if [ -z "$changed" ]; then
+            echo "No new migration files."
+            exit 0
+          fi
+          fail=0
+          for f in $changed; do
+            # Skip if migration starts with the destructive ack marker.
+            first_line=$(head -n 1 "$f" | tr -d '\r')
+            if echo "$first_line" | grep -Eq '^-- destructive: ack'; then
+              echo "✓ $f — acknowledged destructive marker"
+              continue
+            fi
+            # Otherwise, scan for destructive ops.
+            if grep -EHn -i \
+                'DROP\s+COLUMN|DROP\s+TABLE|DROP\s+TYPE|DROP\s+CONSTRAINT|ALTER\s+COLUMN.*NOT\s+NULL|ALTER\s+TYPE' \
+                "$f"; then
+              echo "::error file=$f::Destructive operation detected without \`-- destructive: ack <reason>\` marker on the first line."
+              fail=1
+            else
+              echo "✓ $f — additive only"
+            fi
+          done
+          exit $fail
