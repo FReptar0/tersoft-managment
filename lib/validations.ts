@@ -12,7 +12,12 @@ export const createReportSchema = z.object({
 
 export const updateReportSchema = z.object({
   supportTypes: z.array(z.nativeEnum(SupportType)).optional(),
-  observations: z.string().optional(),
+  // nullish (not optional): the column is nullable and the client autosave
+  // sends `observations: null` when the field is empty. `.optional()` accepts
+  // only `string | undefined`, so a null payload fails validation with a 400 —
+  // which silently blocked persisting supportTypes and made publish reject the
+  // report for "no support types". See report detail autosave (PUT).
+  observations: z.string().nullish(),
   month: z.number().int().min(1, "Month must be between 1 and 12").max(12, "Month must be between 1 and 12").optional(),
   year: z.number().int().min(2020, "Year must be 2020 or later").max(2100, "Year must be 2100 or earlier").optional(),
 })
