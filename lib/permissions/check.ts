@@ -1,5 +1,8 @@
-import { NextResponse } from "next/server";
+import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
+import type { Session } from "next-auth";
+import { authenticateApiToken, extractBearerToken } from "@/lib/api-tokens";
+import type { ApiTokenSession } from "@/lib/api-tokens";
 import { PermissionScope } from "./constants";
 import type { PermissionsMap } from "./types";
 
@@ -85,6 +88,33 @@ export function getClientFilter(session: any): Record<string, any> {
 }
 
 /**
+ * Resolves the caller of the current request.
+ *
+ * 1. Browser session (NextAuth cookie) — unchanged behaviour.
+ * 2. Otherwise, a personal API token in `Authorization: Bearer <token>`.
+ *    Valid tokens yield the same session shape as a login, so permissions
+ *    and OWN/ALL scopes apply unchanged. See lib/api-tokens.ts.
+ *
+ * Cron routes do not go through here; they keep their CRON_SECRET check.
+ */
+export async function getRequestSession(): Promise<Session | ApiTokenSession | null> {
+  const session = await auth();
+  if (session) return session;
+
+  let authorization: string | null = null;
+  try {
+    authorization = (await headers()).get("authorization");
+  } catch {
+    // Called outside a request scope: no bearer token to read.
+    return null;
+  }
+
+  const token = extractBearerToken(authorization);
+  if (!token) return null;
+  return authenticateApiToken(token);
+}
+
+/**
  * Server-side permission gate for API routes.
  * Checks auth + a specific permission. Returns error response if denied.
  *
@@ -104,7 +134,7 @@ export async function requirePermission(
   | { authorized: true; session: any }
   | { authorized: false; error: string; status: number }
 > {
-  const session = await auth();
+  const session = await getRequestSession();
   if (!session) {
     return { authorized: false, error: "Unauthorized", status: 401 };
   }
@@ -124,7 +154,7 @@ export async function requireAuth(): Promise<
   | { authorized: true; session: any }
   | { authorized: false; error: string; status: number }
 > {
-  const session = await auth();
+  const session = await getRequestSession();
   if (!session) {
     return { authorized: false, error: "Unauthorized", status: 401 };
   }

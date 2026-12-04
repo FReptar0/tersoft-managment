@@ -12,6 +12,7 @@ import { User, Mail, Key, Eye, EyeOff, Loader2 } from "lucide-react"
 import { LoadingSpinner } from "@/components/loading-spinner"
 import { PasswordStrength } from "@/components/password-strength"
 import { FormError } from "@/components/form-error"
+import { ApiTokensCard } from "@/components/profile/api-tokens-card"
 
 type UserProfile = {
   id: string
@@ -400,6 +401,10 @@ export default function ProfilePage() {
           </form>
         </CardContent>
       </Card>
+
+      <Separator />
+
+      <ApiTokensCard />
     </div>
   )
 }

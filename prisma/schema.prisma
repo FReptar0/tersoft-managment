@@ -125,6 +125,7 @@ model User {
   clientContact       ClientContact?
   responsibleProjects Project[]        @relation("ProjectResponsible")
   reportAuditEntries  ReportAuditLog[]
+  apiTokens           ApiToken[]
 
   @@index([email])
   @@index([deletedAt])
@@ -305,6 +306,27 @@ model ReportAuditLog {
   @@index([reportId, createdAt])
   @@index([userId])
   @@map("report_audit_log")
+}
+
+// Personal API tokens: let a bot act as a concrete user via
+// `Authorization: Bearer <token>`. Only the sha256 of the token is stored;
+// `prefix` is the visible head used to recognise it in the UI.
+// See docs/api-tokens.md and lib/api-tokens.ts.
+model ApiToken {
+  id         String    @id @default(cuid())
+  userId     String
+  name       String
+  tokenHash  String    @unique
+  prefix     String
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("api_tokens")
 }
 
 model Activity {
