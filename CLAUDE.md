@@ -17,6 +17,7 @@
 - **Permissions**: cached in JWT at login as `Record<"module:action", PermissionScope>`
 - **Role hierarchy**: `level` field (SuperAdmin=100, Admin=80, Supervisor=60, Consultant=40, Client=10)
 - **Client filter**: `getClientFilter()` in `lib/permissions/check.ts`
+- **API tokens**: `requirePermission`/`requireAuth` fall back to `Authorization: Bearer terp_…` when there is no session (`getRequestSession()`); token management is session-only
 - **Demo mode**: `DEMO_MODE=true` env var → uses `schema=demo` PostgreSQL schema
 - **Email rate limiter**: `lib/email-rate-limiter.ts` — 500ms min delay, 3 retries, exponential backoff
 
@@ -28,6 +29,7 @@ lib/permissions/
   resolve.ts      — resolveUserRole(), resolveUserPermissions() (used at login)
   types.ts        — PermissionsMap, SessionUserPermissions
 lib/hooks/use-permissions.ts  — client-side hook: can(), scopeFor(), canManage()
+lib/api-tokens.ts             — personal API tokens (Bearer auth for bots, see docs/api-tokens.md)
 components/dashboard-nav.tsx  — sidebar navigation
 components/dashboard-layout-client.tsx  — layout shell + mobile sidebar
 app/dashboard/layout.tsx      — server layout wrapper

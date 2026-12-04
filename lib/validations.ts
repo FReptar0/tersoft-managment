@@ -159,3 +159,10 @@ export const updateProjectSchema = z.object({
   name: z.string().min(1).max(255).optional(),
   description: z.string().max(1000).optional().nullable(),
 })
+
+// API token validation schemas
+export const createApiTokenSchema = z.object({
+  name: z.string().trim().min(1, "El nombre es obligatorio").max(100, "El nombre debe tener menos de 100 caracteres"),
+  // Days until expiry. Omit or null for a token that does not expire.
+  expiresInDays: z.number().int().min(1).max(365).nullish(),
+})

@@ -24,5 +24,6 @@ export {
   getClientFilter,
   requirePermission,
   requireAuth,
+  getRequestSession,
 } from "./check";
 export { resolveUserRole, resolveUserPermissions } from "./resolve";
