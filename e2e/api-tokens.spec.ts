@@ -220,7 +220,8 @@ test('a Consultant token respects OWN scope', async ({ baseURL }) => {
       data: {
         email: CONSULTANT_EMAIL,
         name: 'E2E API Token Consultant',
-        password: 'not-a-login-user',
+        // Never logs in: random, non-bcrypt value so no password matches.
+        password: randomBytes(32).toString('hex'),
         role: 'CONSULTANT',
         roleId: consultantRole.id,
       },
